@@ -866,12 +866,13 @@ impl JsContextHost {
         }
     }
 
-    pub(crate) fn allows_eval_code_generation_by_csp<'s>(
+    /// 检查字符串代码能否执行并派发违规事件；被拦下时返回拦下它的那条策略原文。
+    pub(crate) fn check_eval_code_generation_by_csp<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,
         allow_trusted_types_eval: bool,
         source: Option<&str>,
-    ) -> bool {
+    ) -> Result<(), String> {
         let owner = policy_owner_dispatch_scope(scope);
         let Some(check) = self.non_url_csp_check_for_owner(
             owner,
@@ -882,7 +883,7 @@ impl JsContextHost {
             },
             source,
         ) else {
-            return true;
+            return Ok(());
         };
         self.apply_code_generation_csp_check(scope, owner, check, true)
     }
@@ -899,7 +900,7 @@ impl JsContextHost {
         ) else {
             return true;
         };
-        self.apply_code_generation_csp_check(scope, owner, check, false)
+        self.apply_code_generation_csp_check(scope, owner, check, false).is_ok()
     }
 
     fn non_url_csp_check_for_owner(
@@ -933,10 +934,10 @@ impl JsContextHost {
         owner: OwnerDispatchScope,
         check: DocumentContentSecurityPolicyCheck,
         include_call_location: bool,
-    ) -> bool {
+    ) -> Result<(), String> {
         let (mut report_only_violation, mut enforced_violation) = check.into_violations();
         if report_only_violation.is_none() && enforced_violation.is_none() {
-            return true;
+            return Ok(());
         }
         if include_call_location
             && let Some((source_file, line_number, column_number)) =
@@ -958,12 +959,12 @@ impl JsContextHost {
             );
         }
         let Some(violation) = enforced_violation else {
-            return true;
+            return Ok(());
         };
         self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
             scope, host_ptr, owner, &violation,
         );
-        false
+        Err(violation.original_policy)
     }
 
     pub(crate) fn child_wasm_eval_csp_violation(

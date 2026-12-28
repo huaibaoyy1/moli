@@ -207,13 +207,6 @@ pub(crate) fn install_trusted_types_runtime_state<'s>(
     realm_state::install_lazy_trusted_types_runtime_state(scope, global)
 }
 
-pub(crate) fn install_trusted_types_eval_runtime_state<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    global: v8::Local<'s, v8::Object>,
-) -> Result<()> {
-    install_function_constructor_wrappers(scope, global)
-}
-
 pub(crate) fn trusted_script_url_string_or_throw<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
@@ -479,7 +472,6 @@ fn trusted_script_string_for_code_generation_sink(
 #[derive(Clone, Copy)]
 enum TrustedTypeErrorKind {
     Type,
-    Eval,
     ScriptExecution,
 }
 
@@ -1107,201 +1099,6 @@ fn trusted_types_is_script_url_callback<'s>(
     rv.set_bool(trusted_type_string(scope, args.get(0), TrustedTypeKind::ScriptUrl).is_some());
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum TrustedFunctionConstructorKind {
-    Function,
-    AsyncFunction,
-    GeneratorFunction,
-    AsyncGeneratorFunction,
-}
-
-impl TrustedFunctionConstructorKind {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Function => "Function",
-            Self::AsyncFunction => "AsyncFunction",
-            Self::GeneratorFunction => "GeneratorFunction",
-            Self::AsyncGeneratorFunction => "AsyncGeneratorFunction",
-        }
-    }
-
-    fn prototype_expression(self) -> &'static str {
-        match self {
-            Self::Function => "Function.prototype",
-            Self::AsyncFunction => "Object.getPrototypeOf(async function() {})",
-            Self::GeneratorFunction => "Object.getPrototypeOf(function*() {})",
-            Self::AsyncGeneratorFunction => "Object.getPrototypeOf(async function*() {})",
-        }
-    }
-
-    fn source_wrapper(self, params: &str, body: &str) -> String {
-        match self {
-            Self::Function => format!("(function anonymous({params}) {{\n{body}\n}})"),
-            Self::AsyncFunction => format!("(async function anonymous({params}) {{\n{body}\n}})"),
-            Self::GeneratorFunction => {
-                format!("(function* anonymous({params}) {{\n{body}\n}})")
-            }
-            Self::AsyncGeneratorFunction => {
-                format!("(async function* anonymous({params}) {{\n{body}\n}})")
-            }
-        }
-    }
-
-    fn default_policy_source(self, params: &str, body: &str) -> String {
-        let prefix = match self {
-            Self::Function => "(function anonymous",
-            Self::AsyncFunction => "(async function anonymous",
-            Self::GeneratorFunction => "(function* anonymous",
-            Self::AsyncGeneratorFunction => "(async function* anonymous",
-        };
-        format!("{prefix}({params}\n) {{\n{body}\n}})")
-    }
-}
-
-const TRUSTED_FUNCTION_CONSTRUCTOR_KINDS: [TrustedFunctionConstructorKind; 4] = [
-    TrustedFunctionConstructorKind::Function,
-    TrustedFunctionConstructorKind::AsyncFunction,
-    TrustedFunctionConstructorKind::GeneratorFunction,
-    TrustedFunctionConstructorKind::AsyncGeneratorFunction,
-];
-
-fn install_function_constructor_wrappers<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    global: v8::Local<'s, v8::Object>,
-) -> Result<()> {
-    for (index, kind) in TRUSTED_FUNCTION_CONSTRUCTOR_KINDS.into_iter().enumerate() {
-        let data = crate::util::callback_data_index_value(scope, index);
-        let constructor = v8::Function::builder(trusted_types_function_constructor_callback)
-            .data(data)
-            .length(1)
-            .build(scope)
-            .ok_or_else(|| anyhow!("failed to build {} Trusted Types wrapper", kind.name()))?;
-        constructor.set_name(v8str(scope, kind.name()));
-        if let Some(prototype) = eval_object(scope, kind.prototype_expression()) {
-            let _ = prototype.define_own_property(
-                scope,
-                v8str(scope, "constructor").into(),
-                constructor.into(),
-                v8::PropertyAttribute::DONT_ENUM,
-            );
-        }
-        if kind == TrustedFunctionConstructorKind::Function {
-            define_global_value(scope, global, "Function", constructor.into())?;
-        }
-    }
-    Ok(())
-}
-
-fn eval_object<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    source: &'static str,
-) -> Option<v8::Local<'s, v8::Object>> {
-    let source = v8str(scope, source);
-    v8::Script::compile(scope, source, None)
-        .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-}
-
-fn trusted_types_function_constructor_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(kind) = crate::util::callback_data_item(
-        scope,
-        &args,
-        &TRUSTED_FUNCTION_CONSTRUCTOR_KINDS,
-        "Trusted Types Function constructor wrappers",
-    ) else {
-        return;
-    };
-    let Some((params, body)) = function_constructor_source_parts(scope, &args, kind) else {
-        return;
-    };
-    let source = kind.source_wrapper(&params, &body);
-    let Some(source) = v8_string(scope, &source) else {
-        return;
-    };
-    let Some(script) = v8::Script::compile(scope, source, None) else {
-        return;
-    };
-    if let Some(function) = crate::script_execution::execute_compiled_script(scope, script) {
-        rv.set(function);
-    }
-}
-
-fn function_constructor_source_parts<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    kind: TrustedFunctionConstructorKind,
-) -> Option<(String, String)> {
-    let argument_count = args.length();
-    if argument_count == 0 {
-        let empty = v8::String::empty(scope);
-        let body = trusted_script_string_for_function_constructor(scope, empty.into(), "", kind)?;
-        return Some((String::new(), body));
-    }
-    let mut params = Vec::new();
-    for index in 0..argument_count.saturating_sub(1) {
-        params.push(js_value_to_string(scope, args.get(index))?);
-    }
-    let params = params.join(",");
-    let body = trusted_script_string_for_function_constructor(
-        scope,
-        args.get(argument_count.saturating_sub(1)),
-        &params,
-        kind,
-    )?;
-    Some((params, body))
-}
-
-fn trusted_script_string_for_function_constructor<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    value: v8::Local<'s, v8::Value>,
-    params: &str,
-    kind: TrustedFunctionConstructorKind,
-) -> Option<String> {
-    if let Some(value) = trusted_type_string(scope, value, TrustedTypeKind::Script) {
-        return Some(value);
-    }
-    let original = js_value_to_string(scope, value)?;
-    if trusted_types_eval_is_allowed(scope) {
-        return Some(original);
-    }
-    let violation_sample = function_constructor_violation_sample(params, &original);
-    let default_policy_source = kind.default_policy_source(params, &original);
-    if let Some(default_value) = apply_default_trusted_type_policy(
-        scope,
-        &default_policy_source,
-        TrustedTypeKind::Script,
-        "Function",
-        TrustedTypeErrorKind::Eval,
-    ) {
-        if default_value == default_policy_source {
-            return Some(original);
-        }
-        throw_eval_error(scope, EVAL_BLOCKED_MESSAGE);
-        return None;
-    }
-    dispatch_trusted_types_sink_violation_event(scope, "Function", &violation_sample);
-    throw_eval_error(scope, EVAL_BLOCKED_MESSAGE);
-    None
-}
-
-fn trusted_types_eval_is_allowed(scope: &mut v8::PinScope<'_, '_>) -> bool {
-    if let Some(allowed) = crate::worker::worker_allows_trusted_types_eval(scope) {
-        return allowed;
-    }
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        return false;
-    };
-    unsafe { &*host_ptr }.allows_trusted_types_eval(scope)
-}
-
-fn function_constructor_violation_sample(params: &str, body: &str) -> String {
-    format!("({params}\n) {{\n{body}\n}})")
-}
-
 fn dispatch_trusted_types_sink_violation_event(
     scope: &mut v8::PinScope<'_, '_>,
     sink: &str,
@@ -1343,7 +1140,6 @@ fn throw_trusted_type_error(
 ) {
     match error_kind {
         TrustedTypeErrorKind::Type => throw_type_error(scope, &format!("{api_name}: This document requires '{}' assignment.", kind.constructor_name())),
-        TrustedTypeErrorKind::Eval => throw_eval_error(scope, EVAL_BLOCKED_MESSAGE),
         TrustedTypeErrorKind::ScriptExecution => {}
     }
 }
@@ -1356,25 +1152,19 @@ fn throw_trusted_type_policy_result_error(
 ) {
     match error_kind {
         TrustedTypeErrorKind::Type => throw_type_error(scope, &format!("{api_name}: This document requires '{}' assignment and the 'default' policy failed to execute.", kind.constructor_name())),
-        TrustedTypeErrorKind::Eval => throw_eval_error(scope, EVAL_BLOCKED_MESSAGE),
         TrustedTypeErrorKind::ScriptExecution => {}
     }
 }
 
-fn throw_eval_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
+/// 抛出 `EvalError`；`message` 是完整文字，页面改写 `EvalError` 不影响结果。
+pub(crate) fn throw_eval_error(scope: &mut v8::PinScope<'_, '_>, message: &str) {
     let global = scope.get_current_context().global(scope);
-    if let Some(constructor) = global
-        .get(scope, v8str(scope, "EvalError").into())
+    let text = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
+    let error = get_private_value(scope, global, super::runtime_state::INTRINSIC_EVAL_ERROR_SLOT)
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    {
-        let message = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-        if let Some(error) = constructor.new_instance(scope, &[message.into()]) {
-            scope.throw_exception(error.into());
-            return;
-        }
-    }
-    let message = v8_string(scope, message).unwrap_or_else(|| v8::String::empty(scope));
-    scope.throw_exception(v8::Exception::error(scope, message));
+        .and_then(|constructor| constructor.new_instance(scope, &[text.into()]))
+        .map_or_else(|| v8::Exception::error(scope, text), Into::into);
+    scope.throw_exception(error);
 }
 
 #[cfg(test)]

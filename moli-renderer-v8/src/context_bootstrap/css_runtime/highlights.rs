@@ -11,7 +11,6 @@ const PRIORITY_SLOT: &str = "__moliHighlightPriority";
 const TYPE_SLOT: &str = "__moliHighlightType";
 const REGISTRY_NAMES_SLOT: &str = "__moliHighlightRegistryNames";
 const REGISTRY_MAP_SLOT: &str = "__moliHighlightRegistryMap";
-const HIT_TEST_SLOT: &str = "__moliHighlightRegistryHitTest";
 const ITERATOR_SOURCE_SLOT: &str = "__moliHighlightRegistryIteratorSource";
 const ITERATOR_NEXT_SLOT: &str = "__moliHighlightRegistryIteratorNext";
 const ITERATOR_MAP_SLOT: &str = "__moliHighlightRegistryIteratorMap";
@@ -346,172 +345,49 @@ fn registry_for_each_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
     }
 }
 
-/// 返回坐标处的高亮，按优先级从高到低、同级后注册者在前；几何判断由内部脚本完成。
+#[derive(WebApiObject)]
+#[webapi(plain, data_properties, enumerable)]
+struct HighlightHitResultDeclaration<'s> {
+    highlight: v8::Local<'s, v8::Object>,
+    ranges: v8::Local<'s, v8::Array>,
+}
+
+/// 返回坐标处的高亮，按优先级从高到低、同级后注册者在前；影子树里的范围只有列入 `shadowRoots` 才参与。
 fn registry_highlights_from_point_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    let this = args.this();
-    let Some(registry) = registry(scope, this) else { return; };
+    let Some(registry) = registry(scope, args.this()) else { return; };
     if args.length() < 2 {
-        throw_type_error(scope, &format!("Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': 2 arguments required, but only {} present.", args.length()));
+        throw_type_error(scope, &format!("2 arguments required, but only {} present.", args.length()));
         return;
     }
-    let hit_test = match get_private_value(scope, this, HIT_TEST_SLOT).and_then(|value| v8::Local::<v8::Function>::try_from(value).ok()) {
-        Some(function) => function,
-        None => {
-            let Some(function) = v8_string(scope, HIT_TEST_SOURCE)
-                .and_then(|source| v8::Script::compile(scope, source, None))
-                .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
-                .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok()) else { return; };
-            set_private_value(scope, this, HIT_TEST_SLOT, function.into());
-            function
+    let mut point = [0.0; 2];
+    for (index, value) in point.iter_mut().enumerate() {
+        let Some(number) = args.get(index as i32).number_value(scope) else { return; };
+        if !(number as f32).is_finite() {
+            throw_type_error(scope, "The provided float value is non-finite.");
+            return;
         }
-    };
+        *value = f64::from(number as f32);
+    }
+    let Some(roots) = crate::context_bootstrap::composed_shadow_root_handles(scope, args.get(2), "HighlightsFromPointOptions") else { return; };
     let pairs = registry.map.as_array(scope);
-    let mut entries = Vec::with_capacity(registry.map.size());
+    let mut matches = Vec::new();
     for index in (0..pairs.length()).step_by(2) {
         let Some(highlight) = pairs.get_index(scope, index + 1).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else { continue; };
         let Some(ranges) = ranges(scope, highlight) else { return; };
         let ranges = ranges.as_array(scope);
-        let priority = get_private_value(scope, highlight, PRIORITY_SLOT).unwrap_or_else(|| v8::Integer::new(scope, 0).into());
-        entries.push(v8::Array::new_with_elements(scope, &[highlight.into(), ranges.into(), priority]).into());
+        let mut hits = Vec::new();
+        for index in 0..ranges.length() {
+            let Some(range) = ranges.get_index(scope, index).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else { continue; };
+            if crate::context_bootstrap::range_algorithms::range_text_contains_point(scope, range, point[0], point[1], &roots) { hits.push(range.into()); }
+        }
+        if hits.is_empty() { continue; }
+        let priority = get_private_value(scope, highlight, PRIORITY_SLOT).and_then(|value| value.int32_value(scope)).unwrap_or(0);
+        let hits = v8::Array::new_with_elements(scope, &hits);
+        let Ok(result) = HighlightHitResultDeclaration::new(highlight, hits).bind(scope) else { return; };
+        matches.push((priority, result.into()));
     }
-    let entries = v8::Array::new_with_elements(scope, &entries);
-    let undefined = v8::undefined(scope).into();
-    if let Some(result) = hit_test.call(scope, undefined, &[entries.into(), args.get(0), args.get(1), args.get(2)]) { rv.set(result); }
+    matches.reverse();
+    matches.sort_by_key(|(priority, _)| std::cmp::Reverse(*priority));
+    let results = matches.into_iter().map(|(_, result)| result).collect::<Vec<v8::Local<v8::Value>>>();
+    rv.set(v8::Array::new_with_elements(scope, &results).into());
 }
-
-/// 命中测试脚本；函数对象只存于私有槽，页面无法取得。
-const HIT_TEST_SOURCE: &str = r#"
-(() => {
-  function isShadowRoot(value) {
-    return !!value && value.nodeType === 11 && typeof value.host === 'object';
-  }
-
-  function rootOf(node) {
-    return node && typeof node.getRootNode === 'function' ? node.getRootNode() : null;
-  }
-
-  function shadowRootAllowed(root, allowedShadowRoots) {
-    return !isShadowRoot(root) || allowedShadowRoots.includes(root);
-  }
-
-  function pointInRect(rect, x, y) {
-    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-  }
-
-  function materializedRangeForBoundaryChecks(range) {
-    if (range && typeof range.isPointInRange === 'function') {
-      return range;
-    }
-    const start = range && range.startContainer;
-    const end = range && range.endContainer;
-    if (!start || !end) return null;
-    const doc = start.ownerDocument || document;
-    const materialized = doc.createRange();
-    materialized.setStart(start, range.startOffset);
-    materialized.setEnd(end, range.endOffset);
-    return materialized;
-  }
-
-  function commonAncestorNode(a, b) {
-    const ancestors = [];
-    for (let current = a; current; current = current.parentNode) {
-      ancestors.push(current);
-    }
-    for (let current = b; current; current = current.parentNode) {
-      if (ancestors.includes(current)) return current;
-    }
-    return null;
-  }
-
-  function forEachTextDescendant(root, callback) {
-    if (!root) return;
-    if (root.nodeType === 3) {
-      callback(root);
-      return;
-    }
-    const doc = root.ownerDocument || document;
-    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let current = walker.nextNode(); current; current = walker.nextNode()) {
-      callback(current);
-    }
-  }
-
-  function rangeContainsTextOffset(range, node, offset) {
-    try {
-      if (!range.isPointInRange(node, offset)) return false;
-      return range.endContainer !== node || range.endOffset !== offset;
-    } catch {
-      return false;
-    }
-  }
-
-  function rangeContainsPoint(range, x, y, allowedShadowRoots) {
-    const start = range && range.startContainer;
-    const end = range && range.endContainer;
-    if (!start || !end) return false;
-    if (start === end && range.startOffset === range.endOffset) return false;
-    const startRoot = rootOf(start);
-    const endRoot = rootOf(end);
-    if (startRoot !== endRoot || !shadowRootAllowed(startRoot, allowedShadowRoots)) {
-      return false;
-    }
-    const materialized = materializedRangeForBoundaryChecks(range);
-    if (!materialized || typeof materialized.getClientRects !== 'function') return false;
-    const common = commonAncestorNode(start, end);
-    let hit = false;
-    forEachTextDescendant(common, textNode => {
-      if (hit) return;
-      const length = (textNode.data || '').length;
-      const first = textNode === materialized.startContainer
-        ? Math.min(materialized.startOffset, length)
-        : 0;
-      const last = textNode === materialized.endContainer
-        ? Math.min(materialized.endOffset, length)
-        : length;
-      if (first >= last || !rangeContainsTextOffset(materialized, textNode, first)) return;
-      try {
-        const textRange = (textNode.ownerDocument || document).createRange();
-        textRange.setStart(textNode, first);
-        textRange.setEnd(textNode, last);
-        const rects = textRange.getClientRects();
-        for (let index = 0; index < rects.length; index++) {
-          if (pointInRect(rects[index], x, y)) {
-            hit = true;
-            return;
-          }
-        }
-      } catch {
-        return;
-      }
-    });
-    return hit;
-  }
-
-  return (entries, x, y, options) => {
-    x = Number(x);
-    y = Number(y);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      throw new TypeError("Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': The provided float value is non-finite.");
-    }
-    if (options !== undefined && options !== null && typeof options !== 'object') {
-      throw new TypeError("Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': The provided value is not of type 'HighlightsFromPointOptions'.");
-    }
-    const allowedShadowRoots = [];
-    if (options && options.shadowRoots !== undefined) {
-      for (const root of options.shadowRoots) {
-        if (!isShadowRoot(root)) {
-          throw new TypeError("Failed to execute 'highlightsFromPoint' on 'HighlightRegistry': Failed to read the 'shadowRoots' property from 'HighlightsFromPointOptions': Failed to convert value to 'ShadowRoot'.");
-        }
-        allowedShadowRoots.push(root);
-      }
-    }
-    const matches = [];
-    entries.forEach(([highlight, ranges, priority], order) => {
-      const hit = ranges.filter(range => rangeContainsPoint(range, x, y, allowedShadowRoots));
-      if (hit.length > 0) matches.push({ highlight, ranges: hit, priority, order });
-    });
-    matches.sort((a, b) => (b.priority - a.priority) || (b.order - a.order));
-    return matches.map(({ highlight, ranges }) => ({ highlight, ranges }));
-  };
-})()
-"#;

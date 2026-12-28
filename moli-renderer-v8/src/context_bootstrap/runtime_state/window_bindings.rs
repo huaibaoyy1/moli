@@ -799,24 +799,25 @@ fn run_child_window_eval_expression<'s>(
     // the author source, so dynamic import goes through the normal V8
     // HostImportModuleDynamically callback. Avoid source-string prefix checks
     // such as "import(" here.
-    let source = v8_string(
-        scope,
-        r#"(function(window, __expr) {
-    const document = window.document;
-    return (function(window, document, globalThis) {
-        with (window) {
-            return eval(__expr);
-        }
-    }).call(window, window, document, window);
-})"#,
-    )?;
+    // 代码以字面量写进函数体，名字查找先经过窗口、再经过 `names`，网页读不到任何包装用的变量。
+    let names = v8::Object::new(scope);
+    let null = v8::null(scope).into();
+    let _ = names.set_prototype(scope, null);
+    let global_this = v8str(scope, "globalThis").into();
+    let _ = names.create_data_property(scope, global_this, window.into());
+    let body = v8_string(scope, &format!("return eval({});", serde_json::Value::from(expression)))?;
     let origin = base_url.as_ref().map(|base_url| {
         create_script_origin_with_base_url(scope, base_url.as_str(), 0, Some(base_url))
     });
-    let function = v8::Script::compile(scope, source, origin.as_ref())
-        .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let expression = v8_string(scope, expression)?;
+    let mut source = v8::script_compiler::Source::new(body, origin.as_ref());
+    let function = v8::script_compiler::compile_function(
+        scope,
+        &mut source,
+        &[],
+        &[names, window],
+        v8::script_compiler::CompileOptions::NoCompileOptions,
+        v8::script_compiler::NoCacheReason::NoReason,
+    )?;
 
     let previous_active_child = native_bridge::enter_active_child_window_scope(scope, Some(handle));
     let previous_active_child = v8::Global::new(scope, previous_active_child);
@@ -833,7 +834,7 @@ fn run_child_window_eval_expression<'s>(
         scope,
         function,
         window.into(),
-        &[window.into(), expression.into()],
+        &[],
         "child Window eval",
     );
     scope.set_continuation_preserved_embedder_data(previous_continuation_data);
@@ -862,20 +863,7 @@ fn mark_detached_child_eval_promise_handled<'s>(
     let Ok(promise) = v8::Local::<v8::Promise>::try_from(value) else {
         return value;
     };
-    let promise_value: v8::Local<'s, v8::Value> = promise.into();
-    let Ok(promise_object) = v8::Local::<v8::Object>::try_from(promise_value) else {
-        return value;
-    };
-    let Some(catch) = promise_object
-        .get(scope, v8str(scope, "catch").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return value;
-    };
-    let Some(noop) = v8::Function::builder(window_noop_callback).build(scope) else {
-        return value;
-    };
-    let _ = catch.call(scope, promise_object.into(), &[noop.into()]);
+    promise.mark_as_handled();
     value
 }
 
@@ -1123,7 +1111,6 @@ fn install_window_runtime_state<'s>(
     install_default_window_performance_seed(scope, global)?;
     install_chrome_runtime_state(scope, global)?;
     install_storage_runtime_state(scope, global)?;
-    network_host::initialize_fetch_realm_helpers(scope)?;
     install_public_window_surface_accessors(scope, global)?;
 
     Ok(())

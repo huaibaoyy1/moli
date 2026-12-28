@@ -12,7 +12,7 @@ pub(super) use exceptions::{throw_boundary_node_type_error, throw_boundary_offse
 pub(super) use object::{
     RANGE_WRAPPER_INTERNAL_FIELD_COUNT, current_document_object, initialize_range_object,
     native_range_boundary_handles, native_range_boundary_point, new_range_for_document,
-    range_boundary_container_object, range_boundary_offset, range_is_collapsed,
+    RangeBoundaryHandles, range_boundary_container_object, range_boundary_handles, range_boundary_offset, range_is_collapsed,
     range_native_record_handle, set_range_boundary,
 };
 pub(super) use static_storage::initialize_static_range_object;

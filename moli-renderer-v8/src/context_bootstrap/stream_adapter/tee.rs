@@ -28,6 +28,7 @@ const STREAM_TEE_READING_INDEX: u32 = 11;
 const STREAM_TEE_BYOB_BRANCH_INDEX: u32 = 12;
 const STREAM_TEE_READ_AGAIN1_INDEX: u32 = 13;
 const STREAM_TEE_READ_AGAIN2_INDEX: u32 = 14;
+const STREAM_TEE_CLONE_SECOND_INDEX: u32 = 15;
 const TEE_READ_MICROTASK_STATE_INDEX: u32 = 0;
 const TEE_READ_MICROTASK_CHUNK_INDEX: u32 = 1;
 
@@ -41,34 +42,51 @@ pub(in crate::context_bootstrap) fn tee_readable_stream<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: v8::Local<'s, v8::Object>,
 ) -> Result<v8::Local<'s, v8::Array>, TeeStartError> {
+    let [branch1, branch2] = tee_into_branches(scope, stream, false)?;
+    // tee() 的返回数组按规范用 CreateArrayFromList 建立自有元素，不经过 Array.prototype 下标访问器。
+    Ok(v8::Array::new_with_elements(scope, &[branch1.into(), branch2.into()]))
+}
+
+/// 分叉 `Request`/`Response` 的正文流，返回（留给原对象的一支，给克隆的一支）；已锁定或内部对象创建失败时返回 `None`。
+///
+/// 与页面的 `tee()` 不同，第二支收到的数据块是结构化克隆，两边修改互不影响。
+pub(crate) fn tee_body_stream<'s>(scope: &mut v8::PinScope<'s, '_>, stream: v8::Local<'s, v8::Object>) -> Option<[v8::Local<'s, v8::Object>; 2]> {
+    tee_into_branches(scope, stream, true).ok()
+}
+
+/// 在流自己的 Realm 里分叉；`clone_second` 表示第二支用数据块的结构化克隆。
+fn tee_into_branches<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    stream: v8::Local<'s, v8::Object>,
+    clone_second: bool,
+) -> Result<[v8::Local<'s, v8::Object>; 2], TeeStartError> {
     let relevant_context = stream
         .get_creation_context(scope)
         .ok_or(TeeStartError::Unavailable)?;
-    let [branch1, branch2] = if relevant_context == scope.get_current_context() {
-        tee_readable_stream_in_current_realm(scope, stream)?
+    if relevant_context == scope.get_current_context() {
+        tee_readable_stream_in_current_realm(scope, stream, clone_second)
     } else {
         let stream = v8::Global::new(scope, stream);
         let (branch1, branch2) = {
             let target_scope = &mut v8::ContextScope::new(scope, relevant_context);
             let stream = v8::Local::new(target_scope, &stream);
-            let [branch1, branch2] = tee_readable_stream_in_current_realm(target_scope, stream)?;
+            let [branch1, branch2] = tee_readable_stream_in_current_realm(target_scope, stream, clone_second)?;
             (
                 v8::Global::new(target_scope, branch1),
                 v8::Global::new(target_scope, branch2),
             )
         };
-        [
+        Ok([
             v8::Local::new(scope, &branch1),
             v8::Local::new(scope, &branch2),
-        ]
-    };
-    // tee() 的返回数组按规范用 CreateArrayFromList 建立自有元素，不经过 Array.prototype 下标访问器。
-    Ok(v8::Array::new_with_elements(scope, &[branch1.into(), branch2.into()]))
+        ])
+    }
 }
 
 fn tee_readable_stream_in_current_realm<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: v8::Local<'s, v8::Object>,
+    clone_second: bool,
 ) -> Result<[v8::Local<'s, v8::Object>; 2], TeeStartError> {
     match TeeEntrySnapshot::new(readable_stream_locked(scope, stream)).plan() {
         TeeEntryPlan::RejectLocked => return Err(TeeStartError::Locked),
@@ -88,7 +106,11 @@ fn tee_readable_stream_in_current_realm<'s>(
     };
     let (cancel_promise, cancel_pending) =
         new_pending_read_promise(scope).ok_or(TeeStartError::Unavailable)?;
-    let tee_state = v8::Array::new(scope, 15);
+    // 元素先全部建成自有属性，后面的 set_index 就不会碰到页面在 Array.prototype 上定义的下标访问器。
+    let unset: v8::Local<v8::Value> = v8::undefined(scope).into();
+    let tee_state = v8::Array::new_with_elements(scope, &[unset; 16]);
+    let clone_flag = v8::Boolean::new(scope, clone_second);
+    let _ = tee_state.set_index(scope, STREAM_TEE_CLONE_SECOND_INDEX, clone_flag.into());
     let _ = tee_state.set_index(scope, STREAM_TEE_BRANCH1_INDEX, branch1.into());
     let _ = tee_state.set_index(scope, STREAM_TEE_BRANCH2_INDEX, branch2.into());
     let _ = tee_state.set_index(scope, STREAM_TEE_ORIGINAL_INDEX, stream.into());
@@ -694,6 +716,15 @@ fn apply_default_tee_chunk_actions<'s>(
         let Some(stream) = readable_stream_tee_branch(scope, tee_state, branch) else {
             continue;
         };
+        let clone = branch == TeeBranch::Second && tee_state.get_index(scope, STREAM_TEE_CLONE_SECOND_INDEX).is_some_and(|flag| flag.is_true());
+        let value = match clone.then(|| clone_chunk(scope, value)) {
+            Some(Err(error)) => {
+                error_default_readable_stream_tee(scope, tee_state, error);
+                return false;
+            }
+            Some(Ok(value)) => value,
+            None => value,
+        };
         match enqueue_chunk(scope, stream, value) {
             Ok(()) => maybe_pull_stream(scope, stream),
             Err(EnqueueChunkError::ClosedOrErrored) => {}
@@ -704,6 +735,23 @@ fn apply_default_tee_chunk_actions<'s>(
         }
     }
     true
+}
+
+/// 结构化克隆一块数据；不能克隆时返回对应的 `DataCloneError`。
+fn clone_chunk<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> Result<v8::Local<'s, v8::Value>, v8::Local<'s, v8::Value>> {
+    let result = {
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let mut scope = try_catch.init();
+        match structured_clone_value(&mut scope, value) {
+            Some(value) => Ok(v8::Global::new(&scope, value)),
+            None => Err(scope.exception().map(|error| v8::Global::new(&scope, error))),
+        }
+    };
+    match result {
+        Ok(value) => Ok(v8::Local::new(scope, &value)),
+        Err(Some(error)) => Err(v8::Local::new(scope, &error)),
+        Err(None) => Err(v8::undefined(scope).into()),
+    }
 }
 
 fn readable_stream_tee_error_steps<'s>(

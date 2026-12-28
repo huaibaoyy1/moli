@@ -20,7 +20,6 @@ use super::{
         WINDOW_DOCUMENT_SLOT, window_document_getter_template, window_inner_width_getter,
         window_length_getter, window_outer_height_getter,
     },
-    window_runtime::window_noop_callback,
     window_template::install_window_named_properties_object,
 };
 use crate::web_api_interfaces;
@@ -51,6 +50,8 @@ use moli_webapi_declare::WebApiObject;
 mod tests;
 
 /// 本 Realm 原生 `WebAssembly.Module` 构造器的私有槽，流式编译用它，不受页面改写影响。
+/// 页面脚本运行前保存的 `EvalError`，报错时不受页面改写影响。
+pub(crate) const INTRINSIC_EVAL_ERROR_SLOT: &str = "__moliIntrinsicEvalError";
 pub(crate) const ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT: &str = "__moliOriginalWebAssemblyModuleConstructor";
 pub(crate) const ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT: &str =
     "__moliOriginalWebAssemblyInstanceConstructor";
@@ -463,6 +464,9 @@ pub(crate) fn install_webassembly_runtime_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
 ) -> Result<()> {
+    if let Some(constructor) = global.get(scope, v8str(scope, "EvalError").into()).filter(|value| value.is_function()) {
+        set_private_value(scope, global, INTRINSIC_EVAL_ERROR_SLOT, constructor);
+    }
     let Some(webassembly) = global
         .get(scope, v8str(scope, "WebAssembly").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())

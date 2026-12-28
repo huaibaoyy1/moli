@@ -640,9 +640,7 @@ fn event_listener_error_event_from_report<'s>(
     .bind(scope)
     .ok()?;
 
-    global
-        .get(scope, v8str(scope, "ErrorEvent").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    crate::context_bootstrap::native_interface_constructor(scope, "ErrorEvent")
         .and_then(|constructor| {
             constructor.new_instance(scope, &[v8str(scope, "error").into(), init.into()])
         })

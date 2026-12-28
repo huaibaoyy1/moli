@@ -1,7 +1,6 @@
 use serde_json::Value as JsonValue;
-use v8::{Array, Function, Local, Object, PinScope, Value};
+use v8::{Array, Local, PinScope, Value};
 
-use crate::properties::get_static_property;
 use crate::strings::v8_string;
 
 /// Decodes one V8 Inspector protocol message without first materializing an
@@ -40,14 +39,17 @@ pub fn inspector_protocol_message_text(view: v8::inspector::StringView<'_>) -> S
     )
 }
 
-pub fn v8_json_parse<'s>(scope: &mut PinScope<'s, '_>, json: &str) -> Option<Local<'s, Value>> {
-    let global = scope.get_current_context().global(scope);
-    let json_object = get_static_property(scope, global, "JSON")
-        .and_then(|value| Local::<Object>::try_from(value).ok())?;
-    let parse = get_static_property(scope, json_object, "parse")
-        .and_then(|value| Local::<Function>::try_from(value).ok())?;
-    let json = v8_string(scope, json)?;
-    parse.call(scope, json_object.into(), &[json.into()])
+/// 用 V8 原生解析器解析 JSON；页面改写 `JSON.parse` 不影响结果，错误堆栈里也没有 `JSON.parse` 这一帧。
+///
+/// 失败时返回错误值（通常是 `SyntaxError`），当前作用域不留下待处理的异常。
+pub fn v8_json_parse<'s>(scope: &mut PinScope<'s, '_>, json: &str) -> Result<Local<'s, Value>, Local<'s, Value>> {
+    let Some(json) = v8_string(scope, json) else { return Err(v8::undefined(scope).into()) };
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let scope = try_catch.init();
+    match v8::json::parse(&scope, json) {
+        Some(value) => Ok(value),
+        None => Err(scope.exception().unwrap_or_else(|| v8::undefined(&scope).into())),
+    }
 }
 
 pub fn array_contains_strict(

@@ -206,10 +206,7 @@ fn dispatch_form_data_event_with_entries<'s>(
 fn new_empty_form_data_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let constructor = global
-        .get(scope, v8str(scope, "FormData").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::native_interface_constructor(scope, "FormData")?;
     constructor.new_instance(scope, &[])
 }
 
@@ -239,10 +236,7 @@ fn new_form_data_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     form_data: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let constructor = global
-        .get(scope, v8str(scope, "FormDataEvent").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::native_interface_constructor(scope, "FormDataEvent")?;
     let init = FormDataEventInitDeclaration::new(form_data, true, false)
         .bind(scope)
         .expect("FormDataEvent init declaration should bind");

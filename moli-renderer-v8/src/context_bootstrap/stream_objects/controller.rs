@@ -356,10 +356,7 @@ pub(in crate::context_bootstrap) fn new_writable_stream_controller_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: v8::Local<'s, v8::Object>,
 ) -> v8::Local<'s, v8::Object> {
-    let global = scope.get_current_context().global(scope);
-    let abort_controller = global
-        .get(scope, v8str(scope, "AbortController").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let abort_controller = crate::context_bootstrap::native_interface_constructor(scope, "AbortController")
         .and_then(|constructor| constructor.new_instance(scope, &[]))
         .expect("AbortController must be installed before WritableStream");
     let signal = abort_controller

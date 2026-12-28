@@ -364,10 +364,7 @@ fn caret_position_get_client_rect_callback<'s>(
     let y = number_slot(scope, this, CARET_POSITION_RECT_Y_SLOT);
     let width = number_slot(scope, this, CARET_POSITION_RECT_WIDTH_SLOT);
     let height = number_slot(scope, this, CARET_POSITION_RECT_HEIGHT_SLOT);
-    let global = scope.get_current_context().global(scope);
-    let Some(constructor) = global
-        .get(scope, v8str(scope, "DOMRect").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(constructor) = crate::context_bootstrap::native_interface_constructor(scope, "DOMRect")
     else {
         rv.set_null();
         return;

@@ -218,7 +218,7 @@ fn apply_xhr_response_body(
     let response_val: v8::Local<'_, v8::Value> = match response_type {
         XmlHttpRequestResponseType::Json => {
             v8_json_parse(scope, body_text.as_deref().unwrap_or(""))
-                .unwrap_or_else(|| v8::null(scope).into())
+                .unwrap_or_else(|_| v8::null(scope).into())
         }
         XmlHttpRequestResponseType::Document => {
             let mime = xhr_response_mime_essence(scope, xhr, &head.headers)
@@ -282,7 +282,7 @@ fn apply_xhr_response_text(
     let progress = xhr_response_progress(&head, loaded as f64);
     let response_val: v8::Local<'_, v8::Value> = match response_type {
         XmlHttpRequestResponseType::Json => {
-            v8_json_parse(scope, &body_text).unwrap_or_else(|| v8::null(scope).into())
+            v8_json_parse(scope, &body_text).unwrap_or_else(|_| v8::null(scope).into())
         }
         XmlHttpRequestResponseType::Document => {
             let mime = xhr_response_mime_essence(scope, xhr, &head.headers)

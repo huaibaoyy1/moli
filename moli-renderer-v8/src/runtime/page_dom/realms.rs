@@ -323,25 +323,8 @@ impl PageVm {
             return Ok(PageVmDomStableWaitAdvance::TriggeredNavigation);
         }
 
-        let evaluation = self.evaluate_expression(
-            r#"(() => {
-                return [
-                    document.readyState || "",
-                    location.href || "",
-                    document.title || ""
-                ].join("|");
-            })()"#,
-        )?;
-        if let Some(message) = evaluation.get("exception").and_then(Value::as_str) {
-            return Err(anyhow!(
-                "domstable snapshot failed inside renderer: {message}"
-            ));
-        }
-        let snapshot = evaluation
-            .get("value")
-            .and_then(Value::as_str)
-            .ok_or_else(|| anyhow!("domstable snapshot returned a non-string payload"))?
-            .to_owned();
+        // 标题已包含在下面的文档序列化结果里；这里直接读宿主状态，不执行网页可改写的访问器。
+        let snapshot = self.vm().document_progress_snapshot();
         let serialized_document = self.vm().snapshot_live_document().serialize_document();
         let pending_subresource_requests = self.pending_subresource_request_count();
         let pending_runtime_work = self

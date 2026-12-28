@@ -18,7 +18,6 @@ const NATIVE_SET_ENTRIES_INTRINSIC_SLOT: &str = "__moliSetEntriesIntrinsic";
 const NATIVE_SET_KEYS_INTRINSIC_SLOT: &str = "__moliSetKeysIntrinsic";
 const NATIVE_SET_VALUES_INTRINSIC_SLOT: &str = "__moliSetValuesIntrinsic";
 const NATIVE_SET_ITERATOR_NEXT_INTRINSIC_SLOT: &str = "__moliSetIteratorNextIntrinsic";
-const NATIVE_REFLECT_APPLY_INTRINSIC_SLOT: &str = "__moliReflectApplyIntrinsic";
 const STYLE_PROPERTY_MAP_ITERATOR_PROTOTYPE_SLOT: &str = "__moliStylePropertyMapIteratorPrototype";
 const EVENT_COUNTS_ITERATOR_PROTOTYPE_SLOT: &str = "__moliEventCountsIteratorPrototype";
 const KEYBOARD_LAYOUT_MAP_ITERATOR_PROTOTYPE_SLOT: &str = "__moliKeyboardLayoutMapIteratorPrototype";
@@ -344,21 +343,6 @@ pub(crate) fn install_webidl_collection_iterator_intrinsics<'s>(
         global,
         NATIVE_SET_ITERATOR_NEXT_INTRINSIC_SLOT,
         next.into(),
-    );
-
-    let reflect = global
-        .get(scope, v8str(scope, "Reflect").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-        .ok_or_else(|| anyhow!("missing intrinsic Reflect object"))?;
-    let apply = reflect
-        .get(scope, v8str(scope, "apply").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-        .ok_or_else(|| anyhow!("missing intrinsic Reflect.apply"))?;
-    set_private_value(
-        scope,
-        global,
-        NATIVE_REFLECT_APPLY_INTRINSIC_SLOT,
-        apply.into(),
     );
 
     Ok(())

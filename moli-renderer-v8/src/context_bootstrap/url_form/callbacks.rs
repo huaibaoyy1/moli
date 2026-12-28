@@ -187,7 +187,8 @@ pub(super) fn url_create_object_url_callback<'s>(
     }
 }
 
-fn current_object_url_storage_key(
+/// 当前 Realm 的对象 URL 归属的存储键；没有宿主也不在 Worker 中时返回 `None`。
+pub(in crate::context_bootstrap) fn current_object_url_storage_key(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Option<moli_storage_key::MoliStorageKey> {
     if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {

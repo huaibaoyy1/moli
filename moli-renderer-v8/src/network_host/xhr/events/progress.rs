@@ -54,10 +54,7 @@ fn new_progress_event_object<'s>(
     loaded: f64,
     total: f64,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let ctor = global
-        .get(scope, v8str(scope, "ProgressEvent").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let ctor = crate::context_bootstrap::native_interface_constructor(scope, "ProgressEvent")?;
     let init = progress_event_init(scope, length_computable, loaded, total);
     let event_type = v8_string(scope, event_type)?;
     ctor.new_instance(scope, &[event_type.into(), init.into()])

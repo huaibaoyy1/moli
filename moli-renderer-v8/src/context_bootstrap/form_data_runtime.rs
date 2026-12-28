@@ -31,10 +31,7 @@ pub(crate) fn form_data_object_from_entries<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     entries: &[(String, v8::Global<v8::Value>)],
 ) -> Option<v8::Local<'s, v8::Value>> {
-    let global = scope.get_current_context().global(scope);
-    let constructor = global
-        .get(scope, v8str(scope, "FormData").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::native_interface_constructor(scope, "FormData")?;
     let form_data = constructor.new_instance(scope, &[])?;
     storage::set_form_data_entries(scope, form_data, entries);
     Some(form_data.into())
@@ -58,10 +55,7 @@ pub(crate) fn form_data_object_from_urlencoded_bytes<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     bytes: &[u8],
 ) -> Option<v8::Local<'s, v8::Value>> {
-    let global = scope.get_current_context().global(scope);
-    let constructor = global
-        .get(scope, v8str(scope, "FormData").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::native_interface_constructor(scope, "FormData")?;
     let form_data = constructor.new_instance(scope, &[])?;
     let mut entries: Vec<(String, v8::Global<v8::Value>)> = Vec::new();
     for (name, value) in url::form_urlencoded::parse(bytes) {

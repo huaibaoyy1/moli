@@ -42,6 +42,7 @@ const WRITABLE_STREAM_ALGORITHM_TRANSFORM_INDEX: u32 = 3;
 const WRITABLE_STREAM_ALGORITHM_TRANSFORM_FLUSH_INDEX: u32 = 4;
 const WRITABLE_STREAM_ALGORITHM_TRANSFORM_CANCEL_INDEX: u32 = 5;
 mod callbacks;
+mod collect;
 mod construction;
 mod pipe;
 mod pipe_owner;
@@ -148,6 +149,8 @@ pub(in crate::context_bootstrap::stream_adapter) use readable_state::{
     readable_stream_controller_algorithm_object, readable_stream_controller_algorithm_value,
     readable_stream_pull_state_has, readable_stream_snapshot, set_readable_stream_pull_state_bit,
 };
+pub(crate) use collect::collect_readable_stream;
+pub(crate) use tee::tee_body_stream;
 pub(in crate::context_bootstrap) use tee::{TeeStartError, tee_readable_stream};
 pub(crate) use utils::require_internal_stream_value;
 pub(in crate::context_bootstrap) use utils::{

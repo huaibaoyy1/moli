@@ -11,6 +11,40 @@ fn native_range_client_rects<'s>(
     range: v8::Local<'s, v8::Object>,
 ) -> Option<Result<Vec<ClientRect>, moli_layout::LayoutError>> {
     let boundaries = native_range_boundary_handles(scope, range)?;
+    range_client_rects(scope, boundaries, false)
+}
+
+/// 坐标是否落在范围内的文字上，供自定义高亮命中测试。
+///
+/// 折叠、边界失效、不在同一棵树的范围一律不命中；影子树里的范围只有根列入 `allowed_roots` 才参与。
+pub(in crate::context_bootstrap) fn range_text_contains_point<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    range: v8::Local<'s, v8::Object>,
+    x: f64,
+    y: f64,
+    allowed_roots: &[DomHandle],
+) -> bool {
+    let Some(boundaries) = range_boundary_handles(scope, range) else { return false };
+    let (start, end) = (boundaries.start, boundaries.end);
+    if start.container == end.container && start.offset == end.offset { return false; }
+    for point in [start, end] {
+        if range_node_length_handle(scope, point.container).is_none_or(|length| point.offset > length) { return false; }
+    }
+    let root = root_handle(scope, start.container);
+    if root != root_handle(scope, end.container) { return false; }
+    let Some((root, host_ptr)) = root.zip(context_host_ptr_from_global_bridge(scope)) else { return false };
+    if unsafe { &*host_ptr }.dom_host().is_shadow_root(root) && !allowed_roots.contains(&root) { return false; }
+    range_client_rects(scope, boundaries, true)
+        .and_then(Result::ok)
+        .is_some_and(|rects| rects.iter().any(|rect| x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom))
+}
+
+/// 按边界计算各布局片段的矩形；`text_only` 时忽略整个被选中的元素。无宿主或无公共祖先时返回 `None`。
+fn range_client_rects<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    boundaries: RangeBoundaryHandles,
+    text_only: bool,
+) -> Option<Result<Vec<ClientRect>, moli_layout::LayoutError>> {
     let host_ptr = context_host_ptr_from_global_bridge(scope)?;
     let host = unsafe { &*host_ptr };
     if !host.layout_policy().uses_real_layout() {
@@ -83,7 +117,7 @@ fn native_range_client_rects<'s>(
                 });
                 kinds.push(NativeRangeGeometryQuery::Text);
             }
-            Some(NodeType::Element) if handle != common => {
+            Some(NodeType::Element) if handle != common && !text_only => {
                 let Some(parent) = parent_handle(scope, handle) else {
                     continue;
                 };

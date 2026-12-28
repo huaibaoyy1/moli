@@ -54,10 +54,7 @@ pub(crate) fn response_static_redirect_callback<'s>(
         try_resolve_request_constructor_url_for_child(scope, &parsed.url, child_handle)
     };
     let Ok(location) = location_result else {
-        throw_type_error(
-            scope,
-            "Failed to execute 'redirect' on 'Response': Invalid URL",
-        );
+        throw_type_error(scope, &format!("Failed to parse URL from {}", parsed.url));
         return;
     };
     if !matches!(parsed.status, 301 | 302 | 303 | 307 | 308) {
@@ -170,7 +167,12 @@ fn response_json_body<'s>(
             None
         }
         Err(Some(exception)) => {
-            scope.throw_exception(v8::Local::new(scope, exception));
+            let exception = v8::Local::new(scope, exception);
+            // 只给 V8 自己的序列化错误补前缀；页面 toJSON 抛出的异常原样传出。
+            if ["Do not know how to serialize", "Converting circular structure"].iter().any(|text| exception.to_rust_string_lossy(scope).starts_with(&format!("TypeError: {text}"))) {
+                moli_v8_util::mark_error_context_pending(scope, exception);
+            }
+            scope.throw_exception(exception);
             None
         }
         Err(None) => {
@@ -218,10 +220,7 @@ fn new_response_instance<'s>(
     body: v8::Local<'s, v8::Value>,
     init: v8::Local<'s, v8::Value>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let ctor = global
-        .get(scope, v8str(scope, "Response").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let ctor = crate::context_bootstrap::ensure_intrinsic_interface_constructor(scope, "Response").ok()?;
     ctor.new_instance(scope, &[body, init])
 }
 
@@ -247,11 +246,11 @@ pub(in crate::network_host) fn request_clone_callback<'s>(
     let buffered = matches!(try_network_body_bytes_from_object(scope, this), Ok(Some(_)));
     let original_branch = match stream.filter(|_| !buffered) {
         Some(stream) => {
-            let Some((original, cloned)) = tee_body_stream(scope, stream) else {
+            let Some([original, cloned]) = tee_body_stream(scope, stream) else {
                 throw_type_error(scope, "Failed to execute 'clone' on 'Request': Request body is already used");
                 return;
             };
-            set_request_slot_value(scope, this, REQUEST_BODY_SLOT, cloned);
+            set_request_slot_value(scope, this, REQUEST_BODY_SLOT, cloned.into());
             Some(original)
         }
         None => None,
@@ -259,7 +258,7 @@ pub(in crate::network_host) fn request_clone_callback<'s>(
     let clone = crate::context_bootstrap::ensure_intrinsic_interface_constructor(scope, "Request")
         .ok()
         .and_then(|constructor| constructor.new_instance(scope, &[this.into()]));
-    if let Some(original) = original_branch { set_request_slot_value(scope, this, REQUEST_BODY_SLOT, original); }
+    if let Some(original) = original_branch { set_request_slot_value(scope, this, REQUEST_BODY_SLOT, original.into()); }
     set_request_slot_bool(scope, this, REQUEST_BODY_USED_SLOT, false);
     if let Some(clone) = clone { rv.set(clone.into()); }
 }
@@ -397,32 +396,9 @@ fn clone_response_readable_stream_body<'s>(
     if readable_stream_locked(scope, stream) {
         return Err(());
     }
-    let (original_branch, clone_branch) = tee_body_stream(scope, stream).ok_or(())?;
-    set_response_slot_value(scope, response, RESPONSE_BODY_SLOT, original_branch);
-    Ok(Some(clone_branch))
-}
-
-/// 用不受页面改写影响的内部函数分叉正文流；返回（留给原对象的一支，给克隆的一支），流不可用时返回空。
-fn tee_body_stream<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    stream: v8::Local<'s, v8::Object>,
-) -> Option<(v8::Local<'s, v8::Value>, v8::Local<'s, v8::Value>)> {
-    let global = scope.get_current_context().global(scope);
-    let tee = crate::util::get_private_value(scope, global, crate::network_host::BODY_STREAM_TEE_SLOT)
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let branches = tee.call(scope, v8::undefined(scope).into(), &[stream.into()])?;
-    let branches = v8::Local::<v8::Object>::try_from(branches).ok()?;
-    Some((branches.get_index(scope, 0)?, branches.get_index(scope, 1)?))
-}
-
-fn readable_stream_locked(
-    scope: &mut v8::PinScope<'_, '_>,
-    stream: v8::Local<'_, v8::Object>,
-) -> bool {
-    stream
-        .get(scope, v8str(scope, "locked").into())
-        .map(|value| value.boolean_value(scope))
-        .unwrap_or(false)
+    let [original_branch, clone_branch] = tee_body_stream(scope, stream).ok_or(())?;
+    set_response_slot_value(scope, response, RESPONSE_BODY_SLOT, original_branch.into());
+    Ok(Some(clone_branch.into()))
 }
 
 pub(in crate::network_host) fn new_abort_signal_for_request<'s>(

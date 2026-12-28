@@ -565,10 +565,7 @@ fn dispatch_event_source_named_event<'s>(
     event_source: v8::Local<'s, v8::Object>,
     event_type: &str,
 ) {
-    let global = scope.get_current_context().global(scope);
-    let Some(constructor) = global
-        .get(scope, v8str(scope, "Event").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(constructor) = crate::context_bootstrap::native_interface_constructor(scope, "Event")
     else {
         return;
     };

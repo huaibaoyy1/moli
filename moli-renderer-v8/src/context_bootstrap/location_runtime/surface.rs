@@ -64,6 +64,12 @@ pub(crate) fn sync_document_location_runtime_state_from_window<'s>(
     install_public_location_accessor(scope, document);
 }
 
+/// 当前 Realm 窗口的 `location.href`，直接读内部槽；不是窗口或尚未安装时返回 `None`。
+pub(crate) fn global_location_href(scope: &mut v8::PinScope<'_, '_>) -> Option<String> {
+    let location = global_location_slot_value(scope).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
+    location_href_slot(scope, location)
+}
+
 pub(crate) fn sync_global_location_runtime_state(scope: &mut v8::PinScope<'_, '_>, href: &str) {
     let Some(location) = global_location_slot_value(scope)
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())

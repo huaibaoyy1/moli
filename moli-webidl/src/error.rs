@@ -153,6 +153,7 @@ impl WebIdlError {
             WebIdlErrorKind::CannotConvert("double") if self.context.prefix.starts_with("SVG") => "The provided float value is non-finite.".to_owned(),
             WebIdlErrorKind::CannotConvert(kind @ ("double" | "float")) => format!("The provided {kind} value is non-finite."),
             WebIdlErrorKind::CannotConvert("sequence" | "Array") => "The provided value cannot be converted to a sequence.".to_owned(),
+            WebIdlErrorKind::CannotConvert("@@iterator") => "The object must have a callable @@iterator property.".to_owned(),
             WebIdlErrorKind::CannotConvert("record") => "Only objects can be converted to record<K,V> types".to_owned(),
             WebIdlErrorKind::CannotConvert("callback function" | "function") if self.context.index == 0 => "The given value is not a function.".to_owned(),
             WebIdlErrorKind::CannotConvert("callback function" | "function") => not_of_type("Function"),

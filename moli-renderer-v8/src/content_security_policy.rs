@@ -1277,6 +1277,16 @@ fn effective_source_list_with_directive(
     })
 }
 
+/// 字符串代码被 `policy` 拦下时的报错文字，与 Chrome 一致：末尾带引号、句点和换行。
+pub(crate) fn eval_blocked_message(policy: &str) -> String {
+    let directives = parsed_directives(policy);
+    let directive = [SCRIPT_SRC, DEFAULT_SRC]
+        .into_iter()
+        .find_map(|name| directive_source_list(&directives, name).map(|sources| std::iter::once(name).chain(sources.iter().copied()).collect::<Vec<_>>().join(" ")))
+        .unwrap_or_default();
+    format!("Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: {directive}\".\n")
+}
+
 fn parsed_directives(policy: &str) -> Vec<(&str, Vec<&str>)> {
     policy
         .split(';')

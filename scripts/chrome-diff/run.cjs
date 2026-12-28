@@ -15,7 +15,7 @@ const SINK = "require-trusted-types-for 'script'";
 /** 每个环境是一次独立的顶层导航；worker 开头的把测试放进 Dedicated Worker，shared、service 放进对应的 Worker，iframe 放进同源子框架。 */
 const ENVS = {
   none: {}, enforce: {csp: SINK}, names: {csp: `trusted-types a dup default n1 'allow-duplicates'; ${SINK}`}, names2: {csp: 'trusted-types a dup'}, report: {reportOnly: SINK},
-  isolated: {isolated: true}, iframe: {}, worker: {}, workerEnforce: {csp: SINK}, shared: {}, service: {},
+  isolated: {isolated: true}, iframe: {}, noeval: {csp: "script-src 'self' 'unsafe-inline'"}, worker: {}, workerNoeval: {csp: "script-src 'self' 'unsafe-inline'"}, workerEnforce: {csp: SINK}, shared: {}, service: {},
 };
 const envs = (opt.env ? opt.env.split(',') : opt.case === 'scan' ? ['none'] : Object.keys(ENVS).filter(e => !['shared', 'service'].includes(e)));
 const bad = envs.filter(e => !ENVS[e]); if (bad.length) { console.error('未知环境', bad.join()); process.exit(2); }

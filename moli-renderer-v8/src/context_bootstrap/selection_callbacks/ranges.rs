@@ -251,14 +251,13 @@ pub(crate) fn composed_shadow_roots<'s>(scope: &mut v8::PinScope<'s, '_>, option
     Ok(values.map(|values| values.0).unwrap_or_default())
 }
 
-fn selection_get_composed_range_shadow_roots<'s>(
+/// 读取 `{ shadowRoots }` 选项并转换为影子根句柄；类型不符时抛出 TypeError 并返回 `None`。
+pub(crate) fn composed_shadow_root_handles<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
+    options: v8::Local<'s, v8::Value>,
+    dictionary: &'static str,
 ) -> Option<Vec<DomHandle>> {
-    if args.length() == 0 {
-        return Some(Vec::new());
-    }
-    let values = match composed_shadow_roots(scope, args.get(0), "GetComposedRangesOptions") {
+    let values = match composed_shadow_roots(scope, options, dictionary) {
         Ok(values) => values,
         Err(error) => {
             webidl::throw_error(scope, &error);
@@ -270,23 +269,21 @@ fn selection_get_composed_range_shadow_roots<'s>(
     };
     let mut roots = Vec::with_capacity(values.len());
     for value in values {
-        let Some(handle) = callback_value_dom_handle(scope, value) else {
-            throw_type_error(
-                scope,
-                "Failed to read the 'shadowRoots' property from 'GetComposedRangesOptions': Failed to convert value to 'ShadowRoot'.",
-            );
+        let handle = callback_value_dom_handle(scope, value).filter(|handle| unsafe { &*host_ptr }.dom_host().is_shadow_root(*handle));
+        let Some(handle) = handle else {
+            throw_type_error(scope, &format!("Failed to read the 'shadowRoots' property from '{dictionary}': Failed to convert value to 'ShadowRoot'."));
             return None;
         };
-        if !unsafe { &*host_ptr }.dom_host().is_shadow_root(handle) {
-            throw_type_error(
-                scope,
-                "Failed to read the 'shadowRoots' property from 'GetComposedRangesOptions': Failed to convert value to 'ShadowRoot'.",
-            );
-            return None;
-        }
         roots.push(handle);
     }
     Some(roots)
+}
+
+fn selection_get_composed_range_shadow_roots<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
+) -> Option<Vec<DomHandle>> {
+    composed_shadow_root_handles(scope, args.get(0), "GetComposedRangesOptions")
 }
 
 fn selection_rescope_composed_boundary<'s>(
@@ -362,9 +359,7 @@ fn selection_new_static_range<'s>(
     end_container: v8::Local<'s, v8::Object>,
     end_offset: u32,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let ctor = global.get(scope, v8str(scope, "StaticRange").into())?;
-    let ctor = v8::Local::<v8::Function>::try_from(ctor).ok()?;
+    let ctor = crate::context_bootstrap::native_interface_constructor(scope, "StaticRange")?;
     let init = ObjectLiteralDeclaration::bind(scope);
     init.set_string_property(scope, "startContainer", start_container.into());
     init.set_string_property(

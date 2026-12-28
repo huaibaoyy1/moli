@@ -411,9 +411,12 @@ fn create_audio_worklet_module_worker<'s>(
 ) -> Option<v8::Local<'s, v8::Object>> {
     let worker_source = audio_worklet_worker_bootstrap_source(module_url);
     let blob = create_text_javascript_blob(scope, &worker_source)?;
-    let object_url = create_object_url(scope, blob)?;
-    let worker = construct_module_worker(scope, object_url, module_url, credentials);
-    revoke_object_url(scope, object_url);
+    // 直接操作 Blob 存储，页面改写 URL.createObjectURL 看不到这次内部调用。
+    let storage_key = crate::context_bootstrap::url_form::current_object_url_storage_key(scope)?;
+    let object_url = crate::blob::create_object_url_for_object(scope, blob, storage_key.clone())?;
+    let script_url = v8_string(scope, &object_url)?;
+    let worker = construct_module_worker(scope, script_url.into(), module_url, credentials);
+    crate::blob::revoke_object_url(scope, &object_url, storage_key);
     worker
 }
 
@@ -421,41 +424,13 @@ fn create_text_javascript_blob<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     source: &str,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let blob_constructor = global
-        .get(scope, v8str(scope, "Blob").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let blob_constructor = crate::context_bootstrap::native_interface_constructor(scope, "Blob")?;
     let source = v8_string(scope, source)?;
-    let parts = v8::Array::new(scope, 1);
-    let _ = parts.set_index(scope, 0, source.into());
+    let parts = v8::Array::new_with_elements(scope, &[source.into()]);
     let options = AudioWorkletBlobOptionsDeclaration::new("text/javascript")
         .bind(scope)
         .expect("AudioWorklet Blob options declaration should bind");
     blob_constructor.new_instance(scope, &[parts.into(), options.into()])
-}
-
-fn create_object_url<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    blob: v8::Local<'s, v8::Object>,
-) -> Option<v8::Local<'s, v8::Value>> {
-    let url_constructor = scope
-        .get_current_context()
-        .global(scope)
-        .get(scope, v8str(scope, "URL").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
-    call_object_method(scope, url_constructor, "createObjectURL", &[blob.into()])
-}
-
-fn revoke_object_url<'s>(scope: &mut v8::PinScope<'s, '_>, object_url: v8::Local<'s, v8::Value>) {
-    let Some(url_constructor) = scope
-        .get_current_context()
-        .global(scope)
-        .get(scope, v8str(scope, "URL").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
-        return;
-    };
-    let _ = call_object_method(scope, url_constructor, "revokeObjectURL", &[object_url]);
 }
 
 fn construct_module_worker<'s>(
@@ -464,10 +439,7 @@ fn construct_module_worker<'s>(
     module_url: &str,
     credentials: &'static str,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
-    let worker_constructor = global
-        .get(scope, v8str(scope, "Worker").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let worker_constructor = crate::context_bootstrap::native_interface_constructor(scope, "Worker")?;
     let options = AudioWorkletWorkerOptionsDeclaration::new("module", credentials)
         .bind(scope)
         .expect("AudioWorklet Worker options declaration should bind");
@@ -575,10 +547,7 @@ postMessage(audioWorkletModuleFailure || {{ kind: "module-loaded", url: {module_
 fn new_message_channel_ports<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Option<(v8::Local<'s, v8::Object>, v8::Local<'s, v8::Object>)> {
-    let global = scope.get_current_context().global(scope);
-    let constructor = global
-        .get(scope, v8str(scope, "MessageChannel").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::native_interface_constructor(scope, "MessageChannel")?;
     let channel = constructor.new_instance(scope, &[])?;
     let port1 = object_property_as_object(scope, channel, "port1")?;
     let port2 = object_property_as_object(scope, channel, "port2")?;

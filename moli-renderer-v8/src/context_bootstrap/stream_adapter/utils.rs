@@ -222,17 +222,10 @@ pub(in crate::context_bootstrap::stream_adapter) fn reject_pending_read_after_ti
     else {
         return false;
     };
-    let global = scope.get_current_context().global(scope);
-    let Some(set_timeout) = global
-        .get(scope, v8str(scope, "setTimeout").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
-        return false;
-    };
-    let delay = v8::Number::new(scope, 0.0);
-    set_timeout
-        .call(scope, global.into(), &[callback.into(), delay.into()])
-        .is_some()
+    // 只有子窗口的流会走到这里；用内部任务，页面改写 setTimeout 看不到。
+    let Some(host) = crate::util::context_host_ptr_from_global_bridge(scope) else { return false };
+    // SAFETY: 宿主指针在回调期间由桥接对象保持有效。
+    unsafe { &mut *host }.queue_internal_task_after(scope, callback, 0)
 }
 
 fn delayed_pending_read_reject_callback<'s>(

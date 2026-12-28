@@ -363,8 +363,9 @@ where
         context: Context,
         options: &Self::Options,
     ) -> Result<Self, WebIdlError> {
+        // 对象没有迭代器与原始值不可转换，Chrome 用两种文字。
         convert_optional_sequence(scope, value, context, options)?
-            .ok_or_else(|| WebIdlError::new(context, WebIdlErrorKind::CannotConvert("sequence")))
+            .ok_or_else(|| WebIdlError::new(context, WebIdlErrorKind::CannotConvert(if value.is_object() { "@@iterator" } else { "sequence" })))
     }
 }
 
@@ -414,7 +415,7 @@ where
         return Ok(None);
     };
     let iterator_method = v8::Local::<v8::Function>::try_from(iterator_method)
-        .map_err(|_| WebIdlError::new(context, WebIdlErrorKind::CannotConvert("sequence")))?;
+        .map_err(|_| WebIdlError::new(context, WebIdlErrorKind::CannotConvert("@@iterator")))?;
     let (iterator, next_method) =
         sequence_iterator_from_method(scope, value, iterator_method, context)?;
     let mut values = Vec::new();

@@ -42,24 +42,6 @@ struct NavigationResultFallbackDeclaration {
     finished: (),
 }
 
-#[derive(Default, WebApiObject)]
-#[webapi(plain)]
-struct CapturedPromiseResolverRecordDeclaration {
-    #[webapi(data_property = "resolve", init = "undefined")]
-    resolve: (),
-    #[webapi(data_property = "reject", init = "undefined")]
-    reject: (),
-}
-
-#[derive(WebApiObject)]
-#[webapi(plain)]
-struct CapturedPromiseResolverFunctionsDeclaration<'scope> {
-    #[webapi(data_property)]
-    resolve: v8::Local<'scope, v8::Value>,
-    #[webapi(data_property)]
-    reject: v8::Local<'scope, v8::Value>,
-}
-
 #[derive(WebApiObject)]
 #[webapi(plain)]
 struct CrossDocumentPendingNavigationDeclaration<'scope> {
@@ -512,46 +494,38 @@ fn navigation_result_with_pending_finished<'s>(
     })
 }
 
-fn captured_promise<'s>(
+/// 新建原生 Promise，返回它与一对只能生效一次的兑现、拒绝函数；页面改写 `Promise` 不影响结果。
+pub(in crate::context_bootstrap) fn captured_promise<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> Option<(
     v8::Local<'s, v8::Promise>,
     v8::Local<'s, v8::Function>,
     v8::Local<'s, v8::Function>,
 )> {
-    let captured = CapturedPromiseResolverRecordDeclaration::default()
-        .bind(scope)
-        .expect("captured promise resolver record declaration should bind");
-    let executor = v8::Function::builder(capture_promise_resolver_functions_callback)
-        .data(captured.into())
-        .build(scope)?;
-    let global = scope.get_current_context().global(scope);
-    let promise_ctor = global
-        .get(scope, v8str(scope, "Promise").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let promise = promise_ctor
-        .new_instance(scope, &[executor.into()])
-        .and_then(|value| v8::Local::<v8::Promise>::try_from(value).ok())?;
-    let resolve = captured
-        .get(scope, v8str(scope, "resolve").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
-    let reject = captured
-        .get(scope, v8str(scope, "reject").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let resolver = v8::PromiseResolver::new(scope)?;
+    let promise = resolver.get_promise(scope);
+    // 两个函数共用这个数组；先被调用的一方取走控制器，另一方随之失效。
+    let data = v8::Array::new_with_elements(scope, &[resolver.into()]);
+    let resolve = v8::Function::builder(captured_resolve_callback).data(data.into()).length(1).build(scope)?;
+    let reject = v8::Function::builder(captured_reject_callback).data(data.into()).length(1).build(scope)?;
     Some((promise, resolve, reject))
 }
 
-fn capture_promise_resolver_functions_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Ok(captured) = v8::Local::<v8::Object>::try_from(args.data()) else {
-        return;
-    };
-    CapturedPromiseResolverFunctionsDeclaration::new(args.get(0), args.get(1))
-        .initialize(scope, captured)
-        .expect("captured promise resolver functions declaration should initialize");
+fn take_captured_resolver<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<v8::Local<'s, v8::PromiseResolver>> {
+    let data = v8::Local::<v8::Array>::try_from(args.data()).ok()?;
+    let resolver = data.get_index(scope, 0).filter(|value| value.is_object())?;
+    let used = v8::undefined(scope).into();
+    let _ = data.set_index(scope, 0, used);
+    // SAFETY: 该数组只由 `captured_promise` 创建，元素来自 `PromiseResolver::new`。
+    Some(unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) })
+}
+
+fn captured_resolve_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(resolver) = take_captured_resolver(scope, &args) { let _ = resolver.resolve(scope, args.get(0)); }
+}
+
+fn captured_reject_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if let Some(resolver) = take_captured_resolver(scope, &args) { let _ = resolver.reject(scope, args.get(0)); }
 }
 
 fn navigation_result_with_deferred_finished<'s>(

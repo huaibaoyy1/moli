@@ -129,11 +129,12 @@ impl ScriptVm {
     }
 }
 
-pub(super) unsafe extern "C" fn wasm_code_generation_check_callback(
+pub(crate) unsafe extern "C" fn wasm_code_generation_check_callback(
     context: v8::Local<'_, v8::Context>,
     _source: v8::Local<'_, v8::String>,
 ) -> bool {
     v8::callback_scope!(unsafe scope, context);
+    if let Some(allowed) = crate::worker::worker_allows_wasm_code_generation_by_csp(scope) { return allowed; }
     let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
         return true;
     };
@@ -259,20 +260,21 @@ pub(crate) fn string_code_generation_check_callback<'s>(
             source,
             modified_source: replacement,
         } => {
-            let allowed = match host_ptr {
-                Some(host_ptr) => unsafe { &mut *host_ptr }.allows_eval_code_generation_by_csp(
+            let checked = match host_ptr {
+                Some(host_ptr) => unsafe { &mut *host_ptr }.check_eval_code_generation_by_csp(
                     scope,
                     allow_trusted_types_eval,
                     source.as_deref(),
                 ),
-                None => crate::worker::worker_allows_eval_code_generation_by_csp(
+                None => crate::worker::worker_check_eval_code_generation_by_csp(
                     scope,
                     allow_trusted_types_eval,
                     source.as_deref(),
                 )
-                .unwrap_or(false),
+                .unwrap_or_else(|| Err(String::new())),
             };
-            if !allowed {
+            if let Err(policy) = checked {
+                crate::context_bootstrap::throw_eval_error(scope, &crate::content_security_policy::eval_blocked_message(&policy));
                 return code_generation_result(false, None);
             }
             let replacement = match replacement {

@@ -1319,9 +1319,10 @@ fn run_window_timer_source(
             exception: None,
         }));
     };
+    // 脚本名留空，堆栈显示 `<anonymous>`；上报时再补文档地址。
     let origin = create_script_origin_with_base_url_and_nonce(
         &mut scope,
-        source.provenance.source_url().as_str(),
+        "",
         0,
         Some(source.provenance.module_base_url()),
         source.script_nonce.as_deref(),
@@ -1330,12 +1331,7 @@ fn run_window_timer_source(
         let exception = scope.exception();
         let message = scope.message();
         let stack_trace = scope.stack_trace();
-        return Err(Box::new(build_event_handler_exception_report(
-            &mut scope,
-            exception,
-            message,
-            stack_trace,
-        )));
+        return Err(Box::new(window_timer_source_report(&mut scope, source, exception, message, stack_trace)));
     };
     if crate::script_execution::execute_compiled_script(&mut scope, script).is_some() {
         Ok(())
@@ -1343,13 +1339,23 @@ fn run_window_timer_source(
         let exception = scope.exception();
         let message = scope.message();
         let stack_trace = scope.stack_trace();
-        Err(Box::new(build_event_handler_exception_report(
-            &mut scope,
-            exception,
-            message,
-            stack_trace,
-        )))
+        Err(Box::new(window_timer_source_report(&mut scope, source, exception, message, stack_trace)))
     }
+}
+
+/// 生成字符串定时器的异常报告；代码本身没有脚本地址，用所属文档的地址代替。
+fn window_timer_source_report<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    source: &ScheduledTimerSource,
+    exception: Option<v8::Local<'s, v8::Value>>,
+    message: Option<v8::Local<'s, v8::Message>>,
+    stack_trace: Option<v8::Local<'s, v8::Value>>,
+) -> V8ExceptionReport {
+    let mut report = build_event_handler_exception_report(scope, exception, message, stack_trace);
+    if report.source.as_deref().is_none_or(str::is_empty) {
+        report.source = Some(source.provenance.source_url().to_string());
+    }
+    report
 }
 
 fn report_window_timer_exception<'s>(
@@ -1412,7 +1418,6 @@ fn timer_callback_error_event_from_report<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     report: &V8ExceptionReport,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
     let message_value = v8_string(scope, &report.summary)?;
     let error_value = v8::Exception::error(scope, message_value);
 
@@ -1432,14 +1437,10 @@ fn timer_callback_error_event_from_report<'s>(
     .ok()?;
 
     let event_type = v8str(scope, "error");
-    global
-        .get(scope, v8str(scope, "ErrorEvent").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    crate::context_bootstrap::native_interface_constructor(scope, "ErrorEvent")
         .and_then(|constructor| constructor.new_instance(scope, &[event_type.into(), init.into()]))
         .or_else(|| {
-            global
-                .get(scope, v8str(scope, "Event").into())
-                .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+            crate::context_bootstrap::native_interface_constructor(scope, "Event")
                 .and_then(|constructor| {
                     constructor.new_instance(scope, &[event_type.into(), init.into()])
                 })

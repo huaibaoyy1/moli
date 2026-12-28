@@ -75,11 +75,8 @@ pub(super) fn new_close_event<'s>(
     reason: &str,
     was_clean: bool,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let global = scope.get_current_context().global(scope);
     let reason = v8_string(scope, reason)?;
-    if let Some(ctor) = global
-        .get(scope, v8str(scope, "CloseEvent").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    if let Some(ctor) = crate::context_bootstrap::native_interface_constructor(scope, "CloseEvent")
     {
         let event_type = v8_string(scope, "close")?;
         let init = WebSocketCloseEventInitDeclaration::new(code, reason, was_clean)

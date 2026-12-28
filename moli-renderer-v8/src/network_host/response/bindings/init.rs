@@ -40,10 +40,14 @@ fn response_init_headers_member<'s>(
     let Some(headers) = webidl::property_result(scope, object, "headers", context)? else {
         return Ok(Vec::new());
     };
-    if headers.is_null_or_undefined() {
+    if headers.is_undefined() {
         return Ok(Vec::new());
     }
-    headers_entries_from_init(scope, headers)
+    // 类型错误带成员前缀，名称或值本身非法时没有，与 Chrome 一致。
+    headers_entries_from_init(scope, headers).map_err(|error| {
+        let detail = error.detail();
+        if error.is_pending_exception() || detail.starts_with("Invalid ") { error } else { webidl::WebIdlError::custom(format!("Failed to read the 'headers' property from 'ResponseInit': {detail}")) }
+    })
 }
 
 impl Default for ParsedResponseInit {

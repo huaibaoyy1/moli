@@ -126,7 +126,7 @@ mod constructor_lengths;
 mod runtime_state;
 mod selection;
 mod selection_callbacks;
-pub(crate) use selection_callbacks::composed_shadow_roots;
+pub(crate) use selection_callbacks::{composed_shadow_root_handles, composed_shadow_roots};
 mod selection_modify;
 mod selection_surface;
 mod shared;
@@ -331,7 +331,7 @@ pub(crate) use self::javascript_url::{
     arm_internal_javascript_url_eval, consume_internal_javascript_url_eval,
     restore_internal_javascript_url_eval,
 };
-pub(crate) use self::location_runtime::sync_global_location_runtime_state;
+pub(crate) use self::location_runtime::{global_location_href, sync_global_location_runtime_state};
 pub(crate) use self::location_runtime::{
     install_public_location_accessor, sync_document_location_runtime_state_from_window,
     sync_window_location_history_navigation_runtime_surface, sync_window_location_runtime_state,
@@ -409,7 +409,7 @@ pub(crate) use self::runtime_state::install_wpt_webdriver_runtime_state;
 pub(crate) use self::runtime_state::set_window_origin_runtime_state;
 pub(crate) use self::runtime_state::{
     ORIGINAL_WEBASSEMBLY_COMPILE_ERROR_CONSTRUCTOR_SLOT,
-    ORIGINAL_WEBASSEMBLY_GLOBAL_VALUE_GETTER_SLOT, ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT,
+    ORIGINAL_WEBASSEMBLY_GLOBAL_VALUE_GETTER_SLOT, ORIGINAL_WEBASSEMBLY_INSTANCE_CONSTRUCTOR_SLOT, ORIGINAL_WEBASSEMBLY_MODULE_CONSTRUCTOR_SLOT,
     ORIGINAL_WEBASSEMBLY_LINK_ERROR_CONSTRUCTOR_SLOT,
 };
 #[cfg(test)]
@@ -450,9 +450,9 @@ pub use self::storage_buckets::{
     storage_bucket_indexed_db_storage_key,
 };
 pub(crate) use self::stream_adapter::{
-    cancel_readable_stream, close_stream, enqueue_byte_chunk, error_stream,
+    cancel_readable_stream, close_stream, collect_readable_stream, enqueue_byte_chunk, error_stream,
     readable_stream_disturbed, readable_stream_error, readable_stream_has_pipe_owner, readable_stream_locked,
-    require_internal_stream_value,
+    require_internal_stream_value, tee_body_stream,
 };
 pub(crate) use self::streams::{
     ReadableStreamClonePayload, TransformStreamClonePayload, WritableStreamClonePayload,
@@ -469,7 +469,7 @@ pub(crate) use self::dom_rect_list::new_dom_rect_list;
 pub(crate) use self::trusted_types::trusted_types_lazy_state_materialized;
 pub(crate) use self::trusted_types::{
     TrustedTypesCodeGenerationCheck, check_javascript_url_trusted_types,
-    install_trusted_types_eval_runtime_state, install_trusted_types_runtime_state,
+    install_trusted_types_runtime_state, throw_eval_error,
     trusted_attribute, trusted_attribute_text_or_throw, trusted_document_write_text, trusted_html_string_or_throw, trusted_html_value_string,
     trusted_script_string_for_script_element_execution, trusted_script_string_or_type_error,
     trusted_script_url_string_or_throw, trusted_types_code_generation_check,
@@ -516,7 +516,7 @@ pub(super) use super::{
 use crate::web_api_interfaces;
 use anyhow::{Result, anyhow};
 pub(crate) use exposed_interfaces::{
-    ensure_intrinsic_interface_constructor, ensure_intrinsic_interface_prototype,
+    ensure_intrinsic_interface_constructor, ensure_intrinsic_interface_prototype, native_interface_constructor,
 };
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiObject};
 
@@ -800,14 +800,6 @@ struct WorkerAbortControllerTemplateDeclaration {
 struct WorkerGlobalScopeCryptoPrototypeDeclaration {
     #[webapi(accessor_property, getter = worker_crypto_getter_callback)]
     crypto: (),
-}
-
-pub(crate) fn initialize_worker_fetch_realm_state<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    _global: v8::Local<'s, v8::Object>,
-) -> Result<()> {
-    crate::network_host::initialize_fetch_realm_helpers(scope)?;
-    Ok(())
 }
 
 pub(crate) fn initialize_worker_crypto_realm_state<'s>(

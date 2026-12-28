@@ -339,6 +339,29 @@ impl From<NetworkBodyConsumptionKind> for PendingBodyMaterializationKind {
 }
 
 impl PendingBodyMaterializationKind {
+    /// 编码成（种类名，MIME 类型），供存进 V8 回调数据；与 [`Self::decode`] 互逆。
+    fn encode(&self) -> (&'static str, &str) {
+        match self {
+            Self::Text => ("text", ""),
+            Self::Json => ("json", ""),
+            Self::ArrayBuffer => ("arrayBuffer", ""),
+            Self::Bytes => ("bytes", ""),
+            Self::Blob { mime_type } => ("blob", mime_type),
+            Self::FormData { content_type } => ("formData", content_type),
+        }
+    }
+
+    fn decode(name: &str, mime: String) -> Self {
+        match name {
+            "json" => Self::Json,
+            "arrayBuffer" => Self::ArrayBuffer,
+            "bytes" => Self::Bytes,
+            "blob" => Self::Blob { mime_type: mime },
+            "formData" => Self::FormData { content_type: mime },
+            _ => Self::Text,
+        }
+    }
+
     fn clone_for_ready(&self) -> Self {
         match self {
             Self::Text => Self::Text,
@@ -1379,7 +1402,7 @@ fn consume_network_body_value_from_source_inner<'s>(
             return (NetworkBodyConsumption::Pending(promise), None);
         }
         if let Some(bytes) = ready {
-            resolve_body_materialization(scope, resolver, bytes, materialization_kind);
+            resolve_body_materialization_later(scope, resolver, bytes, materialization_kind);
             return (NetworkBodyConsumption::Pending(promise), None);
         }
         return (NetworkBodyConsumption::Pending(promise), None);
@@ -1442,67 +1465,75 @@ fn consume_readable_body_stream<'s>(
     kind: NetworkBodyConsumptionKind,
     chunk_callback: Option<v8::Local<'s, v8::Function>>,
 ) -> (NetworkBodyConsumption<'s>, Option<v8::Global<v8::Object>>) {
-    let global = scope.get_current_context().global(scope);
-    let Some(consumer) = get_private_value(scope, global, BODY_STREAM_CONSUMER_SLOT)
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
+    let Some(resolver) = v8::PromiseResolver::new(scope) else {
         return (NetworkBodyConsumption::Failed, None);
     };
-    let (kind_name, mime_type) = body_stream_consumer_args(&kind);
-    let Some(kind_value) = v8_string(scope, kind_name) else {
+    let streamed = chunk_callback.is_some();
+    let Some(data) = body_settlement_data(scope, resolver, &PendingBodyMaterializationKind::from(kind), streamed) else {
         return (NetworkBodyConsumption::Failed, None);
     };
-    let Some(mime_value) = v8_string(scope, mime_type.unwrap_or_default()) else {
+    let Some(on_finish) = v8::Function::builder(body_stream_finished_callback).data(data.into()).build(scope) else {
         return (NetworkBodyConsumption::Failed, None);
     };
-    let this = v8::undefined(scope).into();
-    let (value, cancel_handle) = if let Some(chunk_callback) = chunk_callback {
-        let cancel_handle = v8::Global::new(scope, stream);
-        (
-            consumer.call(
-                scope,
-                this,
-                &[
-                    stream.into(),
-                    kind_value.into(),
-                    mime_value.into(),
-                    chunk_callback.into(),
-                ],
-            ),
-            Some(cancel_handle),
-        )
-    } else {
-        (
-            consumer.call(
-                scope,
-                this,
-                &[stream.into(), kind_value.into(), mime_value.into()],
-            ),
-            None,
-        )
-    };
-    let Some(value) = value else {
+    if !crate::context_bootstrap::collect_readable_stream(scope, stream, chunk_callback, on_finish) {
         return (NetworkBodyConsumption::Failed, None);
-    };
-    let consumption = if let Ok(promise) = v8::Local::<v8::Promise>::try_from(value) {
-        NetworkBodyConsumption::Pending(promise)
-    } else {
-        NetworkBodyConsumption::Ready(value)
-    };
-    (consumption, cancel_handle)
+    }
+    let promise = resolver.get_promise(scope);
+    (NetworkBodyConsumption::Pending(promise), streamed.then(|| v8::Global::new(scope, stream)))
 }
 
-fn body_stream_consumer_args(kind: &NetworkBodyConsumptionKind) -> (&'static str, Option<&str>) {
-    match kind {
-        NetworkBodyConsumptionKind::Text => ("text", None),
-        NetworkBodyConsumptionKind::Json => ("json", None),
-        NetworkBodyConsumptionKind::ArrayBuffer => ("arrayBuffer", None),
-        NetworkBodyConsumptionKind::Bytes => ("bytes", None),
-        NetworkBodyConsumptionKind::Blob { mime_type } => ("blob", Some(mime_type.as_str())),
-        NetworkBodyConsumptionKind::FormData { content_type } => {
-            ("formData", Some(content_type.as_str()))
-        }
-    }
+const SETTLEMENT_RESOLVER: u32 = 0;
+const SETTLEMENT_KIND: u32 = 1;
+const SETTLEMENT_MIME: u32 = 2;
+const SETTLEMENT_STREAMED: u32 = 3;
+const SETTLEMENT_RESULT: u32 = 4;
+const SETTLEMENT_REASON: u32 = 5;
+
+/// 打包稍后完成一次正文读取所需的数据；`streamed` 表示调用方逐块接收，失败时要保留原始原因。
+fn body_settlement_data<'s>(scope: &mut v8::PinScope<'s, '_>, resolver: v8::Local<'s, v8::PromiseResolver>, kind: &PendingBodyMaterializationKind, streamed: bool) -> Option<v8::Local<'s, v8::Array>> {
+    let (name, mime) = kind.encode();
+    let mime = v8_string(scope, mime)?;
+    let streamed = v8::Boolean::new(scope, streamed);
+    let undefined: v8::Local<v8::Value> = v8::undefined(scope).into();
+    Some(v8::Array::new_with_elements(scope, &[resolver.into(), v8str(scope, name).into(), mime.into(), streamed.into(), undefined, undefined]))
+}
+
+/// 正文流读完或失败；转换与兑现放到微任务，错误因此没有页面堆栈帧，与 Chrome 一致。
+fn body_stream_finished_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Ok(data) = v8::Local::<v8::Array>::try_from(args.data()) else { return };
+    let _ = data.set_index(scope, SETTLEMENT_RESULT, args.get(0));
+    let _ = data.set_index(scope, SETTLEMENT_REASON, args.get(1));
+    if let Some(settle) = v8::Function::builder(body_settlement_callback).data(data.into()).build(scope) { scope.enqueue_microtask(settle); }
+}
+
+fn body_settlement_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    let Ok(data) = v8::Local::<v8::Array>::try_from(args.data()) else { return };
+    let Some(resolver) = data.get_index(scope, SETTLEMENT_RESOLVER).filter(|value| value.is_object()) else { return };
+    // SAFETY: 该数组只由 `body_settlement_data` 创建，此元素来自 `PromiseResolver::new`。
+    let resolver = unsafe { v8::Local::<v8::PromiseResolver>::cast_unchecked(resolver) };
+    let Some(buffer) = data.get_index(scope, SETTLEMENT_RESULT).and_then(|value| v8::Local::<v8::ArrayBuffer>::try_from(value).ok()) else {
+        // Chrome 对页面构造的流一律报网络错误，不暴露流自己的错误原因。
+        if data.get_index(scope, SETTLEMENT_STREAMED).is_some_and(|value| value.is_true()) {
+            let reason = data.get_index(scope, SETTLEMENT_REASON).unwrap_or_else(|| v8::undefined(scope).into());
+            let _ = resolver.reject(scope, reason);
+        } else { reject_body_materialization(scope, resolver, "Failed to fetch"); }
+        return;
+    };
+    let mut text = |index| data.get_index(scope, index).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default();
+    let kind = PendingBodyMaterializationKind::decode(&text(SETTLEMENT_KIND), text(SETTLEMENT_MIME));
+    let bytes = buffer.get_backing_store().iter().map(|byte| byte.get()).collect();
+    resolve_body_materialization(scope, resolver, bytes, kind);
+}
+
+/// 数据已经到齐时，在微任务里转换并兑现，不带调用 `json()` 等方法时的页面堆栈。
+fn resolve_body_materialization_later<'s>(scope: &mut v8::PinScope<'s, '_>, resolver: v8::Local<'s, v8::PromiseResolver>, bytes: Vec<u8>, kind: PendingBodyMaterializationKind) {
+    let settle = body_settlement_data(scope, resolver, &kind, false).and_then(|data| {
+        let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
+        let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
+        data.set_index(scope, SETTLEMENT_RESULT, buffer.into())?;
+        v8::Function::builder(body_settlement_callback).data(data.into()).build(scope)
+    });
+    if let Some(settle) = settle { scope.enqueue_microtask(settle); }
 }
 
 fn object_has_null_body_slot<'s>(
@@ -1877,11 +1908,7 @@ fn body_materialization_value<'s>(
         }
         PendingBodyMaterializationKind::Json => {
             let text = encoding_rs::UTF_8.decode_with_bom_removal(bytes).0;
-            v8_json_parse(scope, &text).ok_or_else(|| {
-                v8_string(scope, "SyntaxError: JSON parse error")
-                    .map(|message| v8::Exception::syntax_error(scope, message))
-                    .unwrap_or_else(|| v8::undefined(scope).into())
-            })
+            v8_json_parse(scope, &text)
         }
         PendingBodyMaterializationKind::ArrayBuffer => {
             blob::array_buffer_from_bytes(scope, bytes.to_vec())

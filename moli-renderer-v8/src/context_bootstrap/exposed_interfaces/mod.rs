@@ -22,7 +22,7 @@ pub(crate) use install::{
     storage_interface_materialization_count,
 };
 pub(crate) use materialize::{
-    build_intrinsic_interface_instance, ensure_intrinsic_interface_constructor,
+    build_intrinsic_interface_instance, ensure_intrinsic_interface_constructor, native_interface_constructor,
     ensure_intrinsic_interface_prototype, materialized_intrinsic_interface_prototype,
 };
 pub(crate) use metadata::RealmKind;

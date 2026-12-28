@@ -2,7 +2,7 @@
 use crate::types::JsValueSnapshot;
 use super::native_bridge::element::ClientRect;
 use super::{
-    context_bootstrap::{set_window_navigator_identity, sync_global_location_runtime_state},
+    context_bootstrap::{global_location_href, set_window_navigator_identity, sync_global_location_runtime_state},
     custom_elements,
     document_runtime::{CurrentScriptContextSpec, DocumentRuntime, DomHandle},
     dom::native::ShadowRootInclusion,
@@ -172,7 +172,7 @@ pub(crate) use runtime_script_continuation::RuntimeScriptContinuationBodyEffect;
 #[cfg(test)]
 pub(crate) use runtime_script_continuation::RuntimeScriptOwnerAdvance;
 mod security_policy;
-pub(crate) use security_policy::string_code_generation_check_callback;
+pub(crate) use security_policy::{string_code_generation_check_callback, wasm_code_generation_check_callback};
 mod service_worker_client_message_body;
 #[cfg(test)]
 mod service_worker_client_message_test_support;

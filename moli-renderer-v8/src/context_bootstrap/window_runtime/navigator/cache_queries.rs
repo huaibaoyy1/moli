@@ -343,10 +343,7 @@ fn build_storage_bucket_cached_response_object<'s>(
         &moli_fetch::headers_to_byte_strings(&response.headers),
     );
     init.set_string_property(scope, "headers", headers.into());
-    let global = scope.get_current_context().global(scope);
-    let constructor = global
-        .get(scope, v8str(scope, "Response").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::native_interface_constructor(scope, "Response")?;
     let response_obj = constructor.new_instance(scope, &[body, init.into_value()])?;
     crate::network_host::set_response_slot_string(
         scope,
@@ -373,10 +370,7 @@ fn cache_entries_to_request_array<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     entries: &[StorageBucketCacheMatch],
 ) -> Option<v8::Local<'s, v8::Array>> {
-    let global = scope.get_current_context().global(scope);
-    let constructor = global
-        .get(scope, v8str(scope, "Request").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())?;
+    let constructor = crate::context_bootstrap::native_interface_constructor(scope, "Request")?;
     let requests = v8::Array::new(scope, entries.len() as i32);
     for (index, entry) in entries.iter().enumerate() {
         let request_url = v8_string(scope, &entry.request_url)?;

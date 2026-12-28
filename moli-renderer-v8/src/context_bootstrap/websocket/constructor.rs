@@ -5,7 +5,8 @@ use super::helpers::{
     websocket_id, websocket_object_slot,
 };
 use super::realm::{effective_websocket_document_scope, websocket_constructor_relevant_context};
-use super::stream::{new_websocket_stream_promise, reject_websocket_stream_abort};
+use super::super::navigation_result::captured_promise;
+use super::stream::reject_websocket_stream_abort;
 use super::*;
 use crate::context_bootstrap::constructors::initialize_websocket_error;
 use crate::web_api_interfaces;
@@ -448,12 +449,12 @@ fn websocket_stream_constructor_callback_inner<'s>(
         }
     };
     let signal = options.signal;
-    let Some((opened_promise, opened_resolve, opened_reject)) = new_websocket_stream_promise(scope)
+    let Some((opened_promise, opened_resolve, opened_reject)) = captured_promise(scope)
     else {
         rv.set_undefined();
         return;
     };
-    let Some((closed_promise, closed_resolve, closed_reject)) = new_websocket_stream_promise(scope)
+    let Some((closed_promise, closed_resolve, closed_reject)) = captured_promise(scope)
     else {
         rv.set_undefined();
         return;

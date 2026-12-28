@@ -265,10 +265,7 @@ fn dispatch_resource_timing_buffer_full_event<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     performance: v8::Local<'s, v8::Object>,
 ) {
-    let global = scope.get_current_context().global(scope);
-    let Some(event_constructor) = global
-        .get(scope, v8str(scope, "Event").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(event_constructor) = crate::context_bootstrap::native_interface_constructor(scope, "Event")
     else {
         return;
     };

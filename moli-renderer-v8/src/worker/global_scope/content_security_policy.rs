@@ -1043,30 +1043,36 @@ pub(super) fn worker_compilation_content_security_policy_violations(
         .collect()
 }
 
-pub(crate) fn worker_allows_eval_code_generation_by_csp(
+/// 检查 Worker 里的字符串代码能否执行；被拦下时返回拦下它的那条策略原文，没有 Worker 状态时返回 `None`。
+pub(crate) fn worker_check_eval_code_generation_by_csp(
     scope: &mut v8::PinScope<'_, '_>,
     allow_trusted_types_eval: bool,
     source: Option<&str>,
-) -> Option<bool> {
+) -> Option<Result<(), String>> {
     use crate::content_security_policy::ContentSecurityPolicyNonUrlKind;
     let kind = if allow_trusted_types_eval {
         ContentSecurityPolicyNonUrlKind::TrustedTypesEval
     } else {
         ContentSecurityPolicyNonUrlKind::Eval
     };
-    worker_allows_compilation_by_csp(scope, kind, source)
+    worker_check_compilation_by_csp(scope, kind, source)
 }
 
-fn worker_allows_compilation_by_csp(
+/// 检查 Worker 能否编译 WebAssembly 并派发违规事件；没有 Worker 状态时返回 `None`。
+pub(crate) fn worker_allows_wasm_code_generation_by_csp(scope: &mut v8::PinScope<'_, '_>) -> Option<bool> {
+    worker_check_compilation_by_csp(scope, crate::content_security_policy::ContentSecurityPolicyNonUrlKind::WasmEval, None).map(|result| result.is_ok())
+}
+
+fn worker_check_compilation_by_csp(
     scope: &mut v8::PinScope<'_, '_>,
     kind: crate::content_security_policy::ContentSecurityPolicyNonUrlKind,
     source: Option<&str>,
-) -> Option<bool> {
+) -> Option<Result<(), String>> {
     let state = get_worker_state(scope)?;
     let (wake_tx, mut report_only_violations, mut enforce_violations) = {
         let state = state.borrow();
         let Some(protected_url) = state.current_script_url.as_ref() else {
-            return Some(true);
+            return Some(Ok(()));
         };
         (
             state.worker_wake_tx.clone(),
@@ -1100,7 +1106,7 @@ fn worker_allows_compilation_by_csp(
             violation.column_number = column_number;
         }
     }
-    let allowed = enforce_violations.is_empty();
+    let result = enforce_violations.first().map_or(Ok(()), |violation| Err(violation.original_policy.clone()));
     for violation in report_only_violations.into_iter().chain(enforce_violations) {
         let _ = wake_tx.send(
             crate::worker::handle::WorkerMessage::DispatchContentSecurityPolicyViolation(Box::new(
@@ -1108,7 +1114,7 @@ fn worker_allows_compilation_by_csp(
             )),
         );
     }
-    Some(allowed)
+    Some(result)
 }
 
 pub(in crate::worker) fn dispatch_worker_csp_violation_event_for_state<'s>(

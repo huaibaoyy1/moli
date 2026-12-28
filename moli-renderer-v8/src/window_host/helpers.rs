@@ -74,10 +74,7 @@ pub(crate) fn dispatch_document_event_for_handle(
     event_type: &str,
 ) -> bool {
     let runtime = unsafe { &mut *host_ptr };
-    let global = scope.get_current_context().global(scope);
-    let Some(event_ctor) = global
-        .get(scope, v8str(scope, "Event").into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    let Some(event_ctor) = crate::context_bootstrap::native_interface_constructor(scope, "Event")
     else {
         return false;
     };

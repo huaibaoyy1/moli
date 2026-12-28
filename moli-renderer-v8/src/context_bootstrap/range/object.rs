@@ -92,6 +92,21 @@ pub(in crate::context_bootstrap) struct RangeBoundaryHandles {
     pub(in crate::context_bootstrap) end: RangeBoundaryHandle,
 }
 
+/// `Range` 或 `StaticRange` 的两端边界；容器不是当前宿主的节点时返回 `None`。
+pub(in crate::context_bootstrap) fn range_boundary_handles<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    range: v8::Local<'s, v8::Object>,
+) -> Option<RangeBoundaryHandles> {
+    if let Some(boundaries) = native_range_boundary_handles(scope, range) { return Some(boundaries); }
+    let host_ptr = context_host_ptr_from_global_bridge(scope)?;
+    let [start, end] = [RangeBoundarySide::Start, RangeBoundarySide::End].map(|side| {
+        let container = static_range_boundary_container_object(scope, range, side)?;
+        let container = dom_handle_for_range_object(scope, host_ptr, container)?;
+        Some(RangeBoundaryHandle { container, offset: static_range_boundary_offset(scope, range, side) as u32 })
+    });
+    Some(RangeBoundaryHandles { start: start?, end: end? })
+}
+
 pub(in crate::context_bootstrap) fn native_range_boundary_handles<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     range: v8::Local<'s, v8::Object>,

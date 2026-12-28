@@ -46,7 +46,7 @@ pub(crate) use global_scope::{
     register_worker_webcrypto_task, register_worker_websocket, reserve_nested_worker_context,
     send_worker_websocket_binary, send_worker_websocket_text, service_worker_runtime_identity, start_worker_message_port_tasks,
     try_worker_xhr_abort_callback, try_worker_xhr_reschedule_timeout_after_timeout_change,
-    try_worker_xhr_send_callback, worker_allows_eval_code_generation_by_csp,
+    try_worker_xhr_send_callback, worker_allows_wasm_code_generation_by_csp, worker_check_eval_code_generation_by_csp,
     worker_check_trusted_type_policy_creation, worker_allows_trusted_types_eval,
     worker_broadcast_channel_registry, worker_broadcast_channel_storage_key,
     worker_broadcast_channel_wake_sender, worker_broadcast_channel_wrapper,

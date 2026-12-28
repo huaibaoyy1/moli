@@ -20,12 +20,7 @@ pub(crate) fn dispatch_window_promise_rejection_event<'s>(
     promise: v8::Local<'s, v8::Promise>,
     reason: Option<v8::Local<'s, v8::Value>>,
 ) -> std::result::Result<bool, String> {
-    let global = scope.get_current_context().global(scope);
-    let Some(event_ctor_value) = global.get(scope, v8str(scope, "PromiseRejectionEvent").into())
-    else {
-        return Ok(true);
-    };
-    let Ok(event_ctor) = v8::Local::<v8::Function>::try_from(event_ctor_value) else {
+    let Some(event_ctor) = crate::context_bootstrap::native_interface_constructor(scope, "PromiseRejectionEvent") else {
         return Ok(true);
     };
 
