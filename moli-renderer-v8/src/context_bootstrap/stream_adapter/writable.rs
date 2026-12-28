@@ -300,7 +300,7 @@ fn writable_stream_write_with_owner<'s>(
         WriteAfterSizePlan::RejectReleasedWriter => {
             let error = moli_v8_util::type_error(
                 scope,
-                v8str(scope, "WritableStreamDefaultWriter lock released"),
+                v8str(scope, "Failed to execute 'write' on 'WritableStreamDefaultWriter': This writable stream writer has been released and cannot be written to"),
             );
             return rejected_promise_value(scope, error);
         }
@@ -309,10 +309,9 @@ fn writable_stream_write_with_owner<'s>(
                 .and_then(|error| rejected_promise_value(scope, error));
         }
         WriteAfterSizePlan::RejectClosingOrClosed => {
-            let error = moli_v8_util::type_error(
-                scope,
-                v8str(scope, "Cannot write to a closing or closed WritableStream"),
-            );
+            let closed = matches!(writable_stream_snapshot(scope, stream).state(), moli_streams::writable::WritableState::Closed);
+            let message = if closed { "Cannot write to a CLOSED writable stream" } else { "Cannot write to a closing writable stream" };
+            let error = moli_v8_util::type_error(scope, v8str(scope, message));
             return rejected_promise_value(scope, error);
         }
     }
@@ -1610,13 +1609,8 @@ fn enqueue_transform_readable_chunk<'s>(
     match enqueue_chunk(scope, readable, chunk) {
         Ok(()) => Ok(()),
         Err(EnqueueChunkError::ClosedOrErrored) => {
-            let synthesized = moli_v8_util::type_error(
-                scope,
-                v8str(
-                    scope,
-                    "Cannot enqueue a chunk into a readable stream that is closed or errored",
-                ),
-            );
+            let message = super::readable_state::readable_controller_rejection(scope, readable, false);
+            let synthesized = moli_v8_util::type_error(scope, v8str(scope, message));
             let plan = transform_stream_snapshot(scope, writable, readable)
                 .plan_enqueue_failure(TransformEnqueueFailure::ClosedOrErrored);
             let _ = apply_transform_error_plan(
@@ -1938,7 +1932,7 @@ fn writable_stream_write_size<'s>(
                 scope,
                 v8str(
                     scope,
-                    "The return value of a queuing strategy's size function could not be converted to a number",
+                    "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number",
                 ),
             ));
         }
@@ -2035,19 +2029,21 @@ fn set_writable_stream_strategy_number<'s>(
     }
 }
 
+/// 请求关闭可写流并返回对应 Promise；`requested` 是已经请求过关闭时的完整报错文字，因入口方法而异。
 pub(in crate::context_bootstrap) fn writable_stream_close_internal<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: v8::Local<'s, v8::Object>,
+    requested: &'static str,
 ) -> Option<v8::Local<'s, v8::Value>> {
     let plan = writable_stream_snapshot(scope, stream).plan_close();
     match plan {
         ClosePlan::RejectAlreadyRequested => {
-            let message = v8::String::new(scope, "WritableStream close is already requested")?;
+            let closed = matches!(writable_stream_snapshot(scope, stream).state(), moli_streams::writable::WritableState::Closed);
+            let message = v8str(scope, if closed { "Cannot close a CLOSED writable stream" } else { requested });
             return rejected_promise_value(scope, moli_v8_util::type_error(scope, message));
         }
         ClosePlan::RejectTerminal => {
-            let message =
-                v8::String::new(scope, "Cannot close a closed or errored WritableStream")?;
+            let message = v8str(scope, "Cannot close a ERRORED writable stream");
             return rejected_promise_value(scope, moli_v8_util::type_error(scope, message));
         }
         ClosePlan::RequestTransform
@@ -2110,7 +2106,7 @@ pub(in crate::context_bootstrap::stream_adapter) fn writable_stream_close_with_e
             rejected_promise_value(scope, error)
                 .expect("pipe destination close rejection must create a promise")
         }
-        CloseWithErrorPropagationPlan::Close => writable_stream_close_internal(scope, stream)
+        CloseWithErrorPropagationPlan::Close => writable_stream_close_internal(scope, stream, "Cannot close a closed or closing stream")
             .unwrap_or_else(|| {
                 resolved_promise_value(scope, v8::undefined(scope).into())
                     .expect("synchronous pipe destination close must create a resolved promise")

@@ -8,7 +8,8 @@ use moli_streams::readable::{
 };
 use moli_webapi_declare::WebApiObject;
 
-const READER_LOCK_RELEASED_MESSAGE: &str = "ReadableStreamDefaultReader lock released";
+/// 释放锁后 `closed` Promise 的拒绝文字。
+const READER_RELEASED_MONITOR: &str = "This readable stream reader has been released and cannot be used to monitor the stream's state";
 
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::ReadableStreamDefaultReader)]
@@ -116,14 +117,14 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_reader_constructor_call
         AcquireReaderPlan::RejectIncompatibleByob => {
             throw_type_error(
                 scope,
-                "ReadableStreamBYOBReader constructor requires a readable byte stream",
+                "Cannot use a BYOB reader with a non-byte stream",
             );
             return;
         }
         AcquireReaderPlan::RejectLocked => {
             throw_type_error(
                 scope,
-                "ReadableStreamBYOBReader constructor requires an unlocked stream",
+                "ReadableStreamBYOBReader constructor can only accept readable streams that are not yet locked to a reader",
             );
             return;
         }
@@ -142,7 +143,7 @@ pub(in crate::context_bootstrap) fn readable_stream_reader_read_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !readable_stream_reader_is_branded(scope, args.this()) {
-        let reason = reader_lock_released_type_error(scope);
+        let reason = moli_v8_util::type_error(scope, v8str(scope, "Illegal invocation"));
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         }
@@ -150,7 +151,7 @@ pub(in crate::context_bootstrap) fn readable_stream_reader_read_callback<'s>(
     }
     let Some(stream) = stream_slot_object(scope, args.this(), READABLE_STREAM_READER_STREAM_SLOT)
     else {
-        let reason = reader_lock_released_type_error(scope);
+        let reason = released_reader_error(scope, "ReadableStreamDefaultReader", "read");
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         } else {
@@ -172,7 +173,7 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_reader_read_callback<'s
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !readable_stream_reader_is_branded(scope, args.this()) {
-        let reason = reader_lock_released_type_error(scope);
+        let reason = moli_v8_util::type_error(scope, v8str(scope, "Illegal invocation"));
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         }
@@ -180,15 +181,17 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_reader_read_callback<'s
     }
     let Some(stream) = stream_slot_object(scope, args.this(), READABLE_STREAM_READER_STREAM_SLOT)
     else {
-        let reason = reader_lock_released_type_error(scope);
+        let reason = released_reader_error(scope, "ReadableStreamBYOBReader", "read");
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         }
         return;
     };
     if v8::Local::<v8::ArrayBufferView>::try_from(args.get(0)).is_err() {
-        let reason =
-            moli_v8_util::type_error(scope, v8str(scope, "BYOB read requires an ArrayBufferView"));
+        let reason = moli_v8_util::type_error(
+            scope,
+            v8str(scope, "Failed to execute 'read' on 'ReadableStreamBYOBReader': parameter 1 is not of type 'ArrayBufferView'."),
+        );
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         }
@@ -219,10 +222,11 @@ fn readable_stream_byob_read_minimum<'s>(
     }
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let mut scope = try_catch.init();
-    let Some(options) = args.get(1).to_object(&scope) else {
-        return Err(scope
-            .exception()
-            .unwrap_or_else(|| v8::undefined(&scope).into()));
+    let Ok(options) = v8::Local::<v8::Object>::try_from(args.get(1)) else {
+        return Err(moli_v8_util::type_error(
+            &scope,
+            v8str(&scope, "Failed to execute 'read' on 'ReadableStreamBYOBReader': The provided value is not of type 'ReadableStreamBYOBReaderReadOptions'."),
+        ));
     };
     let value = match options.get(&scope, v8str(&scope, "min").into()) {
         Some(value) => value,
@@ -248,16 +252,15 @@ fn readable_stream_byob_read_minimum<'s>(
                 .unwrap_or_else(|| v8::undefined(&scope).into()));
         }
         Err(error) => {
-            let message = error.to_string();
-            let message = v8::String::new(&scope, &message)
-                .unwrap_or_else(|| v8str(&scope, "Invalid BYOB read minimum"));
+            let message = format!("Failed to execute 'read' on 'ReadableStreamBYOBReader': {error}");
+            let message = v8::String::new(&scope, &message).unwrap_or_else(|| v8::String::empty(&scope));
             return Err(moli_v8_util::type_error(&scope, message));
         }
     };
     usize::try_from(u64::from(converted)).map_err(|_| {
         moli_v8_util::range_error(
             &scope,
-            v8str(&scope, "BYOB read minimum is too large for this platform"),
+            v8str(&scope, "Failed to execute 'read' on 'ReadableStreamBYOBReader': min cannot be larger than view's length"),
         )
     })
 }
@@ -310,10 +313,12 @@ pub(in crate::context_bootstrap) fn release_readable_stream_reader<'s>(
     };
 
     let release_reason = reader_lock_released_type_error(scope);
+    let byob = web_api_interfaces::ReadableStreamBYOBReader::is_instance(scope, reader);
+    let pending_read_reason = moli_v8_util::type_error(scope, v8str(scope, if byob { "Releasing BYOB reader" } else { "Releasing Default reader" }));
     if release_byte_controller {
         release_byte_stream_reader(scope, stream);
     }
-    reject_pending_read_requests(scope, stream, release_reason);
+    reject_pending_read_requests(scope, stream, pending_read_reason);
     apply_readable_stream_access_transition(scope, stream, access);
 
     match closed_promise {
@@ -365,10 +370,22 @@ fn replace_released_reader_closed_promise<'s>(
     );
 }
 
+/// 已释放的 reader 再调用 `member` 时的拒绝原因；`interface` 为 reader 的接口名。
+fn released_reader_error<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    interface: &str,
+    member: &str,
+) -> v8::Local<'s, v8::Value> {
+    let action = if member == "cancel" { "cancel" } else { "read from" };
+    let message = format!("Failed to execute '{member}' on '{interface}': This readable stream reader has been released and cannot be used to {action} its previous owner stream");
+    let message = v8::String::new(scope, &message).unwrap_or_else(|| v8::String::empty(scope));
+    moli_v8_util::type_error(scope, message)
+}
+
 fn reader_lock_released_type_error<'s>(
     scope: &mut v8::PinScope<'s, '_>,
 ) -> v8::Local<'s, v8::Value> {
-    moli_v8_util::type_error(scope, v8str(scope, READER_LOCK_RELEASED_MESSAGE))
+    moli_v8_util::type_error(scope, v8str(scope, READER_RELEASED_MONITOR))
 }
 
 pub(in crate::context_bootstrap) fn readable_stream_reader_cancel_callback<'s>(
@@ -377,7 +394,7 @@ pub(in crate::context_bootstrap) fn readable_stream_reader_cancel_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if !readable_stream_reader_is_branded(scope, args.this()) {
-        let reason = reader_lock_released_type_error(scope);
+        let reason = moli_v8_util::type_error(scope, v8str(scope, "Illegal invocation"));
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         }
@@ -385,7 +402,8 @@ pub(in crate::context_bootstrap) fn readable_stream_reader_cancel_callback<'s>(
     }
     let Some(stream) = stream_slot_object(scope, args.this(), READABLE_STREAM_READER_STREAM_SLOT)
     else {
-        let reason = reader_lock_released_type_error(scope);
+        let interface = if web_api_interfaces::ReadableStreamBYOBReader::is_instance(scope, args.this()) { "ReadableStreamBYOBReader" } else { "ReadableStreamDefaultReader" };
+        let reason = released_reader_error(scope, interface, "cancel");
         if let Some(promise) = rejected_promise_value(scope, reason) {
             rv.set(promise);
         } else {

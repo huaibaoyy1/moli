@@ -20,6 +20,8 @@ const READABLE_STREAM_PULL_STATE_CLOSE_REQUESTED: u32 = 1 << 3;
 // Adapter call-stack state. This is narrower than the spec's [[pulling]]:
 // it is set only while the underlying pull callback itself is executing.
 const READABLE_STREAM_PULL_STATE_CALLBACK_ACTIVE: u32 = 1 << 5;
+/// 流由控制器的 `close()` 关闭，而不是被取消；只影响之后 `enqueue`/`close` 的报错文字。
+const READABLE_STREAM_PULL_STATE_CLOSED_BY_CONTROLLER: u32 = 1 << 6;
 const WRITABLE_STREAM_STRATEGY_HIGH_WATER_MARK_INDEX: u32 = 0;
 const WRITABLE_STREAM_STRATEGY_SIZE_ALGORITHM_INDEX: u32 = 1;
 const WRITABLE_STREAM_STRATEGY_TOTAL_SIZE_INDEX: u32 = 2;
@@ -101,7 +103,8 @@ pub(crate) use readable_state::readable_stream_disturbed;
 pub(in crate::context_bootstrap) use readable_state::{
     apply_readable_stream_access_transition, disturb_readable_stream,
     finish_readable_stream_close_if_requested_and_queue_empty, lock_readable_stream,
-    readable_stream_access_snapshot, readable_stream_is_byte_stream, unlock_readable_stream,
+    readable_controller_rejection, readable_stream_access_snapshot,
+    readable_stream_is_byte_stream, unlock_readable_stream,
 };
 pub(crate) use readable_state::{close_stream, enqueue_chunk, error_stream, readable_stream_error};
 pub(super) use readable_state::{

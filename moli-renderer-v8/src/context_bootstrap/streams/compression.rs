@@ -3,7 +3,7 @@
 //! shared Streams implementation; only the binary codec lives here.
 
 use super::super::stream_adapter::{
-    EnqueueChunkError, maybe_pull_stream, value_buffer_source_bytes,
+    EnqueueChunkError, maybe_pull_stream, readable_controller_rejection, value_buffer_source_bytes,
 };
 use super::*;
 use crate::web_api_interfaces;
@@ -97,7 +97,7 @@ fn transform_callback<'s>(
         .and_then(|_| value_buffer_source_bytes(scope, value))
     else {
         state.borrow_mut().take();
-        throw_type_error(scope, "Compression stream chunk must be a BufferSource");
+        throw_type_error(scope, "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.");
         return;
     };
     let controller = v8::Local::<v8::Object>::try_from(args.get(1))
@@ -151,7 +151,8 @@ fn process<'s>(
             state.borrow_mut().take();
             match error {
                 EnqueueChunkError::ClosedOrErrored => {
-                    throw_type_error(scope, "Compression stream is closed or errored")
+                    let message = readable_controller_rejection(scope, readable, false);
+                    throw_type_error(scope, message)
                 }
                 EnqueueChunkError::Strategy(error) => {
                     scope.throw_exception(error);

@@ -476,49 +476,67 @@ fn new_descriptor<'s>(
     parse_descriptor(scope, storage)
 }
 
+/// 构造 `TypeError`，文字为调用前缀 `operation` 加原因 `reason`。
+fn byte_operation_error<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    operation: &str,
+    reason: &str,
+) -> v8::Local<'s, v8::Value> {
+    let message = v8::String::new(scope, &format!("{operation}{reason}")).unwrap_or_else(|| v8::String::empty(scope));
+    moli_v8_util::type_error(scope, message)
+}
+
+/// 接管视图的底层缓冲区；`operation` 是报错前缀（含末尾空格）。
 fn transfer_view<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
+    operation: &str,
 ) -> Result<TransferredView<'s>, v8::Local<'s, v8::Value>> {
     let view = v8::Local::<v8::ArrayBufferView>::try_from(value).map_err(|_| {
-        byte_stream_type_error(
+        byte_operation_error(
             scope,
-            "A readable byte stream operation requires an ArrayBufferView",
+            operation,
+            "parameter 1 is not of type 'ArrayBufferView'.",
         )
     })?;
     let kind = array_buffer_view_kind(value).ok_or_else(|| {
-        byte_stream_type_error(
+        byte_operation_error(
             scope,
-            "A readable byte stream operation requires an ArrayBufferView",
+            operation,
+            "parameter 1 is not of type 'ArrayBufferView'.",
         )
     })?;
     let byte_offset = view.byte_offset();
     let byte_length = view.byte_length();
     let buffer = view.buffer(scope).ok_or_else(|| {
-        byte_stream_type_error(
+        byte_operation_error(
             scope,
-            "The ArrayBufferView must use an ArrayBuffer backing store",
+            operation,
+            "parameter 1 is not of type 'ArrayBufferView'.",
         )
     })?;
     if buffer.was_detached() || !buffer.is_detachable() {
-        return Err(byte_stream_type_error(
+        return Err(byte_operation_error(
             scope,
-            "The ArrayBufferView backing buffer could not be transferred",
+            operation,
+            "ArrayBufferView is detached",
         ));
     }
     let buffer_byte_length = buffer.byte_length();
     let backing_store = buffer.get_backing_store();
     if backing_store.is_shared() || backing_store.is_resizable_by_user_javascript() {
-        return Err(byte_stream_type_error(
+        return Err(byte_operation_error(
             scope,
-            "Shared or resizable ArrayBuffer views cannot be transferred to a readable byte stream",
+            operation,
+            if backing_store.is_shared() { "The provided ArrayBufferView value must not be shared." } else { "The provided ArrayBufferView value must not be resizable." },
         ));
     }
     let transferred_buffer = v8::ArrayBuffer::with_backing_store(scope, &backing_store);
     if buffer.detach(None) != Some(true) {
-        return Err(byte_stream_type_error(
+        return Err(byte_operation_error(
             scope,
-            "The ArrayBufferView backing buffer could not be transferred",
+            operation,
+            "ArrayBufferView is detached",
         ));
     }
     Ok(TransferredView {
@@ -541,21 +559,21 @@ fn transfer_descriptor_buffer<'s>(
     {
         return Err(byte_stream_type_error(
             scope,
-            "The BYOB request backing buffer could not be transferred",
+            "Failed to execute 'respond' on 'ReadableStreamBYOBRequest': ArrayBufferView is detached",
         ));
     }
     let transferred = v8::ArrayBuffer::with_backing_store(scope, &backing_store);
     if !set_descriptor_buffer(scope, descriptor.storage, transferred) {
         return Err(byte_stream_type_error(
             scope,
-            "The BYOB request backing buffer could not be transferred",
+            "Failed to execute 'respond' on 'ReadableStreamBYOBRequest': ArrayBufferView is detached",
         ));
     }
     if descriptor.buffer.detach(None) != Some(true) {
         let _ = set_descriptor_buffer(scope, descriptor.storage, descriptor.buffer);
         return Err(byte_stream_type_error(
             scope,
-            "The BYOB request backing buffer could not be transferred",
+            "Failed to execute 'respond' on 'ReadableStreamBYOBRequest': ArrayBufferView is detached",
         ));
     }
     descriptor.buffer = transferred;
@@ -854,19 +872,19 @@ fn prepare_byte_read_start<'s>(
     let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(view_value) else {
         return Err(byte_stream_type_error(
             scope,
-            "BYOB read requires an ArrayBufferView",
+            "Failed to execute 'read' on 'ReadableStreamBYOBReader': parameter 1 is not of type 'ArrayBufferView'.",
         ));
     };
     let Some(kind) = array_buffer_view_kind(view_value) else {
         return Err(byte_stream_type_error(
             scope,
-            "BYOB read requires an ArrayBufferView",
+            "Failed to execute 'read' on 'ReadableStreamBYOBReader': parameter 1 is not of type 'ArrayBufferView'.",
         ));
     };
     let Some(buffer) = view.buffer(scope) else {
         return Err(byte_stream_type_error(
             scope,
-            "BYOB read requires an ArrayBuffer-backed view",
+            "Failed to execute 'read' on 'ReadableStreamBYOBReader': parameter 1 is not of type 'ArrayBufferView'.",
         ));
     };
     let read_state = match PullIntoDescriptorState::for_read(
@@ -881,19 +899,19 @@ fn prepare_byte_read_start<'s>(
         Err(ReadIntoError::EmptyView) => {
             return Err(byte_stream_type_error(
                 scope,
-                "BYOB read requires a non-empty view",
+                "Failed to execute 'read' on 'ReadableStreamBYOBReader': This readable stream reader cannot be used to read as the view has byte length equal to 0",
             ));
         }
         Err(ReadIntoError::ZeroMinimum) => {
             return Err(byte_stream_type_error(
                 scope,
-                "BYOB read minimum must be greater than zero",
+                "Failed to execute 'read' on 'ReadableStreamBYOBReader': min cannot be 0",
             ));
         }
         Err(ReadIntoError::MinimumExceedsCapacity) => {
             return Err(byte_stream_range_error(
                 scope,
-                "BYOB read minimum exceeds the view capacity",
+                if view_value.is_data_view() { "Failed to execute 'read' on 'ReadableStreamBYOBReader': min cannot be larger than view's byteLength" } else { "Failed to execute 'read' on 'ReadableStreamBYOBReader': min cannot be larger than view's length" },
             ));
         }
         Err(ReadIntoError::InvalidBounds) => {
@@ -911,7 +929,7 @@ fn prepare_byte_read_start<'s>(
     {
         return Err(error);
     }
-    let transferred = transfer_view(scope, view_value)?;
+    let transferred = transfer_view(scope, view_value, "Failed to execute 'read' on 'ReadableStreamBYOBReader': ")?;
     Ok(PreparedByteReadStart {
         controller_snapshot,
         transferred,
@@ -1057,11 +1075,14 @@ pub(crate) fn enqueue_byte_chunk<'s>(
     if enqueue_start == ByteEnqueueStartPlan::Reject {
         return Err(EnqueueChunkError::ClosedOrErrored);
     }
-    let chunk = transfer_view(scope, value).map_err(EnqueueChunkError::Strategy)?;
+    if v8::Local::<v8::ArrayBufferView>::try_from(value).is_ok_and(|view| view.byte_length() == 0) {
+        return Err(EnqueueChunkError::Strategy(byte_stream_type_error(scope, "Failed to execute 'enqueue' on 'ReadableByteStreamController': chunk is empty")));
+    }
+    let chunk = transfer_view(scope, value, "Failed to execute 'enqueue' on 'ReadableByteStreamController': ").map_err(EnqueueChunkError::Strategy)?;
     if chunk.byte_length == 0 {
         return Err(EnqueueChunkError::Strategy(byte_stream_type_error(
             scope,
-            "ReadableByteStreamController.enqueue requires a non-empty view",
+            "Failed to execute 'enqueue' on 'ReadableByteStreamController': chunk is empty",
         )));
     }
     if let ByteEnqueueStartPlan::Pipe(pipe) = enqueue_start {
@@ -1411,15 +1432,15 @@ fn validate_respond<'s>(
         .map_err(|error| match error {
             RespondError::ExceedsRemaining => byte_stream_range_error(
                 scope,
-                "The number of bytes written exceeds the BYOB request view",
+                "Failed to execute 'respond' on 'ReadableStreamBYOBRequest': available read buffer is too small for specified number of bytes",
             ),
             RespondError::ZeroWhileReadable => byte_stream_type_error(
                 scope,
-                "ReadableStreamBYOBRequest.respond requires a positive byte count while readable",
+                "Failed to execute 'respond' on 'ReadableStreamBYOBRequest': bytes written is 0",
             ),
             RespondError::NonZeroWhileClosed => byte_stream_type_error(
                 scope,
-                "ReadableStreamBYOBRequest.respond only accepts zero after close",
+                "Failed to execute 'respond' on 'ReadableStreamBYOBRequest': bytes written is not 0",
             ),
         })?;
     if controller_snapshot
@@ -1588,7 +1609,7 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_request_respond_callbac
         args.this(),
         READABLE_STREAM_BYOB_REQUEST_CONTROLLER_SLOT,
     ) else {
-        throw_type_error(scope, "This ReadableStreamBYOBRequest has been invalidated");
+        throw_type_error(scope, "Cannot respond to an invalidated ReadableStreamBYOBRequest");
         return;
     };
     let Some(parsed) = webidl::parse_args::<ReadableStreamByobRequestRespondArgs>(scope, &args)
@@ -1596,11 +1617,11 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_request_respond_callbac
         return;
     };
     let Some(stream) = stream_slot_object(scope, controller, STREAM_CONTROLLER_STREAM_SLOT) else {
-        throw_type_error(scope, "This ReadableStreamBYOBRequest has been invalidated");
+        throw_type_error(scope, "Cannot respond to an invalidated ReadableStreamBYOBRequest");
         return;
     };
     if !byob_request_is_current(scope, stream, args.this()) {
-        throw_type_error(scope, "This ReadableStreamBYOBRequest has been invalidated");
+        throw_type_error(scope, "Cannot respond to an invalidated ReadableStreamBYOBRequest");
         return;
     }
     let Ok(bytes_written) = usize::try_from(parsed.bytes_written) else {
@@ -1639,15 +1660,15 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_request_respond_with_ne
         args.this(),
         READABLE_STREAM_BYOB_REQUEST_CONTROLLER_SLOT,
     ) else {
-        throw_type_error(scope, "This ReadableStreamBYOBRequest has been invalidated");
+        throw_type_error(scope, "Cannot respond to an invalidated ReadableStreamBYOBRequest");
         return;
     };
     let Some(stream) = stream_slot_object(scope, controller, STREAM_CONTROLLER_STREAM_SLOT) else {
-        throw_type_error(scope, "This ReadableStreamBYOBRequest has been invalidated");
+        throw_type_error(scope, "Cannot respond to an invalidated ReadableStreamBYOBRequest");
         return;
     };
     if !byob_request_is_current(scope, stream, args.this()) {
-        throw_type_error(scope, "This ReadableStreamBYOBRequest has been invalidated");
+        throw_type_error(scope, "Cannot respond to an invalidated ReadableStreamBYOBRequest");
         return;
     }
     if let Err(error) = respond_byte_stream_with_new_view(scope, stream, args.get(0)) {
@@ -1665,19 +1686,19 @@ pub(in crate::context_bootstrap) fn respond_byte_stream_with_new_view<'s>(
     let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(value) else {
         return Err(byte_stream_type_error(
             scope,
-            "respondWithNewView requires an ArrayBufferView",
+            "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': parameter 1 is not of type 'ArrayBufferView'.",
         ));
     };
     let Some(descriptor) = head_descriptor(scope, stream) else {
         return Err(byte_stream_type_error(
             scope,
-            "This ReadableStreamBYOBRequest has been invalidated",
+            "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': Cannot respond to an invalidated ReadableStreamBYOBRequest",
         ));
     };
     let Some(buffer) = view.buffer(scope) else {
         return Err(byte_stream_type_error(
             scope,
-            "respondWithNewView requires an ArrayBuffer-backed view",
+            "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': parameter 1 is not of type 'ArrayBufferView'.",
         ));
     };
     let state = descriptor
@@ -1704,25 +1725,25 @@ pub(in crate::context_bootstrap) fn respond_byte_stream_with_new_view<'s>(
         .map_err(|error| match error {
             ReplacementViewError::Detached => byte_stream_type_error(
                 scope,
-                "The replacement BYOB view backing buffer is detached",
+                "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': ViewedArrayBuffer is detached",
             ),
             ReplacementViewError::EmptyWhileReadable => byte_stream_type_error(
                 scope,
-                "A readable byte stream requires a non-empty replacement view",
+                "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': view's byte length is 0",
             ),
             ReplacementViewError::BufferLengthMismatch => byte_stream_range_error(
                 scope,
-                "The replacement BYOB view buffer has the wrong byte length",
+                "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': buffer byte lengths are not equal",
             ),
             ReplacementViewError::InvalidBounds => {
-                byte_stream_range_error(scope, "The replacement BYOB view has invalid bounds")
+                byte_stream_range_error(scope, "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': supplied view's byte offset doesn't match the expected value")
             }
             ReplacementViewError::NonEmptyWhileClosed => byte_stream_type_error(
                 scope,
-                "A closed byte stream only accepts an empty replacement view",
+                "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': view's byte length is not 0",
             ),
         })?;
-    let transferred = transfer_view(scope, value)?;
+    let transferred = transfer_view(scope, value, "Failed to execute 'respondWithNewView' on 'ReadableStreamBYOBRequest': ")?;
     let descriptor = controller_snapshot
         .live_head(scope, stream, plan.source())
         .ok_or_else(|| {
@@ -1790,7 +1811,7 @@ pub(in crate::context_bootstrap) fn prepare_readable_byte_stream_close<'s>(
         .map_err(|_| {
             byte_stream_type_error(
                 scope,
-                "Cannot close a readable byte stream with a partially filled element",
+                "Failed to execute 'close' on 'ReadableByteStreamController': Cannot close while responding",
             )
         })
 }

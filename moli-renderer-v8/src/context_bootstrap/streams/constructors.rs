@@ -177,7 +177,7 @@ pub(in crate::context_bootstrap) fn readable_stream_constructor_callback<'s>(
     if byte_stream && strategy.size.is_some() {
         throw_range_error(
             scope,
-            "A byte ReadableStream cannot use a queuing strategy size function",
+            "Cannot create byte stream with size() defined on the strategy",
         );
         return;
     }
@@ -187,7 +187,7 @@ pub(in crate::context_bootstrap) fn readable_stream_constructor_callback<'s>(
             .and_then(|source| source.auto_allocate_chunk_size)
             == Some(0)
     {
-        throw_type_error(scope, "autoAllocateChunkSize must be greater than zero");
+        throw_type_error(scope, "autoAllocateChunkSize cannot be 0");
         return;
     }
     let high_water_mark = if byte_stream && !strategy.high_water_mark_provided {

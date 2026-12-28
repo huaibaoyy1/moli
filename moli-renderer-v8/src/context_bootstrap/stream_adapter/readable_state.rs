@@ -83,7 +83,7 @@ fn readable_stream_enqueue_size<'s>(
                 scope,
                 v8str(
                     scope,
-                    "The return value of a queuing strategy's size function could not be converted to a number",
+                    "The return value of a queuing strategy's size function must be a finite, non-NaN, non-negative number",
                 ),
             );
             let stream_error = readable_stream_error(scope, stream).unwrap_or(fallback_error);
@@ -106,6 +106,24 @@ fn readable_stream_enqueue_size<'s>(
     Ok(size)
 }
 
+/// 控制器不能再入队或关闭时的报错正文，与 Chrome 一致；`closing` 表示正在调用 `close()`。
+pub(in crate::context_bootstrap) fn readable_controller_rejection<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    stream: v8::Local<'s, v8::Object>,
+    closing: bool,
+) -> &'static str {
+    if readable_stream_is_byte_stream(scope, stream) {
+        return if closing { "Cannot close a readable stream that is not readable" } else { "stream is not readable" };
+    }
+    if readable_stream_error(scope, stream).is_some() {
+        return if closing { "Cannot close an errored readable stream" } else { "Cannot enqueue a chunk into an errored readable stream" };
+    }
+    if readable_stream_pull_state_has(scope, stream, READABLE_STREAM_PULL_STATE_CLOSED_BY_CONTROLLER) {
+        return if closing { "Cannot close a readable stream that has already been requested to be closed" } else { "Cannot enqueue a chunk into a readable stream that is closed or has been requested to be closed" };
+    }
+    if closing { "Cannot close a readable stream that has already been requested to be closed" } else { "Cannot enqueue a chunk into a closed readable stream" }
+}
+
 pub(crate) fn close_stream<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     stream: v8::Local<'s, v8::Object>,
@@ -116,6 +134,7 @@ pub(crate) fn close_stream<'s>(
         return false;
     }
     set_readable_stream_close_requested(scope, stream, true);
+    set_readable_stream_pull_state_bit(scope, stream, READABLE_STREAM_PULL_STATE_CLOSED_BY_CONTROLLER, true);
     finish_readable_stream_close_if_requested_and_queue_empty(scope, stream);
     true
 }

@@ -1265,3 +1265,11 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
   - 单测 9066 条全过（Actions 52161328548），正式包 52159905770，开发版 52159911996，带日志 V8 52138859000；14 组回归与 83 项页面选项全过。
   - 日志命中：重度混淆脚本里埋 10 种差异，全部找到，重复运行无差异；10 个 canvas 交叉画图能指出是哪个、缺哪一轮。
 - 【下一步】用户决定：合并并编译 linux-x64、Windows；是否继续做 Chrome 一侧的日志；Windows 开发版要逐步日志时，需另编一份 Windows 的带日志 V8。
+
+## S395 清理 Moli 自造报错与接口不符（进行中，2026-12-28）
+
+- 分支 `claude/webidl-template-leak`，未合并、未发布，只编过 linux-arm64。CSS 差异按用户要求不处理，半成品在本地引用 `refs/wip/css-chrome156`。
+- 第三批前半 `4e353a5382`（IndexedDB 事件回归、参数转换前缀）：单测运行 52212503935 触发后未看结果。
+- Streams 报错改为 Chrome 156 原文：代码已写，**未编译、未测试**。
+- 待改清单：`doc/evidence/s395/error-text-{window,worker}.txt`（C 为 Chrome，M 为 Moli 旧包；基于第二批正式包）。依次为 Cache/StorageBucket、Worker 选项、structuredClone/postMessage、OPFS、SubtleCrypto、其余零散项，再改 `graph` 用例查到的接口不符。
+- 恢复条件：先看上述单测结果，再编译 Streams 改动，修完后用新包重跑 `scripts/chrome-diff` 的 error-text、graph、call-errors、bad-receiver、own-keys 与全套回归。

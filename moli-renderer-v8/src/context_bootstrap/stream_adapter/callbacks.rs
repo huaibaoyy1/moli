@@ -22,13 +22,6 @@ use crate::{
     },
 };
 
-#[derive(Clone, Copy, webidl::WebIdlEnum)]
-#[webidl(name = "ReadableStreamType")]
-enum ReadableStreamType {
-    #[webidl(token = "bytes")]
-    Bytes,
-}
-
 /// Members are declared in Web IDL lexicographic order. The non-callback
 /// members are retained so their getters and conversions happen at the
 /// standard-defined point even though byte-stream behavior remains owned by
@@ -47,8 +40,8 @@ struct UnderlyingSourceMembers {
     pull: Option<webidl::WebIdlCallbackFunction>,
     #[webidl(converter = "callback_function")]
     start: Option<webidl::WebIdlCallbackFunction>,
-    #[webidl(name = "type", converter = "enum")]
-    stream_type: Option<ReadableStreamType>,
+    #[webidl(name = "type", converter = "dom_string")]
+    stream_type: Option<String>,
 }
 
 /// Members are declared in Web IDL lexicographic order.
@@ -167,13 +160,22 @@ pub(in crate::context_bootstrap) fn parse_readable_stream_source_object<'s>(
     object: v8::Local<'s, v8::Object>,
 ) -> Result<WebIdlReadableStreamSource<'s>, webidl::WebIdlError> {
     let members = webidl::parse_dictionary_object::<UnderlyingSourceMembers>(scope, object)?;
+    // Chrome 把 `type` 当普通字符串读取，非法值报 RangeError 而不是枚举错误。
+    let byte_stream = match members.stream_type.as_deref() {
+        None => false,
+        Some("bytes") => true,
+        Some(_) => {
+            crate::util::throw_range_error(scope, "Invalid type is specified");
+            return Err(webidl::WebIdlError::pending_exception(webidl::Context::argument("ReadableStream", 1)));
+        }
+    };
     Ok(WebIdlReadableStreamSource {
         object,
         start: members.start,
         pull: members.pull,
         cancel: members.cancel,
         auto_allocate_chunk_size: members.auto_allocate_chunk_size,
-        byte_stream: matches!(members.stream_type, Some(ReadableStreamType::Bytes)),
+        byte_stream,
     })
 }
 
@@ -186,7 +188,7 @@ pub(in crate::context_bootstrap) fn parse_writable_stream_sink_object<'s>(
     if members.sink_type.is_some() {
         crate::util::throw_range_error(
             scope,
-            "WritableStream underlyingSink.type is reserved and must be undefined.",
+            "Invalid type is specified",
         );
         return Err(webidl::WebIdlError::pending_exception(context));
     }
@@ -208,14 +210,14 @@ pub(in crate::context_bootstrap) fn parse_transform_stream_transformer_object<'s
     if members.readable_type.is_some() {
         crate::util::throw_range_error(
             scope,
-            "TransformStream transformer.readableType is reserved and must be undefined.",
+            "Invalid readableType was specified",
         );
         return Err(webidl::WebIdlError::pending_exception(context));
     }
     if members.writable_type.is_some() {
         crate::util::throw_range_error(
             scope,
-            "TransformStream transformer.writableType is reserved and must be undefined.",
+            "Invalid writableType was specified",
         );
         return Err(webidl::WebIdlError::pending_exception(context));
     }

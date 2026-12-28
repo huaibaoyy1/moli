@@ -124,10 +124,7 @@ fn readable_stream_controller_enqueue_callback<'s>(
     };
     let byte_stream = readable_stream_is_byte_stream(scope, stream);
     if byte_stream && args.length() < 1 {
-        throw_type_error(
-            scope,
-            "ReadableByteStreamController.enqueue requires a chunk",
-        );
+        throw_type_error(scope, "1 argument required, but only 0 present.");
         return;
     }
     let chunk = args.get(0);
@@ -139,10 +136,8 @@ fn readable_stream_controller_enqueue_callback<'s>(
     if let Err(error) = result {
         match error {
             EnqueueChunkError::ClosedOrErrored => {
-                throw_type_error(
-                    scope,
-                    "Cannot enqueue a chunk into a readable stream that is closed or errored",
-                );
+                let message = readable_controller_rejection(scope, stream, false);
+                throw_type_error(scope, message);
             }
             EnqueueChunkError::Strategy(mut error) => {
                 if let Some(writable) =
@@ -205,10 +200,8 @@ fn readable_stream_controller_close_callback<'s>(
         rv.set_undefined();
         return;
     }
-    throw_type_error(
-        scope,
-        "Cannot close a readable stream that is closed or errored",
-    );
+    let message = readable_controller_rejection(scope, stream, true);
+    throw_type_error(scope, message);
 }
 
 fn readable_stream_controller_error_callback<'s>(

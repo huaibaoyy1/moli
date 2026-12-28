@@ -33,7 +33,7 @@ pub(in crate::context_bootstrap) fn writable_stream_get_writer_callback<'s>(
     if writable_stream_snapshot(scope, stream).plan_acquire_writer()
         == AcquireWriterPlan::RejectLocked
     {
-        throw_type_error(scope, "WritableStream is locked");
+        throw_type_error(scope, "Cannot create writer when WritableStream is locked");
         return;
     }
     let Some(writer) = new_writable_stream_writer_object(scope, stream) else {
@@ -62,7 +62,7 @@ pub(in crate::context_bootstrap) fn writable_stream_abort_callback<'s>(
     if writable_stream_snapshot(scope, args.this()).plan_unlocked_abort_entry()
         == UnlockedEntryPlan::RejectLocked
     {
-        let message = v8::String::new(scope, "WritableStream is locked").unwrap();
+        let message = v8::String::new(scope, "Failed to execute 'abort' on 'WritableStream': Cannot abort a locked stream").unwrap();
         let error = moli_v8_util::type_error(scope, message);
         if let Some(promise) = rejected_promise_value(scope, error) {
             rv.set(promise);
@@ -92,7 +92,7 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
     }
     match writable_stream_snapshot(scope, args.this()).plan_unlocked_close_entry() {
         UnlockedCloseEntryPlan::RejectLocked => {
-            let message = v8::String::new(scope, "WritableStream is locked").unwrap();
+            let message = v8::String::new(scope, "Failed to execute 'close' on 'WritableStream': Cannot close a locked stream").unwrap();
             let error = moli_v8_util::type_error(scope, message);
             if let Some(promise) = rejected_promise_value(scope, error) {
                 rv.set(promise);
@@ -100,7 +100,7 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
             return;
         }
         UnlockedCloseEntryPlan::RejectErrored => {
-            let message = v8::String::new(scope, "WritableStream is errored").unwrap();
+            let message = v8::String::new(scope, "Cannot close a ERRORED writable stream").unwrap();
             let error = moli_v8_util::type_error(scope, message);
             if let Some(promise) = rejected_promise_value(scope, error) {
                 rv.set(promise);
@@ -109,7 +109,7 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
         }
         UnlockedCloseEntryPlan::Continue => {}
     }
-    if let Some(close_result) = writable_stream_close_internal(scope, args.this()) {
+    if let Some(close_result) = writable_stream_close_internal(scope, args.this(), "Failed to execute 'close' on 'WritableStream': Cannot close a closed or closing stream") {
         rv.set(close_result);
         return;
     }

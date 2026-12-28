@@ -5,7 +5,7 @@ use super::stream_adapter::{
     error_transform_stream_with_value, error_writable_stream_with_value, iter_result,
     maybe_pull_stream, new_pending_read_promise, prepare_read_from_stream_as_promise,
     publish_required_stream_promise_reactions, read_from_stream_as_promise,
-    read_into_byte_stream_as_promise, readable_stream_access_snapshot, readable_stream_closed,
+    read_into_byte_stream_as_promise, readable_controller_rejection, readable_stream_access_snapshot, readable_stream_closed,
     readable_stream_closed_promise, readable_stream_error, readable_stream_is_byte_stream,
     readable_stream_queue_total_size, reject_pending_read, reject_pending_read_requests,
     rejected_promise_value, release_byte_stream_reader, release_writable_stream_writer,
