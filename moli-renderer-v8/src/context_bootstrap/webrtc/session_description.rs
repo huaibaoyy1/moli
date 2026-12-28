@@ -102,7 +102,7 @@ fn description_attribute_getter<'s>(
     }
 }
 
-/// `type` 只接受合法枚举值，非法值按 WebIDL 规定静默忽略；`sdp` 转成字符串保存。
+/// `type`、`sdp` 都可为 null；`type` 不是合法枚举值时抛 `TypeError`，与 Chrome 一致。
 fn description_attribute_setter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -113,8 +113,15 @@ fn description_attribute_setter<'s>(
         throw_type_error(scope, "Illegal invocation");
         return;
     }
+    if args.get(0).is_null_or_undefined() {
+        let null = v8::null(scope);
+        crate::util::set_private_value(scope, args.this(), slot, null.into());
+        return;
+    }
     let Some(value) = args.get(0).to_string(scope) else { return };
-    if slot == DESCRIPTION_TYPE_SLOT && !matches!(value.to_rust_string_lossy(scope).as_str(), "offer" | "pranswer" | "answer" | "rollback") {
+    let text = value.to_rust_string_lossy(scope);
+    if slot == DESCRIPTION_TYPE_SLOT && !matches!(text.as_str(), "offer" | "pranswer" | "answer" | "rollback") {
+        throw_type_error(scope, &format!("The provided value '{text}' is not a valid enum value of type RTCSdpType."));
         return;
     }
     crate::util::set_private_value(scope, args.this(), slot, value.into());

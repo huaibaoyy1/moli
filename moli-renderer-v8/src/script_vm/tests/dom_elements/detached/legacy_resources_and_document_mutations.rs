@@ -1499,7 +1499,7 @@ fn detached_document_state_accessors_are_declared_on_prototypes() {
 
     assert_eq!(
         result,
-        "function,get fonts,true,true,true|function,get fonts,true,true,true|function,get implementation,true,true,true|function,get implementation,true,true,true|false,true,,false|false,true,,false|location|location|true|true|true|true|true|true|true|true|true|true|true|true|[object FontFaceSet]|[object FontFaceSet]|false,false,false,false,false,false,false,false,true,true,true,true|LOCERR"
+        "function,get fonts,true,true,true|function,get fonts,true,true,true|function,get implementation,true,true,true|function,get implementation,true,true,true|false,true,,false|false,true,,false|location|location|true|true|true|true|true|true|true|true|true|true|true|true|[object FontFaceSet]|[object FontFaceSet]|false,false,false,false,false,false,false,false,true,true,true,true|TypeError: Failed to set the 'location' property on 'HTMLDocument': The attribute value is not an object;TypeError: Failed to set the 'location' property on 'XMLDocument': The attribute value is not an object"
     );
 }
 

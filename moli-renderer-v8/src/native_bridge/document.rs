@@ -593,6 +593,11 @@ fn document_url_getter_function<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = args.this();
+    // 弹窗文档也是游离文档，但地址随片段导航变化，以窗口同步过来的为准。
+    if let Some(url) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT) {
+        rv.set(url);
+        return;
+    }
     if let Some(url) = detached_state_string(scope, receiver, "url") {
         set_document_string_return_value(scope, &mut rv, &url);
         return;
@@ -601,12 +606,6 @@ fn document_url_getter_function<'s>(
         rv.set_undefined();
         return;
     };
-    if handle != unsafe { &*runtime_ptr }.document_handle()
-        && let Some(url) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT)
-    {
-        rv.set(url);
-        return;
-    }
     let url = unsafe { &*runtime_ptr }
         .document_url_for_handle(handle)
         .to_string();
@@ -619,6 +618,11 @@ fn document_uri_getter_function<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = args.this();
+    // 弹窗文档也是游离文档，但地址随片段导航变化，以窗口同步过来的为准。
+    if let Some(url) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT) {
+        rv.set(url);
+        return;
+    }
     if let Some(url) = detached_state_string(scope, receiver, "documentURI") {
         set_document_string_return_value(scope, &mut rv, &url);
         return;
@@ -627,12 +631,6 @@ fn document_uri_getter_function<'s>(
         rv.set_undefined();
         return;
     };
-    if handle != unsafe { &*runtime_ptr }.document_handle()
-        && let Some(url) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT)
-    {
-        rv.set(url);
-        return;
-    }
     let url = unsafe { &*runtime_ptr }
         .document_url_for_handle(handle)
         .to_string();
