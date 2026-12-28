@@ -884,4 +884,4 @@ pub(in crate::context_bootstrap) use extended::is_canvas_image_source;
 pub(crate) use extended::{canvas_2d_attribute_getter, canvas_2d_attribute_setter, canvas_2d_method_callback, initialize_2d_context_attributes, path_2d_constructor_callback, path_2d_method_callback};
 pub(crate) use image_data::{canvas_context_create_image_data_callback, canvas_context_get_image_data_callback, canvas_context_put_image_data_callback};
 pub(crate) use text_gradient::{canvas_context_create_conic_gradient_callback, canvas_context_create_radial_gradient_callback, canvas_context_draw_image_callback, canvas_context_fill_text_callback, canvas_context_measure_text_callback, canvas_context_noop_callback, canvas_context_set_line_dash_callback, canvas_context_get_line_dash_callback, canvas_context_stroke_text_callback, canvas_gradient_add_color_stop_callback, canvas_context_create_linear_gradient_callback};
-use image_data::{normalized_draw_image_args, normalized_rect};
+use image_data::{draw_image_blit, draw_image_numbers, normalized_rect};

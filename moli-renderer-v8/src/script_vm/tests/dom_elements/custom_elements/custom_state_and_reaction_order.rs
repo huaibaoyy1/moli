@@ -1161,8 +1161,8 @@ fn element_aria_element_reference_reflection_preserves_assigned_value() {
         .eval(
             r#"
             (() => {
-              const target = document.createElement("div");
-              const element = document.createElement("div");
+              const target = (document.documentElement || document.appendChild(document.createElement("html"))).appendChild(document.createElement("div"));
+              const element = (document.documentElement || document.appendChild(document.createElement("html"))).appendChild(document.createElement("div"));
               const defaultReferences = element.ariaDescribedByElements;
               element.ariaControlsElements = [target];
               element.ariaActiveDescendantElement = target;
@@ -1212,7 +1212,8 @@ fn custom_element_attach_internals_exposes_element_internals_surface() {
               states.delete("--foo");
               element.internals.role = "button";
               element.internals.ariaLabel = "Save";
-              const target = document.createElement("div");
+              const target = (document.documentElement || document.appendChild(document.createElement("html"))).appendChild(document.createElement("div"));
+              document.documentElement.appendChild(element);
               element.internals.ariaControlsElements = [target];
               const stateMethodDescriptors = ["add", "delete", "clear", "has"]
                 .map(name => {
@@ -1323,7 +1324,8 @@ fn element_internals_aria_strings_use_nullable_dom_string_conversion() {
                 }
               }
               customElements.define("wpt-aria-internals-element", AriaInternalsElement);
-              const internals = new AriaInternalsElement().internals;
+              const host = new AriaInternalsElement();
+              const internals = host.internals;
               if (internals.role !== null || internals.ariaLabel !== null) {
                 throw new Error("unset ARIA strings should be null");
               }
@@ -1332,11 +1334,13 @@ fn element_internals_aria_strings_use_nullable_dom_string_conversion() {
               if (internals.role !== "7" || internals.ariaLabel !== "Save") {
                 throw new Error("ARIA strings should use DOMString conversion");
               }
-              const target = document.createElement("div");
+              const target = (document.documentElement || document.appendChild(document.createElement("html"))).appendChild(document.createElement("div"));
+              document.documentElement.appendChild(host);
               const references = [target];
               internals.ariaControlsElements = references;
-              if (internals.ariaControlsElements !== references) {
-                throw new Error("element-reference values should retain their own conversion path");
+              const stored = internals.ariaControlsElements;
+              if (stored === references || stored !== internals.ariaControlsElements || !Object.isFrozen(stored) || stored[0] !== target) {
+                throw new Error("element-reference values should be exposed as one frozen array");
               }
               internals.role = null;
               internals.ariaLabel = undefined;

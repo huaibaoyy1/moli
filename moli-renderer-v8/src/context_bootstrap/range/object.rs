@@ -29,6 +29,14 @@ pub(in crate::context_bootstrap) fn new_range_for_document<'s>(
     Some(range)
 }
 
+/// 在 `node` 的 `offset` 处创建属于 `document` 的折叠 Range。
+pub(crate) fn collapsed_range<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'s, v8::Object>, node: v8::Local<'s, v8::Object>, offset: u32) -> Option<v8::Local<'s, v8::Object>> {
+    let range = new_range_for_document(scope, document)?;
+    set_range_boundary(scope, range, RangeBoundarySide::Start, node, offset);
+    set_range_boundary(scope, range, RangeBoundarySide::End, node, offset);
+    Some(range)
+}
+
 /// 初始化真实 Range 的原生身份与活动边界记录；参数为作用域、带两个内部字段的工厂对象及所属文档，无返回值；内部布局不足时退出，接口注册失败视为内部错误，不通过公开原型判断身份。构造、createRange、cloneRange 和 Selection 共用此入口。
 pub(in crate::context_bootstrap) fn initialize_range_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,

@@ -39,6 +39,7 @@ pub(in crate::native_bridge) fn node_create_node_iterator_callback<'s>(
         rv.set_null();
         return;
     }
+    if args.length() > 0 && !crate::native_bridge::node::require_node_argument(scope, &args, 0, false) { return; }
     let Some(parsed) = webidl::parse_args::<CreateNodeIteratorArgs<'s>>(scope, &args) else {
         rv.set_null();
         return;
@@ -79,6 +80,7 @@ pub(in crate::native_bridge) fn node_create_tree_walker_callback<'s>(
         rv.set_null();
         return;
     }
+    if args.length() > 0 && !crate::native_bridge::node::require_node_argument(scope, &args, 0, false) { return; }
     let Some(parsed) = webidl::parse_args::<CreateTreeWalkerArgs<'s>>(scope, &args) else {
         rv.set_null();
         return;

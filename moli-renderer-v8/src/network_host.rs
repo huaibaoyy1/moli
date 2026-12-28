@@ -35,7 +35,7 @@ pub(crate) use self::async_fetch::{
     fetch_browser_subresource_with_preflight_headers_and_network_metadata, fetch_integrity,
     spawn_async_subresource_fetch,
 };
-pub(crate) use self::beacon::{navigator_send_beacon_callback, send_link_audit_ping};
+pub(crate) use self::beacon::{fetch_later_callback, navigator_send_beacon_callback, send_link_audit_ping};
 pub(super) use self::bindings::install_window_network_bindings;
 pub(in crate::network_host) use self::body::{
     PreparedBodyInit, body_init, body_stream_object, readable_body_stream_unusable,

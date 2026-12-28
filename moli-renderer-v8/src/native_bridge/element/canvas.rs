@@ -19,13 +19,6 @@ const CANVAS_CONTEXT_WEBGL_SLOT: &str = "__moliCanvasContextWebGL";
 const CANVAS_CONTEXT_WEBGL2_SLOT: &str = "__moliCanvasContextWebGL2";
 const CANVAS_CONTEXT_BITMAP_SLOT: &str = "__moliCanvasContextBitmapRenderer";
 
-#[derive(webidl::WebIdlArgs)]
-#[webidl(prefix = "HTMLCanvasElement.getContext")]
-struct HtmlCanvasGetContextArgs {
-    #[webidl(required, converter = "enum")]
-    kind: CanvasContextKind,
-}
-
 fn canvas_context_slot(kind: CanvasContextKind) -> &'static str {
     match kind {
         CanvasContextKind::TwoD => CANVAS_CONTEXT_2D_SLOT,
@@ -180,10 +173,9 @@ pub(crate) fn canvas_get_context_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let Some(kind) = webidl::try_parse_args::<HtmlCanvasGetContextArgs>(scope, &args)
-        .ok()
-        .map(|parsed| parsed.kind)
-    else {
+    // 转成字符串时的异常要抛给页面，只有未知的类型名返回 null。
+    let Some(name) = args.get(0).to_string(scope).map(|name| name.to_rust_string_lossy(scope)) else { return };
+    let Some(kind) = CanvasContextKind::parse(&name) else {
         rv.set_null();
         return;
     };

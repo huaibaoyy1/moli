@@ -54,7 +54,7 @@ pub(crate) use active_child_window::{
 };
 pub(crate) use child_window_surface::CALLBACK_ERROR_WINDOW_HANDLE_SLOT;
 pub(crate) use collections::{
-    build_static_handle_node_list_wrapper, install_collection_template_bindings,
+    build_static_handle_node_list_wrapper, empty_node_list, install_collection_template_bindings,
 };
 pub(crate) use context_host::{
     DetachedChildBrowsingContextDocumentSnapshot, ImageDecodeRequestId,

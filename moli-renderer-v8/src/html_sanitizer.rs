@@ -43,11 +43,13 @@ pub(crate) struct HtmlSanitizer {
     data_attributes: bool,
     instructions: Option<HashSet<String>>,
     removed_instructions: HashSet<String>,
+    /// 是否强制去掉脚本类内容；`setHTMLUnsafe()` 等只按配置裁剪。
+    safe: bool,
 }
 
 impl HtmlSanitizer {
-    /// `config` 必须是 `Sanitizer.get()` 形态的配置。
-    pub(crate) fn new(config: &Value) -> Self {
+    /// `config` 必须是 `Sanitizer.get()` 形态的配置；`safe` 为真时配置不能放行脚本。
+    pub(crate) fn new(config: &Value, safe: bool) -> Self {
         let targets = |key: &str| config.get(key).and_then(Value::as_array).map(|list| list.iter().filter_map(|item| item.get("target")?.as_str().map(str::to_owned)).collect::<HashSet<_>>());
         let flag = |key: &str| config.get(key).and_then(Value::as_bool).unwrap_or(false);
         Self {
@@ -64,6 +66,7 @@ impl HtmlSanitizer {
             data_attributes: flag("dataAttributes"),
             instructions: targets("processingInstructions"),
             removed_instructions: targets("removeProcessingInstructions").unwrap_or_default(),
+            safe,
         }
     }
 
@@ -110,7 +113,7 @@ impl HtmlSanitizer {
             return if kept { Decision::Keep } else { Decision::Remove };
         };
         let key = (element.namespace().to_owned(), element.local_name().to_owned());
-        if is_unsafe_element(&key.0, &key.1) { return Decision::Remove; }
+        if self.safe && is_unsafe_element(&key.0, &key.1) { return Decision::Remove; }
         if self.unwrapped_elements.contains(&key) { return Decision::Unwrap; }
         let allowed = self.elements.as_ref().map_or(!self.removed_elements.contains(&key), |elements| elements.contains_key(&key));
         if allowed { Decision::Keep } else { Decision::Remove }
@@ -125,7 +128,7 @@ impl HtmlSanitizer {
             .iter()
             .filter(|attribute| {
                 let key = (attribute.namespace().to_owned(), attribute.local_name().to_owned());
-                !self.keeps_attribute(rule, &key) || is_unsafe_attribute(&owner, &key, attribute.value())
+                !self.keeps_attribute(rule, &key) || self.safe && is_unsafe_attribute(&owner, &key, attribute.value())
             })
             .map(|attribute| (attribute.namespace().to_owned(), attribute.local_name().to_owned()))
             .collect::<Vec<_>>();
@@ -202,12 +205,12 @@ mod tests {
             "dataAttributes": true,
             "elements": [{"name": "a", "namespace": HTML_NAMESPACE, "attributes": [{"name": "href", "namespace": null}]}]
         });
-        let sanitizer = HtmlSanitizer::new(&config);
+        let sanitizer = HtmlSanitizer::new(&config, true);
         let rule = sanitizer.elements.as_ref().and_then(|elements| elements.get(&key(HTML_NAMESPACE, "a")));
         for (name, kept) in [("title", true), ("href", true), ("data-id", true), ("id", false)] {
             assert_eq!(sanitizer.keeps_attribute(rule, &key("", name)), kept, "{name}");
         }
-        let blocklist = HtmlSanitizer::new(&serde_json::json!({"removeAttributes": [{"name": "id", "namespace": null}], "removeElements": []}));
+        let blocklist = HtmlSanitizer::new(&serde_json::json!({"removeAttributes": [{"name": "id", "namespace": null}], "removeElements": []}), true);
         assert!(!blocklist.keeps_attribute(None, &key("", "id")) && blocklist.keeps_attribute(None, &key("", "title")));
     }
 }

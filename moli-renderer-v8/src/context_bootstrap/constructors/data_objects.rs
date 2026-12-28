@@ -10,6 +10,7 @@ mod css_values;
 mod encrypted_media;
 pub(in crate::context_bootstrap) mod media;
 mod media_element;
+mod methods;
 mod origin;
 mod payment;
 mod platform;
@@ -18,7 +19,7 @@ mod rtc;
 mod sanitizer;
 mod session;
 mod signatures;
-pub(crate) use sanitizer::from_options as html_sanitizer_from_options;
+pub(crate) use sanitizer::{from_options as html_sanitizer_from_options, from_unsafe_options as html_sanitizer_from_unsafe_options};
 mod timeline;
 mod video_frame;
 mod xr;
@@ -173,6 +174,21 @@ pub(in crate::context_bootstrap) fn new_instance<'s>(scope: &mut v8::PinScope<'s
     let object = new_interface_object(scope, interface)?;
     initialize_instance(scope, object, interface);
     Some(object)
+}
+
+/// 把一个元素或元素序列转换为数组；类型不符时抛 TypeError 并返回 `None`。
+pub(crate) fn element_references<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, single: bool) -> Option<v8::Local<'s, v8::Array>> {
+    let kind = if single { Type::Instance("Element") } else { Type::SequenceOf("Element") };
+    let converted = convert(scope, value, kind, "", None)?;
+    if single { Some(v8::Array::new_with_elements(scope, &[converted])) } else { v8::Local::<v8::Array>::try_from(converted).ok() }
+}
+
+/// `fetchLater()` 的返回值：尚未发送。
+pub(crate) fn new_fetch_later_result<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8::Object>> {
+    let result = new_instance(scope, "FetchLaterResult")?;
+    let activated = v8::Boolean::new(scope, false).into();
+    set_bulk_value(scope, result, "FetchLaterResult::activated", activated);
+    Some(result)
 }
 
 /// 按接口名创建只带原型与品牌的对象；供 Rust 侧返回平台对象使用。
@@ -359,6 +375,10 @@ fn construct_dom_exception_subclass<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
 
 /// 批量方法的真实行为；`key` 为“接口::方法”，返回 `false` 时由调用方按占位处理。
 pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, rv: &mut v8::ReturnValue<'s, v8::Value>, key: &str) -> bool {
+    if let Some(result) = methods::call(scope, args, key) {
+        if let Some(result) = result { rv.set(result); }
+        return true;
+    }
     if crate::context_bootstrap::web_audio_runtime::nodes::call_method(scope, args, rv, key) { return true; }
     let Some((interface, method)) = key.split_once("::") else { return false };
     let result = match interface {
@@ -409,8 +429,9 @@ pub(in crate::context_bootstrap) fn call_method<'s>(scope: &mut v8::PinScope<'s,
 fn call_xml_http_request<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str) -> Option<v8::Local<'s, v8::Value>> {
     if !require_arguments(scope, args, 1) { return None; }
     let undefined = v8::undefined(scope).into();
-    if method == "setAttributionReporting" { dictionary_object(scope, args.get(0), "AttributionReportingRequestOptions")?; return Some(undefined); }
-    let options = dictionary_object(scope, args.get(0), "PrivateToken")?;
+    // Chrome 不校验归因报告的参数。
+    if method == "setAttributionReporting" { return Some(undefined); }
+    let options = Some(required_dictionary(scope, args.get(0), "PrivateToken")?);
     let operation = match options { Some(options) => read_member(scope, options, "PrivateToken", "operation", Kind::Enum("OperationType", &["token-request", "send-redemption-record", "token-redemption"]))?, None => None };
     if operation.is_none() { throw_type_error(scope, "Failed to read the 'operation' property from 'PrivateToken': Required member is undefined."); return None; }
     if crate::network_host::xhr_state_number_property(scope, args.this(), crate::network_host::XHR_READY_STATE_SLOT) != Some(1.0) { throw_dom_exception_value(scope, "Failed to execute 'setPrivateToken' on 'XMLHttpRequest': The object's state must be OPENED.", "InvalidStateError"); return None; }

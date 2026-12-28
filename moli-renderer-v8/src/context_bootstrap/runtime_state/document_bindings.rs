@@ -137,6 +137,14 @@ fn document_parse_html_unsafe_source_arg<'s>(
     .map(|value| DocumentParseHtmlUnsafeSource::String(value.0))
 }
 
+/// `Document.parseHTML(html, {sanitizer})`：解析成独立文档并清洗，配置不能放行脚本。
+pub(crate) fn document_parse_html_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(html) = args.get(0).to_string(scope).map(|html| html.to_rust_string_lossy(scope)) else { return };
+    let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_options(scope, args.get(1)) else { return };
+    let url = url::Url::parse("about:blank").expect("static about:blank URL parses");
+    if let Some(document) = crate::dom_parser::parse_detached_html_document_from_source_with_declarative_shadow_roots(scope, url, &html, Some(&sanitizer)) { rv.set(document.into()); }
+}
+
 /// 使用 Trusted Types 校验并解析 `parseHTMLUnsafe` 输入。
 ///
 /// # 参数
@@ -182,11 +190,15 @@ pub(in crate::context_bootstrap) fn document_parse_html_unsafe_callback<'s>(
             html
         }
     };
+    let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_unsafe_options(scope, args.get(1)) else {
+        return;
+    };
     let Some(document) =
         crate::dom_parser::parse_detached_html_document_from_source_with_declarative_shadow_roots(
             scope,
             url::Url::parse("about:blank").expect("static about:blank URL parses"),
             &html,
+            sanitizer.as_ref(),
         )
     else {
         rv.set(v8::null(scope).into());

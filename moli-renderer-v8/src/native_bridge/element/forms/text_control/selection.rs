@@ -505,6 +505,36 @@ pub(in crate::native_bridge) fn text_control_set_selection_range_callback<'s>(
     rv.set_undefined();
 }
 
+#[derive(webidl::WebIdlArgs)]
+#[webidl(prefix = "HTMLInputElement.createValueRange")]
+struct TextControlCreateValueRangeArgs {
+    #[webidl(required)]
+    start: u32,
+    #[webidl(required)]
+    end: u32,
+}
+
+/// `createValueRange(start, end)`：返回文本控件值里的一段；下标超出值长度时抛 IndexSizeError。
+pub(in crate::native_bridge) fn text_control_create_value_range_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args) else { return };
+    let Some(parsed) = webidl::parse_args::<TextControlCreateValueRangeArgs>(scope, &args) else { return };
+    let runtime = unsafe { &*runtime_ptr };
+    if !supports_variable_length_selection(runtime, handle) {
+        throw_dom_exception(scope, "NotSupportedError", 9, "<input> element must be of a text field type: text, search, url, tel, or password.");
+        return;
+    }
+    let length = utf16_units(&text_control_value(runtime, handle)).len();
+    if parsed.start.max(parsed.end) as usize > length {
+        throw_dom_exception(scope, "IndexSizeError", 1, "Start or end offset exceeds value length.");
+        return;
+    }
+    if let Some(range) = crate::context_bootstrap::new_opaque_range(scope, args.this(), parsed.start, parsed.end) { rv.set(range.into()); }
+}
+
 pub(in crate::native_bridge) fn text_control_set_range_text_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -515,6 +545,11 @@ pub(in crate::native_bridge) fn text_control_set_range_text_callback<'s>(
         rv.set_undefined();
         return;
     };
+    // 只有一个参数与三个以上参数两种重载。
+    if args.length() == 2 {
+        throw_type_error(scope, "Overload resolution failed.");
+        return;
+    }
     let Some(parsed) = webidl::parse_args::<TextControlSetRangeTextArgs>(scope, &args) else {
         return;
     };

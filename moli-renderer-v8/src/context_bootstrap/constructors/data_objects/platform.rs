@@ -81,7 +81,6 @@ pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCall
             return None;
         }
         ("EyeDropper", "open") => { throw_dom_exception_value(scope, "EyeDropper::open() requires user gesture.", "NotAllowedError"); return None; }
-        ("Element", "requestFullscreen") => { let error = moli_v8_util::type_error(scope, v8str(scope, "Permissions check failed")); scope.throw_exception(error); return None; }
         ("Document", "exitFullscreen") => { throw_type_error(scope, "Document not active"); return None; }
         ("Document", "exitPictureInPicture") => { throw_dom_exception_value(scope, "There is no Picture-in-Picture element in this document.", "InvalidStateError"); return None; }
         ("CredentialsContainer", "create" | "get") => return request_credential(scope, first, method),

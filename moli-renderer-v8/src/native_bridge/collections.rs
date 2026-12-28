@@ -50,6 +50,7 @@ pub(super) use builders::{
     build_live_html_children_collection_for_node, build_node_list_from_handles,
 };
 pub(crate) use builders::{
+    empty_node_list,
     build_static_handle_node_list_wrapper, install_collection_template_bindings,
 };
 pub(in crate::native_bridge) use shared::array_index_property_name;

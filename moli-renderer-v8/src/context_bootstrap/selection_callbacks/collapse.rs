@@ -61,7 +61,7 @@ struct SelectionCollapseArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Selection.extend")]
 struct SelectionExtendArgs<'s> {
-    #[webidl(with = selection_extend_focus_node_arg)]
+    #[webidl(with = selection_node_arg)]
     focus_node: v8::Local<'s, v8::Object>,
     #[webidl(default = 0)]
     focus_offset: u32,
@@ -70,78 +70,45 @@ struct SelectionExtendArgs<'s> {
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Selection.selectAllChildren")]
 struct SelectionSelectAllChildrenArgs<'s> {
-    #[webidl(with = selection_select_all_children_node_arg)]
+    #[webidl(with = selection_node_arg)]
     node: v8::Local<'s, v8::Object>,
 }
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Selection.setBaseAndExtent")]
 struct SelectionSetBaseAndExtentArgs<'s> {
-    #[webidl(with = selection_anchor_node_arg)]
+    #[webidl(with = selection_node_arg)]
     anchor_node: v8::Local<'s, v8::Object>,
     #[webidl(required)]
     anchor_offset: u32,
-    #[webidl(with = selection_focus_node_arg)]
+    #[webidl(with = selection_node_arg)]
     focus_node: v8::Local<'s, v8::Object>,
     #[webidl(required)]
     focus_offset: u32,
 }
 
-fn selection_required_node_arg<'s>(
+/// 要求位置参数 `index` 是 `Node`。
+fn selection_node_arg<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
-    message: &'static str,
 ) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
     v8::Local::<v8::Object>::try_from(args.get(index))
-        .map_err(|_| webidl::WebIdlError::custom_message(message))
+        .ok()
+        .filter(|node| crate::native_bridge::node_type_number(scope, *node).is_some())
+        .ok_or_else(|| webidl::WebIdlError::custom(format!("parameter {} is not of type 'Node'.", index + 1)))
 }
 
+/// `collapse()` 的节点参数可空：undefined 与 null 都表示清空选区。
 fn selection_collapse_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
+    scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
     index: i32,
 ) -> Result<Option<v8::Local<'s, v8::Object>>, webidl::WebIdlError> {
-    let value = args.get(index);
-    if value.is_null() {
+    if args.get(index).is_null_or_undefined() {
         return Ok(None);
     }
-    selection_required_node_arg(args, index, "parameter 1 is not of type 'Node'.").map(Some)
-}
-
-fn selection_extend_focus_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(args, index, "Selection.extend requires a Node")
-}
-
-fn selection_select_all_children_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(args, index, "parameter 1 is not of type 'Node'.")
-}
-
-fn selection_anchor_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(
-        args,
-        index,
-        "parameter 1 is not of type 'Node'.",
-    )
-}
-
-fn selection_focus_node_arg<'s>(
-    _scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
-    index: i32,
-) -> Result<v8::Local<'s, v8::Object>, webidl::WebIdlError> {
-    selection_required_node_arg(args, index, "Selection.setBaseAndExtent requires focusNode")
+    selection_node_arg(scope, args, index).map(Some)
 }
 
 pub(in crate::context_bootstrap) fn selection_collapse_callback<'s>(
@@ -298,11 +265,11 @@ pub(in crate::context_bootstrap) fn selection_extend_callback<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(anchor_node) = selection_anchor_node(scope, args.this()) else {
-        throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges.");
+    let Some(parsed) = webidl::parse_args::<SelectionExtendArgs>(scope, &args) else {
         return;
     };
-    let Some(parsed) = webidl::parse_args::<SelectionExtendArgs>(scope, &args) else {
+    let Some(anchor_node) = selection_anchor_node(scope, args.this()) else {
+        if node_is_in_selection_document(scope, args.this(), parsed.focus_node) { throw_invalid_state_error(scope, "This Selection object doesn't have any Ranges."); }
         return;
     };
 

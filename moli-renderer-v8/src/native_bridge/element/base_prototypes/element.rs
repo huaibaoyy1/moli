@@ -289,7 +289,7 @@ pub(super) struct ElementCompositePrototypeDeclaration {
     set_html_unsafe: (),
     #[webapi(method = "setPointerCapture", length = 1, receiver = web_api_interfaces::Element::is_instance, callback = crate::native_bridge::element::node_set_pointer_capture_callback)]
     set_pointer_capture: (),
-    #[webapi(method = "startViewTransition", length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "Element"))]
+    #[webapi(method = "startViewTransition", length = 0, callback = crate::context_bootstrap::element_start_view_transition_callback)]
     start_view_transition: (),
     #[webapi(method, length = 1, callback = crate::native_bridge::element::node_toggle_attribute_callback)]
     toggle_attribute: (),

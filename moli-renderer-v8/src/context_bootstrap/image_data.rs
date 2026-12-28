@@ -325,7 +325,9 @@ fn new_float16_array_from_bytes<'s>(scope: &mut v8::PinScope<'s, '_>, bytes: Vec
     let length = bytes.len() / 2;
     let backing_store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
     let buffer = v8::ArrayBuffer::with_backing_store(scope, &backing_store);
-    v8::Float16Array::new(scope, buffer, 0, length).map(Into::into)
+    // `rusty_v8` 没有提供 `Float16Array` 的向上转换。
+    let array = v8::Float16Array::new(scope, buffer, 0, length)?;
+    v8::Local::<v8::Object>::try_from(unsafe { v8::Local::<v8::Value>::cast_unchecked(array) }).ok()
 }
 
 /// `value / 255` 的半精度浮点位。

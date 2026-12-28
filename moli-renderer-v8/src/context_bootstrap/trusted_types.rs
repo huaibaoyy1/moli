@@ -886,7 +886,8 @@ fn type_mapping<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<v8::Local<'s, v8
 }
 
 /// `getTypeMapping()`：返回新的映射对象。
-fn trusted_types_type_mapping_callback<'s>(scope: &mut v8::PinScope<'s, '_>, _args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+fn trusted_types_type_mapping_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
+    if !args.get(0).is_undefined() && args.get(0).to_string(scope).is_none() { return; }
     if let Some(mapping) = type_mapping(scope) { rv.set(mapping.into()); }
 }
 

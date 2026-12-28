@@ -382,21 +382,21 @@ struct ElementInternalsLateAccessibilityPrototypeDeclaration {
     aria_col_index_text: (),
     #[webapi(accessor_property = "ariaRowIndexText", getter = element_internals_value_getter_callback, setter = element_internals_value_setter_callback, data = v8str(scope, "ariaRowIndexText"))]
     aria_row_index_text: (),
-    #[webapi(accessor_property = "ariaActionsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActionsElements"))]
+    #[webapi(accessor_property = "ariaActionsElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActionsElements"))]
     aria_actions_elements: (),
-    #[webapi(accessor_property = "ariaActiveDescendantElement", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActiveDescendantElement"))]
+    #[webapi(accessor_property = "ariaActiveDescendantElement", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaActiveDescendantElement"))]
     aria_active_descendant_element: (),
-    #[webapi(accessor_property = "ariaControlsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaControlsElements"))]
+    #[webapi(accessor_property = "ariaControlsElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaControlsElements"))]
     aria_controls_elements: (),
-    #[webapi(accessor_property = "ariaDescribedByElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDescribedByElements"))]
+    #[webapi(accessor_property = "ariaDescribedByElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDescribedByElements"))]
     aria_described_by_elements: (),
-    #[webapi(accessor_property = "ariaDetailsElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDetailsElements"))]
+    #[webapi(accessor_property = "ariaDetailsElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaDetailsElements"))]
     aria_details_elements: (),
-    #[webapi(accessor_property = "ariaErrorMessageElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaErrorMessageElements"))]
+    #[webapi(accessor_property = "ariaErrorMessageElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaErrorMessageElements"))]
     aria_error_message_elements: (),
-    #[webapi(accessor_property = "ariaFlowToElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaFlowToElements"))]
+    #[webapi(accessor_property = "ariaFlowToElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaFlowToElements"))]
     aria_flow_to_elements: (),
-    #[webapi(accessor_property = "ariaLabelledByElements", getter = element_internals_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaLabelledByElements"))]
+    #[webapi(accessor_property = "ariaLabelledByElements", getter = element_internals_element_reference_value_getter_callback, setter = element_internals_element_reference_value_setter_callback, data = v8str(scope, "ariaLabelledByElements"))]
     aria_labelled_by_elements: (),
 }
 
@@ -556,6 +556,7 @@ pub(in crate::native_bridge) fn element_attach_internals_callback<'s>(
         rv.set_undefined();
         return;
     };
+    if !crate::util::is_dictionary_argument(scope, args.get(0), "AttachInternalsOptions") { return; }
     let target = args.this();
     if get_private_value(scope, target, ELEMENT_INTERNALS_SLOT).is_some() {
         throw_dom_exception(
@@ -1044,17 +1045,16 @@ fn element_internals_value_setter_callback<'s>(
     rv.set_undefined();
 }
 
-fn element_internals_element_reference_value_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(slot) = element_internals_value_slot(scope, args.data()) else {
-        rv.set_undefined();
-        return;
-    };
-    set_private_value(scope, args.this(), &slot, args.get(0));
-    rv.set_undefined();
+/// 指向元素的 ARIA 成员的读取；回调数据是成员名。
+fn element_internals_element_reference_value_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let name = args.data().to_rust_string_lossy(scope);
+    let value = internals_target(scope, args.this()).and_then(|target| crate::native_bridge::element::aria_references::internals_value(scope, args.this(), target, &name));
+    match value { Some(value) => rv.set(value), None => rv.set_null() }
+}
+
+fn element_internals_element_reference_value_setter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    let name = args.data().to_rust_string_lossy(scope);
+    crate::native_bridge::element::aria_references::set_internals_value(scope, args.this(), &name, args.get(0));
 }
 
 fn ensure_form_associated_target<'s>(

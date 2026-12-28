@@ -1025,7 +1025,8 @@ pub(super) fn svg_geometry_get_point_at_length_callback<'s>(
         return;
     };
     let segments = svg_geometry_segments(scope, args.this());
-    let point = svg_geometry::point_at_length(&segments, parsed.distance);
+    if segments.is_empty() { throw_dom_exception(scope, "InvalidStateError", 11, "The element's path is empty."); return; }
+    let point = svg_geometry::point_at_length(&segments, f64::from(parsed.distance));
     rv.set(build_dom_point_like(scope, point.x, point.y).into());
 }
 
@@ -1045,7 +1046,11 @@ pub(super) fn throw_list_index_error(scope: &mut v8::PinScope<'_, '_>, index: u3
 /// 校验字符下标；越界抛 IndexSizeError 并返回 None。
 fn text_glyph<'a>(scope: &mut v8::PinScope<'_, '_>, layout: &'a SvgTextLayout, index: u32) -> Option<&'a SvgTextGlyph> {
     let glyph = layout.chars.get(index as usize);
-    if glyph.is_none() { throw_dom_exception(scope, "IndexSizeError", 1, format!("The charnum provided ({index}) is greater than or equal to the maximum bound ({}).", layout.chars.len())); }
+    if glyph.is_none() {
+        let count = layout.chars.len();
+        let relation = if index as usize > count { "greater than" } else { "greater than or equal to" };
+        throw_dom_exception(scope, "IndexSizeError", 1, format!("The charnum provided ({index}) is {relation} the maximum bound ({count})."));
+    }
     glyph
 }
 
@@ -1109,6 +1114,7 @@ pub(super) fn svg_text_content_select_substring_callback<'s>(
     let Some(parsed) = webidl::parse_args::<SvgTextSubstringArgs>(scope, &args) else {
         return;
     };
-    let _ = (parsed.charnum, parsed.nchars);
-    rv.set_undefined();
+    // shortcut: 只校验下标, 不改变页面选区; 页面读取 SVG 文字选区时再写入 Selection。
+    let layout = text_layout(scope, args.this());
+    if text_glyph(scope, &layout, parsed.charnum).is_some() { rv.set_undefined(); }
 }

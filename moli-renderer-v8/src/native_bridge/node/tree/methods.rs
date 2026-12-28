@@ -438,6 +438,7 @@ pub(in crate::native_bridge) fn node_get_root_node_callback(
     args: v8::FunctionCallbackArguments<'_>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    if !crate::util::is_dictionary_argument(scope, args.get(0), "GetRootNodeOptions") { return; }
     if crate::native_bridge::document::is_attr_node_value(scope, args.this().into()) { rv.set(args.this().into()); return; }
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_args_or_detached(scope, &args)
     else {

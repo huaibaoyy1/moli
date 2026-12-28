@@ -394,13 +394,6 @@ pub(super) struct HtmlInputElementValuePrototypeDeclaration {
     indeterminate: (),
 }
 
-/// `createValueRange` 的占位实现：参数为作用域、回调参数和返回槽，合法接收者返回 undefined，否则抛 TypeError。
-fn input_stub_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLInputElement", "stub", "input").is_some() {
-        rv.set_undefined();
-    }
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLInputElement, enumerable, receiver)]
 pub(super) struct HtmlInputElementCompositePrototypeDeclaration {
@@ -522,7 +515,7 @@ pub(super) struct HtmlInputElementCompositePrototypeDeclaration {
     step_up: (),
     #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = v8str(scope, "HTMLInputElement"))]
     webkit_entries: (),
-    #[webapi(method = "createValueRange", length = 2, callback = input_stub_method)]
+    #[webapi(method = "createValueRange", length = 2, callback = text_control_create_value_range_callback)]
     create_value_range: (),
 }
 
@@ -646,16 +639,6 @@ pub(super) struct HtmlTextAreaElementValuePrototypeDeclaration {
     value: (),
 }
 
-/// 为 HTMLTextAreaElement 尚未实现业务语义的 createValueRange 提供 receiver-safe 空实现。
-/// 参数：scope、args 和 rv 分别为 V8 作用域、回调参数和返回槽。
-/// 返回：合法 receiver 返回 undefined。
-/// 异常：receiver 不是 HTMLTextAreaElement 时由 receiver helper 抛出 TypeError。
-fn textarea_stub_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if html_element_getter_receiver(scope, args.this(), "HTMLTextAreaElement", "createValueRange", "textarea").is_some() {
-        rv.set_undefined();
-    }
-}
-
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::HTMLTextAreaElement, enumerable, receiver)]
 pub(super) struct HtmlTextAreaElementCompositePrototypeDeclaration {
@@ -719,7 +702,7 @@ pub(super) struct HtmlTextAreaElementCompositePrototypeDeclaration {
     set_range_text: (),
     #[webapi(method, length = 2, callback = text_control_set_selection_range_callback)]
     set_selection_range: (),
-    #[webapi(method = "createValueRange", length = 2, callback = textarea_stub_method)]
+    #[webapi(method = "createValueRange", length = 2, callback = text_control_create_value_range_callback)]
     create_value_range: (),
 }
 

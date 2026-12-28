@@ -337,9 +337,14 @@ pub(crate) fn parse_detached_html_document_from_source_with_declarative_shadow_r
     scope: &mut v8::PinScope<'s, '_>,
     document_url: Url,
     source: &str,
+    sanitizer: Option<&crate::html_sanitizer::HtmlSanitizer>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let parsed =
+    let mut parsed =
         HtmlParser::with_scripting_enabled(false).parse_dom_host(document_url, source.to_owned());
+    if let Some(sanitizer) = sanitizer {
+        let document = parsed.document_handle();
+        sanitizer.sanitize_children(&mut parsed, document);
+    }
     build_detached_document_from_dom_host(scope, parsed, DetachedDocumentKind::Html, true)
 }
 

@@ -141,7 +141,7 @@ mod speech_synthesis;
 mod storage_access;
 mod storage_buckets;
 
-pub(crate) use self::storage_access::request_storage_access_with_types;
+pub(crate) use self::storage_access::{check_storage_access_types, request_storage_access_with_types};
 pub(crate) use self::window_runtime::{
     LegacyStorageQuotaCallbackOutcome, LegacyStorageQuotaCallbackTask,
     LegacyStorageQuotaCallbackTaskEffect, push_denied_reason, window_close_callback, window_noop_callback,
@@ -224,6 +224,8 @@ pub(crate) use window_accessors::{
 mod window_events;
 mod window_lazy_surface;
 mod window_receiver;
+pub(crate) use range::{collapsed_range, new_opaque_range};
+pub(crate) use runtime_state::document_parse_html_callback;
 pub(crate) use window_receiver::is_window_receiver;
 mod window_runtime;
 
@@ -259,7 +261,7 @@ pub(crate) use self::canvas::{
 };
 use self::constructors::illegal_constructor_callback;
 pub(crate) use self::constructors::{
-    html_sanitizer_from_options, remember_animation_frame_time,
+    element_references, html_sanitizer_from_options, html_sanitizer_from_unsafe_options, new_fetch_later_result, remember_animation_frame_time,
     add_exception_context_callback, with_exception_context, dom_exception_clone_fields, ensure_dom_implementation_singleton, new_dom_error_value,
     new_dom_exception_value, new_most_derived_dom_exception_value, new_quota_exceeded_error_value,
     quota_exceeded_error_clone_fields, throw_dom_exception_value,
@@ -1034,7 +1036,7 @@ pub(crate) use runtime_state::{
 };
 pub(crate) use selection_surface::document_get_selection_callback;
 pub(crate) use view_transition_runtime::{
-    document_active_view_transition_getter, document_start_view_transition_callback,
+    document_active_view_transition_getter, document_start_view_transition_callback, element_start_view_transition_callback,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use web_mcp::model_context_getter as document_model_context_getter;

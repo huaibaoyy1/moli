@@ -1262,6 +1262,14 @@ pub(in crate::native_bridge) fn non_document_type_child_node_next_element_siblin
     set_wrapped_handle_or_null_for_receiver(scope, &mut rv, runtime_ptr, args.this(), sibling);
 }
 
+/// 要求位置参数 `index` 是 `Node`，否则抛 TypeError 并返回 `false`；`nullable` 为真时放行 null 与 undefined。
+pub(in crate::native_bridge) fn require_node_argument<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, index: i32, nullable: bool) -> bool {
+    let value = args.get(index);
+    let valid = nullable && value.is_null_or_undefined() || v8::Local::<v8::Object>::try_from(value).is_ok_and(|node| node_type_number(scope, node).is_some());
+    if !valid { throw_type_error(scope, &format!("parameter {} is not of type 'Node'.", index + 1)); }
+    valid
+}
+
 fn node_append_child_prototype_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -1270,6 +1278,7 @@ fn node_append_child_prototype_callback<'s>(
     if node_runtime_and_handle_from_args(scope, &args).is_ok() {
         node_append_child_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
+        if !require_argument_count(scope, &args, "Node", "appendChild", 1) || !require_node_argument(scope, &args, 0, false) { return; }
         super::document::detached_append_child_method_callback(scope, args, rv);
     } else if super::document::is_attr_node_value(scope, args.this().into()) {
         reject_attr_parent_mutation(scope, &args, "appendChild");
@@ -1300,6 +1309,7 @@ fn node_insert_before_prototype_callback<'s>(
     if node_runtime_and_handle_from_args(scope, &args).is_ok() {
         node_insert_before_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
+        if !require_argument_count(scope, &args, "Node", "insertBefore", 2) || !require_node_argument(scope, &args, 0, false) || !require_node_argument(scope, &args, 1, true) { return; }
         super::document::detached_insert_before_method_callback(scope, args, rv);
     } else if super::document::is_attr_node_value(scope, args.this().into()) {
         reject_attr_parent_mutation(scope, &args, "insertBefore");
@@ -1332,6 +1342,7 @@ fn node_replace_child_prototype_callback<'s>(
     if node_runtime_and_handle_from_args(scope, &args).is_ok() {
         node_replace_child_callback(scope, args, rv);
     } else if receiver_has_detached_state(scope, args.this()) {
+        if !require_argument_count(scope, &args, "Node", "replaceChild", 2) || !require_node_argument(scope, &args, 0, false) || !require_node_argument(scope, &args, 1, false) { return; }
         super::document::detached_replace_child_method_callback(scope, args, rv);
     } else if super::document::is_attr_node_value(scope, args.this().into()) {
         reject_attr_parent_mutation(scope, &args, "replaceChild");

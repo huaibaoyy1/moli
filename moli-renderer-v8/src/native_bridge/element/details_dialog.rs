@@ -399,7 +399,9 @@ pub(super) fn dialog_show_callback<'s>(
         }
         return;
     }
-    dialog_set_open_state_for_handle(scope, runtime_ptr, handle, true, false);
+    if dispatch_dialog_before_toggle(scope, runtime_ptr, handle, true) {
+        open_dialog(scope, runtime_ptr, handle, false);
+    }
 }
 
 pub(super) fn dialog_show_modal_callback<'s>(
@@ -432,7 +434,34 @@ pub(super) fn dialog_show_modal_callback<'s>(
         );
         return;
     }
-    dialog_set_open_state_for_handle(scope, runtime_ptr, handle, true, true);
+    // `beforetoggle` 的监听器可能移走或打开了对话框，派发后重新检查。
+    if dispatch_dialog_before_toggle(scope, runtime_ptr, handle, true) && unsafe { &*runtime_ptr }.dom_host().is_connected(handle) {
+        open_dialog(scope, runtime_ptr, handle, true);
+    }
+}
+
+/// 派发 `beforetoggle`；返回是否继续改变状态（打开时可取消，且监听器不能已经改变了状态）。
+fn dispatch_dialog_before_toggle(scope: &mut v8::PinScope<'_, '_>, runtime_ptr: *mut JsContextHost, handle: DomHandle, opening: bool) -> bool {
+    let (old, new) = if opening { ("closed", "open") } else { ("open", "closed") };
+    let source = v8::null(scope).into();
+    let allowed = super::events::construct_toggle_event(scope, "beforetoggle", old, new, opening, source)
+        .is_none_or(|event| super::dispatch_public_event(scope, runtime_ptr, handle, event).allows_default());
+    (allowed || !opening) && element_has_attribute(unsafe { &*runtime_ptr }, handle, "open") != opening
+}
+
+fn open_dialog(scope: &mut v8::PinScope<'_, '_>, runtime_ptr: *mut JsContextHost, handle: DomHandle, modal: bool) {
+    dialog_set_open_state_for_handle(scope, runtime_ptr, handle, true, modal);
+    queue_element_toggle_event(scope, runtime_ptr, RendererPageElementToggleEventKind::Dialog, handle, RendererPageElementToggleEventState::Closed, RendererPageElementToggleEventState::Open, None);
+}
+
+/// `dialog.requestClose(returnValue)`：先派发可取消的 `cancel`，没被取消才关闭。
+pub(super) fn dialog_request_close_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(parsed) = webidl::parse_args::<DialogCloseArgs>(scope, &args) else { return };
+    let Ok((runtime_ptr, handle)) = dialog_runtime_and_handle_from_object(scope, args.this()) else { return };
+    if !element_has_attribute(unsafe { &*runtime_ptr }, handle, "open") { return; }
+    let allowed = super::events::construct_simple_event(scope, "cancel", false, true, false)
+        .is_none_or(|event| super::dispatch_public_event(scope, runtime_ptr, handle, event).allows_default());
+    if allowed { close_dialog_element(scope, runtime_ptr, handle, parsed.return_value.as_deref()); }
 }
 
 pub(super) fn dialog_close_callback<'s>(
@@ -462,6 +491,10 @@ pub(in crate::native_bridge::element) fn close_dialog_element(
     {
         return false;
     }
+    if !dispatch_dialog_before_toggle(scope, runtime_ptr, handle, false) {
+        return false;
+    }
+    queue_element_toggle_event(scope, runtime_ptr, RendererPageElementToggleEventKind::Dialog, handle, RendererPageElementToggleEventState::Open, RendererPageElementToggleEventState::Closed, None);
 
     set_reflected_boolean_attribute(scope, runtime_ptr, handle, "open", false);
     let runtime = unsafe { &mut *runtime_ptr };

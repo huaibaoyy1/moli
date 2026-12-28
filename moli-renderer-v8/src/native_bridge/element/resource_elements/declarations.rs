@@ -886,8 +886,7 @@ pub(super) struct HtmlDialogElementPrototypeDeclaration {
         method,
         length = 0,
         name = "requestClose",
-        callback = crate::context_bootstrap::bulk_surface::bulk_method_callback,
-        data = crate::util::v8str(scope, "HTMLDialogElement")
+        callback = dialog_request_close_callback
     )]
     request_close: (),
     #[webapi(method, length = 0, callback = dialog_show_callback)]

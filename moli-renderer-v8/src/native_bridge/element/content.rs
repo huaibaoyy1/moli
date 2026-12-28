@@ -1024,9 +1024,12 @@ pub(in crate::native_bridge) fn node_set_html_unsafe_callback<'s>(
     let Some(html) = trusted_html_sink_string(scope, runtime_ptr, args.get(0), sink) else {
         return;
     };
+    let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_unsafe_options(scope, args.get(1)) else {
+        return;
+    };
     custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
         let runtime = unsafe { &mut *runtime_ptr };
-        let _ = runtime.set_html_unsafe(scope, runtime_ptr, handle, &html, None);
+        let _ = runtime.set_html_unsafe(scope, runtime_ptr, handle, &html, sanitizer.as_ref());
     });
 }
 

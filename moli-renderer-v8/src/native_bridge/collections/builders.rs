@@ -189,6 +189,12 @@ fn html_all_named_value<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Loca
 }
 
 /// Build a static NodeList wrapper from a slice of DOM handles.
+/// `owner` 所在运行时里的空 `NodeList`；`owner` 不是有效节点时返回 `None`。
+pub(crate) fn empty_node_list<'s>(scope: &mut v8::PinScope<'s, '_>, owner: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let (runtime_ptr, _) = crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, owner).ok()?;
+    Some(build_node_list_from_handles(scope, runtime_ptr, &[]))
+}
+
 pub(in crate::native_bridge) fn build_node_list_from_handles<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut JsContextHost,

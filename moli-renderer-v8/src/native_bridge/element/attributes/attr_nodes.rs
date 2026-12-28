@@ -100,6 +100,13 @@ pub(in crate::native_bridge) fn node_get_attribute_node_ns_callback<'s>(
     }
 }
 
+/// 要求参数是 `Attr`，否则抛 TypeError 并返回 `false`。
+fn require_attr_argument(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<'_, v8::Value>) -> bool {
+    let valid = v8::Local::<v8::Object>::try_from(value).is_ok_and(|attr| crate::web_api_interfaces::Attr::is_instance(scope, attr));
+    if !valid { crate::util::throw_type_error(scope, "parameter 1 is not of type 'Attr'."); }
+    valid
+}
+
 pub(in crate::native_bridge) fn node_set_attribute_node_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -115,6 +122,7 @@ pub(in crate::native_bridge) fn node_set_attribute_node_callback<'s>(
     {
         return;
     };
+    if !require_attr_argument(scope, args.get(0)) { return; }
     if document::detached_native_handle_for_runtime(scope, runtime_ptr, args.this()).is_some() {
         document::detached_set_attribute_node_method_callback(scope, args, rv);
         return;
@@ -155,6 +163,7 @@ pub(in crate::native_bridge) fn node_remove_attribute_node_callback<'s>(
     ) {
         return;
     };
+    if !require_attr_argument(scope, args.get(0)) { return; }
     if document::detached_native_handle_for_runtime(scope, runtime_ptr, args.this()).is_some() {
         document::detached_remove_attribute_node_method_callback(scope, args, rv);
         return;

@@ -170,6 +170,7 @@ pub(super) fn navigation_traverse_to_callback<'s>(
     let Some(parsed) = webidl::parse_args::<NavigationTraverseToArgs>(scope, &args) else {
         return;
     };
+    if !crate::util::is_dictionary_argument(scope, args.get(1), "NavigationOptions") { return; }
     let owner = runtime_window_owner(scope, args.this());
     if navigation_unload_event_active(scope, owner) {
         rv.set(

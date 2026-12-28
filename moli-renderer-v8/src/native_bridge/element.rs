@@ -24,6 +24,7 @@ use moli_webapi_declare::{WebApiFunctionTemplate, WebApiTemplateValue};
 mod activation;
 mod anchors;
 mod animations;
+mod aria_references;
 mod attributes;
 mod canvas;
 mod class_list;
@@ -217,7 +218,7 @@ pub(super) use content::{
 pub(super) use dataset::{build_dom_string_map_wrapper_template, node_dataset_getter_function};
 use details_dialog::{
     close_dialog_element, closed_details_ancestors_to_reveal, details_open_getter_function,
-    details_open_setter_function, dialog_close_callback, dialog_open_getter_function,
+    details_open_setter_function, dialog_close_callback, dialog_request_close_callback, dialog_open_getter_function,
     dialog_open_setter_function, dialog_return_value_getter_function,
     dialog_return_value_setter_function, dialog_show_callback, dialog_show_modal_callback,
     perform_summary_click_default_action,
@@ -337,7 +338,7 @@ pub(super) use forms::{
     text_control_selection_direction_getter_function,
     text_control_selection_direction_setter_function, text_control_selection_end_getter_function,
     text_control_selection_end_setter_function, text_control_selection_start_getter_function,
-    text_control_selection_start_setter_function, text_control_set_range_text_callback,
+    text_control_selection_start_setter_function, text_control_create_value_range_callback, text_control_set_range_text_callback,
     text_control_set_selection_range_callback, textarea_autocomplete_getter_function,
     textarea_autocomplete_setter_function, textarea_cols_getter_function,
     textarea_cols_setter_function, textarea_default_value_getter_function,
@@ -1418,52 +1419,7 @@ fn aria_string_attribute_setter_callback<'s>(
     rv.set_undefined();
 }
 
-fn aria_element_reference_slot(attribute: &str) -> String {
-    format!("__moliAriaElementReference:{attribute}")
-}
-
-fn aria_element_reference_is_singular(attribute: &str) -> bool {
-    attribute == "aria-activedescendant"
-}
-
-fn aria_element_reference_attribute_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(attribute) = aria_attribute_name_from_data(scope, args.data()) else {
-        rv.set_null();
-        return;
-    };
-    let slot = aria_element_reference_slot(&attribute);
-    if let Some(value) = get_private_value(scope, args.this(), &slot) {
-        rv.set(value);
-        return;
-    }
-    // 没有设置过引用时，单个与多个引用都是 null。
-    rv.set_null();
-}
-
-fn aria_element_reference_attribute_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(attribute) = aria_attribute_name_from_data(scope, args.data()) else {
-        rv.set_undefined();
-        return;
-    };
-    let slot = aria_element_reference_slot(&attribute);
-    set_private_value(scope, args.this(), &slot, args.get(0));
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_undefined();
-        return;
-    };
-    let _ = unsafe { &mut *runtime_ptr }.set_attribute(scope, runtime_ptr, handle, &attribute, "");
-    rv.set_undefined();
-}
+use aria_references::{attribute_getter_callback as aria_element_reference_attribute_getter_callback, attribute_setter_callback as aria_element_reference_attribute_setter_callback};
 
 pub(crate) use geometry::read_client_rects;
 

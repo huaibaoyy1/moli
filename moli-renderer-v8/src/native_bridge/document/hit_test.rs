@@ -58,6 +58,24 @@ struct DocumentElementFromPointArgs {
 }
 
 #[derive(webidl::WebIdlArgs)]
+#[webidl(prefix = "Document.caretPositionFromPoint")]
+struct DocumentCaretPositionArgs {
+    #[webidl(required, converter = "float")]
+    x: f32,
+    #[webidl(required, converter = "float")]
+    y: f32,
+}
+
+#[derive(webidl::WebIdlArgs)]
+#[webidl(prefix = "Document.caretRangeFromPoint")]
+struct DocumentCaretRangeArgs {
+    #[webidl(default = 0, converter = "long")]
+    x: i32,
+    #[webidl(default = 0, converter = "long")]
+    y: i32,
+}
+
+#[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "Document.elementsFromPoint")]
 struct DocumentElementsFromPointArgs {
     #[webidl(required, converter = "double")]
@@ -670,7 +688,7 @@ pub(in crate::native_bridge) fn node_document_caret_position_from_point_callback
         rv.set_null();
         return;
     }
-    let Some(parsed) = webidl::parse_args::<DocumentElementFromPointArgs>(scope, &args) else {
+    let Some(parsed) = webidl::parse_args::<DocumentCaretPositionArgs>(scope, &args) else {
         return;
     };
 
@@ -681,11 +699,11 @@ pub(in crate::native_bridge) fn node_document_caret_position_from_point_callback
     match observable_caret_position(
         runtime,
         handle,
-        moli_layout::LayoutPoint::new(parsed.x as f32, parsed.y as f32),
+        moli_layout::LayoutPoint::new(parsed.x, parsed.y),
     ) {
         Ok(Some(position)) => {
             let (node, offset, rect) =
-                caret_candidate_from_layout(runtime, &position, parsed.x, parsed.y);
+                caret_candidate_from_layout(runtime, &position, f64::from(parsed.x), f64::from(parsed.y));
             let (node, offset, rect) = retarget_caret_position(
                 runtime,
                 node,
@@ -706,6 +724,30 @@ pub(in crate::native_bridge) fn node_document_caret_position_from_point_callback
             throw_hit_test_layout_error(scope, error);
             rv.set_null();
         }
+    }
+}
+
+/// `document.caretRangeFromPoint(x, y)`：命中位置处的折叠 Range，没有命中时为 null。
+pub(in crate::native_bridge) fn node_document_caret_range_from_point_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'_, v8::Value>,
+) {
+    rv.set_null();
+    let Ok((runtime_ptr, handle)) = document_runtime_and_handle_from_args(scope, &args) else { return };
+    if !node_is_document(unsafe { &*runtime_ptr }, handle) { return; }
+    let Some(parsed) = webidl::parse_args::<DocumentCaretRangeArgs>(scope, &args) else { return };
+    if parsed.x < 0 || parsed.y < 0 { return; }
+    let runtime = unsafe { &*runtime_ptr };
+    let (x, y) = (f64::from(parsed.x), f64::from(parsed.y));
+    match observable_caret_position(runtime, handle, moli_layout::LayoutPoint::new(x as f32, y as f32)) {
+        Ok(Some(position)) => {
+            let (node, offset, rect) = caret_candidate_from_layout(runtime, &position, x, y);
+            let (node, offset, _) = retarget_caret_position(runtime, node, offset, rect, &[], &position.ancestor_boxes);
+            if let Some(node) = node_wrapper_from_handle(scope, node) && let Some(range) = crate::context_bootstrap::collapsed_range(scope, args.this(), node, offset) { rv.set(range.into()); }
+        }
+        Ok(None) | Err(moli_layout::LayoutError::NoLayoutSnapshot) => {}
+        Err(error) => throw_hit_test_layout_error(scope, error),
     }
 }
 

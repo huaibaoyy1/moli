@@ -99,36 +99,27 @@ impl StorageAccessTypes {
     }
 }
 
+/// 转换并检查 `requestStorageAccess(types)` 的参数；不合法时返回 Promise 的拒绝原因。
+pub(crate) fn check_storage_access_types<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Result<(), v8::Local<'s, v8::Value>> {
+    let types = match webidl::parse_dictionary::<StorageAccessTypes>(scope, args.get(0), webidl::Context::argument("Document.requestStorageAccess", 1)) {
+        Ok(types) => types.unwrap_or_default(),
+        Err(error) => {
+            let message = v8_string(scope, &error.to_string()).unwrap_or_else(|| v8::String::empty(scope));
+            return Err(moli_v8_util::type_error(scope, message));
+        }
+    };
+    if types.requests_any_access() { return Ok(()); }
+    Err(crate::context_bootstrap::new_dom_exception_value(scope, "You must request access for at least one storage/communication medium.", "SecurityError"))
+}
+
 /// Implements the options overload of `Document.requestStorageAccess()`.
 ///
 /// The no-argument cookie overload remains owned by `Document`; this function
-/// is called only when script supplied a `StorageAccessTypes` dictionary.
+/// is called only after `check_storage_access_types` accepted the dictionary.
 pub(crate) fn request_storage_access_with_types<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    args: &v8::FunctionCallbackArguments<'s>,
     resolver: v8::Local<'s, v8::PromiseResolver>,
 ) {
-    let types = match webidl::parse_dictionary::<StorageAccessTypes>(
-        scope,
-        args.get(0),
-        webidl::Context::argument("Document.requestStorageAccess", 1),
-    ) {
-        Ok(Some(types)) => types,
-        Ok(None) => StorageAccessTypes::default(),
-        Err(error) => {
-            reject_type_error(scope, resolver, &error.to_string());
-            return;
-        }
-    };
-    if !types.requests_any_access() {
-        reject_dom_exception(
-            scope,
-            resolver,
-            "SecurityError",
-            "You must request access for at least one storage/communication medium.",
-        );
-        return;
-    }
     let Some(request_context) = current_window_storage_access_request_context(scope) else {
         reject_dom_exception(
             scope,
@@ -197,17 +188,6 @@ fn current_window_storage_access_request_context(
 /// 存储键属于有来源的文档；不透明来源没有可授予的存储。
 fn has_tuple_origin(ambient_storage_key: &str) -> bool {
     moli_storage_key::deserialize_serialized_storage_key(ambient_storage_key).is_some_and(|storage_key| storage_key.origin() != "null")
-}
-
-fn reject_type_error<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    resolver: v8::Local<'s, v8::PromiseResolver>,
-    message: &str,
-) {
-    let error = v8_string(scope, message)
-        .map(|message| moli_v8_util::type_error(scope, message))
-        .unwrap_or_else(|| v8::undefined(scope).into());
-    let _ = resolver.reject(scope, error);
 }
 
 fn reject_dom_exception<'s>(

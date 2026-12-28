@@ -40,11 +40,19 @@ pub(in crate::context_bootstrap) enum Type {
     Dictionary(&'static str, &'static [Member]),
     /// 元素都是指定字典的可迭代对象，保存为数组。
     SequenceOfDictionary(&'static str, &'static [Member]),
+    /// 字符串的可迭代对象，保存为数组。
+    SequenceOfText,
+    /// 回调接口：任意对象。
+    CallbackObject,
+    /// 枚举文本或指定接口的实例：枚举名、合法值、接口。
+    EnumOrInstance(&'static str, &'static [&'static str], &'static str),
+    /// 键为文本、值为文本或文本列表的 `record`；保存为 `[键, 值…]` 数组的数组。
+    TextListRecord,
 }
 
-/// 缺省时的取值；`Required` 表示必填。
+/// 缺省时的取值；`Required` 表示必填，`Missing` 表示结果里不出现该成员。
 #[derive(Clone, Copy)]
-pub(in crate::context_bootstrap) enum Absent { Required, Value(Initial) }
+pub(in crate::context_bootstrap) enum Absent { Required, Missing, Value(Initial) }
 
 /// 字典成员：声明它的字典、成员名、类型、缺省值；同一字典内按字母序。
 pub(in crate::context_bootstrap) type Member = (&'static str, &'static str, Type, Absent);
@@ -55,6 +63,7 @@ pub(super) const EMPTY: Absent = Absent::Value(Initial::Text(""));
 pub(super) const NO: Absent = Absent::Value(Initial::Bool(false));
 pub(super) const LIST: Absent = Absent::Value(Initial::List);
 pub(super) const REQUIRED: Absent = Absent::Required;
+pub(super) const MISSING: Absent = Absent::Missing;
 const USB_STATUS: Type = Type::Enum("USBTransferStatus", &["ok", "stall", "babble"]);
 pub(super) const TIMESTAMP: Type = Type::EnforceRange("long long", -9_007_199_254_740_991.0, 9_007_199_254_740_991.0);
 pub(super) const DURATION: Type = Type::EnforceRange("unsigned long long", 0.0, 9_007_199_254_740_991.0);
@@ -120,9 +129,9 @@ const SPEECH_SYNTHESIS_ERROR: &[Member] = &[
     ("SpeechSynthesisErrorEventInit", "error", Type::Enum("SpeechSynthesisErrorCode", &["canceled", "interrupted", "audio-busy", "audio-hardware", "network", "synthesis-unavailable", "synthesis-failed", "language-unavailable", "voice-unavailable", "text-too-long", "invalid-argument", "not-allowed"]), REQUIRED),
 ];
 
-/// 非事件接口的一个位置参数。
+/// 非事件构造函数或方法的一个位置参数。
 #[derive(Clone, Copy)]
-enum Parameter {
+pub(super) enum Parameter {
     /// 普通值：保存位置（空串表示只校验）、类型、缺省值。
     Value(&'static str, Type, Absent),
     /// 字典：字典名与成员。
@@ -230,6 +239,7 @@ fn read_nested_members<'s>(scope: &mut v8::PinScope<'s, '_>, options: Option<v8:
         let value = match options { Some(options) => member(scope, options, name)?, None => None };
         let value = match (value, absent) {
             (None, Absent::Required) => { throw_type_error(scope, &format!("{outer}Failed to read the '{name}' property from '{dictionary}': Required member is undefined.")); return None; }
+            (None, Absent::Missing) => continue,
             (None, Absent::Value(initial)) => initial_value(scope, *initial),
             // 字典类型的成员没有 null 值：null 等于空字典。
             (Some(value), Absent::Value(Initial::Null)) if value.is_null() && !matches!(kind, Type::Dictionary(..)) => value,
@@ -250,26 +260,56 @@ fn convert_dictionary<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s,
     Some(result)
 }
 
+/// 依次转换方法的实参；`Options` 得到只含已声明成员的无原型对象。已抛出异常时返回 `None`。
+pub(super) fn arguments<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, parameters: &[Parameter]) -> Option<Vec<v8::Local<'s, v8::Value>>> {
+    let mut values = Vec::with_capacity(parameters.len());
+    for (index, parameter) in parameters.iter().enumerate() {
+        let value = args.get(index as i32);
+        values.push(match parameter {
+            Parameter::Value(_, kind, absent) => convert_argument(scope, value, *kind, *absent, index + 1)?,
+            Parameter::Options(dictionary, members) => convert_dictionary(scope, value, dictionary, members, "")?.into(),
+        });
+    }
+    Some(values)
+}
+
+/// 转换一个位置参数；可省略参数传 undefined、可空参数传 null 时取缺省值。
+fn convert_argument<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, kind: Type, absent: Absent, position: usize) -> Option<v8::Local<'s, v8::Value>> {
+    match absent {
+        Absent::Value(initial) if value.is_undefined() || (value.is_null() && matches!(initial, Initial::Null)) => Some(initial_value(scope, initial)),
+        _ => convert(scope, value, kind, "", Some(position)),
+    }
+}
+
 fn construct_object<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str, parameters: &[Parameter]) -> Option<()> {
     check_overloads(scope, args, interface)?;
+    let (this, first) = (args.this(), args.get(0));
+    // 直接传类型或轨道的重载，等同于只给出对应成员的选项字典。
+    let direct = match interface {
+        "MediaStreamTrackGenerator" if first.is_string() => Some("MediaStreamTrackGenerator::kind"),
+        "MediaStreamTrackProcessor" if is_instance(scope, first, "MediaStreamTrack") => Some("MediaStreamTrackProcessor::track"),
+        _ => None,
+    };
+    if let Some(key) = direct {
+        initialize_instance(scope, this, interface);
+        set_bulk_value(scope, this, key, first);
+        return Some(());
+    }
     let mut values = Vec::new();
     for (index, parameter) in parameters.iter().enumerate() {
         let value = args.get(index as i32);
         match parameter {
             Parameter::Value(key, kind, absent) => {
-                let value = match absent {
-                    Absent::Value(initial) if value.is_undefined() || (value.is_null() && matches!(initial, Initial::Null)) => initial_value(scope, *initial),
-                    _ => convert(scope, value, *kind, "", Some(index + 1))?,
-                };
+                let value = convert_argument(scope, value, *kind, *absent, index + 1)?;
                 if !key.is_empty() { values.push(((*key).to_owned(), value)); }
             }
             Parameter::Options(dictionary, members) => {
-                let options = dictionary_object(scope, value, dictionary)?;
+                let required = members.iter().any(|(.., absent)| matches!(absent, Absent::Required));
+                let options = if required { Some(required_dictionary(scope, value, dictionary)?) } else { dictionary_object(scope, value, dictionary)? };
                 for (name, value) in read_members(scope, options, members)? { values.push((format!("{interface}::{name}"), value)); }
             }
         }
     }
-    let this = args.this();
     match interface {
         "Profiler" => { throw_dom_exception_value(scope, "JS profiling is disabled by Document Policy.", "NotAllowedError"); return None; }
         "SpeechRecognitionPhrase" if values.last().and_then(|(_, boost)| boost.number_value(scope)).is_some_and(|boost| !(0.0..=10.0).contains(&boost)) => {
@@ -306,10 +346,11 @@ fn construct_object<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCal
 fn check_overloads<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, interface: &str) -> Option<()> {
     let first = args.get(0);
     let reason = match interface {
-        "RTCEncodedVideoFrame" | "RTCEncodedAudioFrame" if args.length() == 1 && first.is_object() && !is_instance(scope, first, interface) => "Overload resolution failed.",
-        "MediaStreamTrackProcessor" if !first.is_object() => "parameter 1 is not of type 'MediaStreamTrack'.",
-        "MediaStreamTrackGenerator" if !first.is_object() => "Invalid track generator kind",
-        "PasswordCredential" if !first.is_object() => "Overload resolution failed.",
+        "RTCEncodedVideoFrame" | "RTCEncodedAudioFrame" if args.length() == 1 && !is_instance(scope, first, interface) => "Overload resolution failed.",
+        "MediaStreamTrackProcessor" if args.length() > 1 && !is_instance(scope, first, "MediaStreamTrack") => "parameter 1 is not of type 'MediaStreamTrack'.",
+        "MediaStreamTrackProcessor" | "PasswordCredential" if !first.is_null_or_undefined() && !first.is_object() => "Overload resolution failed.",
+        "MediaStreamTrackGenerator" if first.is_symbol() => "Cannot convert a Symbol value to a string",
+        "MediaStreamTrackGenerator" if !first.is_null_or_undefined() && !first.is_object() && !matches!(first.to_rust_string_lossy(scope).as_str(), "audio" | "video") => "Invalid track generator kind",
         "CSSPerspective" if !is_instance(scope, first, "CSSNumericValue") => "Must pass length or none to CSSPerspective",
         "CSSRotate" if args.length() == 1 && !is_instance(scope, first, "CSSNumericValue") => "parameter 1 is not of type 'CSSNumericValue'.",
         "CSSRotate" if matches!(args.length(), 2 | 3) => "Overload resolution failed.",
@@ -334,7 +375,7 @@ pub(in crate::context_bootstrap) fn convert<'s>(scope: &mut v8::PinScope<'s, '_>
     let mismatch = |expected: &str| match position { Some(position) => format!("parameter {position} is not of type '{expected}'."), None => format!("Failed to convert value to '{expected}'.") };
     // 引擎的转换错误不带成员位置，这里直接给出 Chrome 的完整正文。
     let target = match kind {
-        Type::Text | Type::UsvText | Type::Enum(..) if value.is_symbol() => Some("Symbol value to a string"),
+        Type::Text | Type::UsvText | Type::Enum(..) | Type::EnumOrInstance(..) if value.is_symbol() => Some("Symbol value to a string"),
         Type::Short | Type::UnsignedShort | Type::UnsignedLong | Type::Long | Type::Double | Type::UnrestrictedDouble | Type::EnforceRange(..) | Type::Float if value.is_symbol() => Some("Symbol value to a number"),
         Type::Short | Type::UnsignedShort | Type::UnsignedLong | Type::Long | Type::Double | Type::UnrestrictedDouble | Type::EnforceRange(..) | Type::Float if value.is_big_int() => Some("BigInt value to a number"),
         _ => None,
@@ -375,7 +416,22 @@ pub(in crate::context_bootstrap) fn convert<'s>(scope: &mut v8::PinScope<'s, '_>
         Type::Function => { if value.is_function() { return Some(value); } mismatch("Function") }
         Type::ArrayBuffer => { if value.is_array_buffer() { return Some(value); } mismatch("ArrayBuffer") }
         Type::BufferSource => { if buffer_length(value).is_some() { return Some(value); } "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.".to_owned() }
-        Type::Enum(label, allowed) => {
+        Type::EnumOrInstance(_, _, interface) if is_instance(scope, value, interface) => return Some(value),
+        Type::TextListRecord => {
+            let Ok(source) = v8::Local::<v8::Object>::try_from(value) else { throw_type_error(scope, &format!("{prefix}Only objects can be converted to record<K,V> types")); return None; };
+            let names = source.get_own_property_names(scope, v8::GetPropertyNamesArgs { mode: v8::KeyCollectionMode::OwnOnly, property_filter: v8::PropertyFilter::ONLY_ENUMERABLE | v8::PropertyFilter::SKIP_SYMBOLS, index_filter: v8::IndexFilter::IncludeIndices, key_conversion: v8::KeyConversionMode::ConvertToString })?;
+            let mut entries: Vec<v8::Local<v8::Value>> = Vec::new();
+            for index in 0..names.length() {
+                let name = names.get_index(scope, index)?;
+                let value = source.get(scope, name)?;
+                let mut entry = vec![name];
+                if value.is_object() { entry.extend(convert_iterable(scope, value, &format!("{prefix}The object must have a callable @@iterator property."), |scope, item| convert(scope, item, Type::UsvText, prefix, None))?); }
+                else { entry.push(convert(scope, value, Type::UsvText, prefix, None)?); }
+                entries.push(v8::Array::new_with_elements(scope, &entry).into());
+            }
+            return Some(v8::Array::new_with_elements(scope, &entries).into());
+        }
+        Type::Enum(label, allowed) | Type::EnumOrInstance(label, allowed, _) => {
             let text = value.to_string(scope)?;
             let raw = text.to_rust_string_lossy(scope);
             if allowed.contains(&raw.as_str()) { return Some(text.into()); }
@@ -397,6 +453,12 @@ pub(in crate::context_bootstrap) fn convert<'s>(scope: &mut v8::PinScope<'s, '_>
             })?;
             return Some(v8::Array::new_with_elements(scope, &items).into());
         }
+        Type::SequenceOfText => {
+            let missing = if value.is_object() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." };
+            let items = convert_iterable(scope, value, &format!("{prefix}{missing}"), |scope, item| convert(scope, item, Type::Text, prefix, None))?;
+            return Some(v8::Array::new_with_elements(scope, &items).into());
+        }
+        Type::CallbackObject => { if value.is_object() { return Some(value); } mismatch("Object") }
         Type::Sequence => {
             let items = iterable_values(scope, value, &if prefix.is_empty() { String::new() } else { format!("{prefix}{}", if value.is_object() { "The object must have a callable @@iterator property." } else { "The provided value cannot be converted to a sequence." }) })?;
             let array = v8::Array::new_with_elements(scope, &items);

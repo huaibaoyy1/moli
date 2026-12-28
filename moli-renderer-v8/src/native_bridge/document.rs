@@ -267,7 +267,7 @@ pub(in crate::native_bridge) use detached_surface::{
 };
 pub(crate) use hit_test::install_caret_position_template_bindings;
 pub(super) use hit_test::{
-    node_document_caret_position_from_point_callback, node_document_element_from_point_callback,
+    node_document_caret_position_from_point_callback, node_document_caret_range_from_point_callback, node_document_element_from_point_callback,
     node_document_elements_from_point_callback, node_shadow_root_element_from_point_callback,
     node_shadow_root_elements_from_point_callback,
 };
@@ -307,7 +307,7 @@ pub(crate) const MATHML_NS: &str = "http://www.w3.org/1998/Math/MathML";
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::Document, enumerable)]
 struct DocumentLegacyStaticMethodsDeclaration {
-    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::bulk_surface::bulk_static_method_callback, data = crate::util::v8str(scope, "Document::parseHTML"))]
+    #[webapi(static_method = "parseHTML", length = 1, callback = crate::context_bootstrap::document_parse_html_callback)]
     parse_html: (),
 }
 
@@ -1182,6 +1182,15 @@ pub(in crate::native_bridge) fn node_document_request_storage_access_callback<'s
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
+    // 参数检查先于文档是否仍在使用的检查。
+    let is_document = node_runtime_and_handle_from_object_or_detached(scope, args.this()).is_ok_and(|(runtime, handle)| node_is_document(unsafe { &*runtime }, handle));
+    if is_document && args.length() > 0 && let Err(error) = crate::context_bootstrap::check_storage_access_types(scope, &args) {
+        if let Some(resolver) = v8::PromiseResolver::new(scope) {
+            let _ = resolver.reject(scope, error);
+            rv.set(resolver.get_promise(scope).into());
+        }
+        return;
+    }
     let Some((resolver, runtime_ptr)) =
         document_storage_access_resolver(scope, &args, &mut rv, "requestStorageAccess")
     else {
@@ -1199,7 +1208,7 @@ pub(in crate::native_bridge) fn node_document_request_storage_access_callback<'s
         return;
     }
     if args.length() > 0 {
-        crate::context_bootstrap::request_storage_access_with_types(scope, &args, resolver);
+        crate::context_bootstrap::request_storage_access_with_types(scope, resolver);
         return;
     }
     let _ = resolver.resolve(scope, v8::undefined(scope).into());

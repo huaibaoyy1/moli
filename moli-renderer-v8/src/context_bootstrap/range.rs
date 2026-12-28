@@ -9,6 +9,8 @@ mod validation;
 
 pub(super) use arguments::webidl_node_arg;
 pub(super) use exceptions::{throw_boundary_node_type_error, throw_boundary_offset_error, throw_named_dom_exception};
+pub(crate) use object::collapsed_range;
+pub(crate) use static_storage::new_opaque_range;
 pub(super) use object::{
     RANGE_WRAPPER_INTERNAL_FIELD_COUNT, current_document_object, initialize_range_object,
     native_range_boundary_handles, native_range_boundary_point, new_range_for_document,

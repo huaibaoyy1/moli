@@ -86,12 +86,12 @@ pub(super) fn install_on_global<'s>(
                     let callback: v8::FunctionCallback = match spec.name {
                         "webkitRequestAnimationFrame" => crate::window_host::window_request_animation_frame_callback.map_fn_to(),
                         "webkitCancelAnimationFrame" => crate::window_host::window_cancel_animation_frame_callback.map_fn_to(),
+                        "fetchLater" => crate::network_host::fetch_later_callback.map_fn_to(),
                         "queryLocalFonts" | "getScreenDetails" | "showOpenFilePicker" | "showSaveFilePicker" | "showDirectoryPicker" => gesture_gated_method.map_fn_to(),
                         _ => global_method.map_fn_to(),
                     };
-                    let required: v8::Local<'_, v8::Value> = if spec.length == 0 { key.into() } else { v8::Integer::new(scope, spec.length).into() };
                     // 2 = V8 ExceptionContext::kOperation：缺参时补“Failed to execute 'x' on 'Window': ”。
-                    let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, callback, spec.length, Some(required), "Window", spec.name, 2) else { continue };
+                    let Some(function) = moli_webapi_declare::__private::build_contextual_function(scope, callback, spec.length, Some(key.into()), "Window", spec.name, 2) else { continue };
                     let mut descriptor =
                         v8::PropertyDescriptor::new_from_value_writable(function.into(), true);
                     descriptor.set_enumerable(spec.enumerable);
@@ -117,35 +117,29 @@ fn global_attributes(spec: GlobalSpec) -> v8::PropertyAttribute {
     attributes
 }
 
-/// 需要用户手势的 Window 方法：脚本调用没有手势，返回以 Chrome 原文拒绝的 Promise；回调数据是方法名。
-fn gesture_gated_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    let method = args.data().to_rust_string_lossy(scope);
-    if !super::is_window_receiver(scope, args.this()) {
-        let message = crate::util::v8_string(scope, &format!("Failed to execute '{method}' on 'Window': Illegal invocation")).unwrap_or_else(|| v8::String::empty(scope));
-        let error = moli_v8_util::type_error(scope, message);
-        if let Some(promise) = super::stream_adapter::rejected_promise_value(scope, error) { rv.set(promise); }
-        return;
-    }
-    let (name, message) = match method.as_str() {
-        "queryLocalFonts" => ("SecurityError", "User activation is required.".to_owned()),
-        "getScreenDetails" => ("NotAllowedError", "Transient activation is required to request permission.".to_owned()),
-        _ => ("SecurityError", format!("Failed to execute '{method}' on 'Window': Must be handling a user gesture to show a file picker.")),
-    };
-    let error = super::new_dom_exception_value(scope, &message, name);
-    if let Some(promise) = super::stream_adapter::rejected_promise_value(scope, error) { rv.set(promise); }
+/// 按名字取方法的声明；回调数据就是方法名。
+fn method_spec(scope: &mut v8::PinScope<'_, '_>, args: &v8::FunctionCallbackArguments<'_>) -> Option<GlobalSpec> {
+    let name = args.data().to_rust_string_lossy(scope);
+    SPECS.iter().flat_map(|specs| specs.iter()).find(|spec| spec.name == name).copied()
 }
 
-/// 占位的 Window 方法：回调数据是必填参数个数（没有必填参数时是方法名），参数不足时抛 TypeError，否则返回 undefined。
+/// 需要用户手势的 Window 方法：脚本调用没有手势，参数校验通过后也以 Chrome 原文拒绝。
+fn gesture_gated_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, rv: v8::ReturnValue<'s, v8::Value>) {
+    let Some(spec) = method_spec(scope, &args) else { return };
+    moli_webapi_declare::__private::invoke_promise_callback(scope, args, rv, global_method, "Window", spec.name, false, true);
+}
+
+/// 占位的 Window 方法：依次检查接收者、必填参数个数与参数类型，没有实际行为的返回 undefined。
 fn global_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     if !super::window_receiver::require_window_receiver(scope, args.this()) { return; }
-    let required = v8::Local::<v8::Int32>::try_from(args.data()).map_or(0, |count| count.value());
-    if args.length() < required {
-        moli_webapi_declare::__private::throw_missing_arguments(scope, required, args.length());
+    let Some(spec) = method_spec(scope, &args) else { return };
+    if args.length() < spec.length {
+        moli_webapi_declare::__private::throw_missing_arguments(scope, spec.length, args.length());
         return;
     }
-    rv.set(v8::undefined(scope).into());
+    if !super::constructors::data_objects::call_method(scope, &args, &mut rv, &format!("Window::{}", spec.name)) { rv.set_undefined(); }
 }

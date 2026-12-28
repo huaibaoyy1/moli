@@ -134,7 +134,12 @@ pub(super) fn call_payment<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Func
 /// `new PresentationRequest(url)` 与 `new PresentationRequest(urls)`；没有可用协议的地址时抛错。
 pub(super) fn construct_presentation<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>) -> Option<()> {
     let mut urls = Vec::new();
-    if args.get(0).is_object() {
+    // 能迭代的对象按地址列表处理，其余转成一个地址。
+    let iterable = match v8::Local::<v8::Object>::try_from(args.get(0)) {
+        Ok(object) => { let symbol = v8::Symbol::get_iterator(scope); !object.get(scope, symbol.into())?.is_null_or_undefined() }
+        Err(_) => false,
+    };
+    if iterable {
         for value in iterable_values(scope, args.get(0), "The provided value cannot be converted to a sequence.")? { urls.push(value.to_string(scope)?.to_rust_string_lossy(scope)); }
     } else {
         urls.push(args.get(0).to_string(scope)?.to_rust_string_lossy(scope));

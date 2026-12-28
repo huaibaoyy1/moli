@@ -400,3 +400,63 @@ fn record_beacon_failure(
         message,
     ));
 }
+
+/// `window.fetchLater(input, init)`：按 `fetch()` 的规则转换参数，再检查延迟发送特有的限制。
+///
+/// shortcut: 只返回未激活的 `FetchLaterResult`, 不在页面卸载或到期时真正发送; 需要上报数据时接入信标队列。
+pub(crate) fn fetch_later_callback<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: v8::FunctionCallbackArguments<'s>,
+    mut rv: v8::ReturnValue<'s, v8::Value>,
+) {
+    if !crate::context_bootstrap::is_window_receiver(scope, args.this()) {
+        crate::util::throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    if args.length() < 1 {
+        moli_webapi_declare::__private::throw_missing_arguments(scope, 1, args.length());
+        return;
+    }
+    let init = v8::Local::<v8::Object>::try_from(args.get(1)).ok();
+    if init.is_none() && !args.get(1).is_null_or_undefined() {
+        crate::util::throw_type_error(scope, "The provided value is not of type 'DeferredRequestInit'.");
+        return;
+    }
+    let Some(host_ptr) = crate::util::context_host_ptr_from_global_bridge(scope) else { return };
+    let request = convert_request_arguments(scope, &args, "fetchLater", |scope, input| {
+        let context = window_ping_request_context(scope, unsafe { &*host_ptr });
+        let context = context.ok_or_else(|| webidl::WebIdlError::custom_message("The document is not active."))?;
+        resolve_fetch_url(&context.base_url, &input).map(Into::into)
+    });
+    let request = match request {
+        Ok(request) => request,
+        Err(error) => { webidl::throw_error(scope, &error); return; }
+    };
+    let mut delay = None;
+    if let Some(init) = init {
+        let Some(value) = init.get(scope, crate::util::v8str(scope, "activateAfter").into()) else { return };
+        if !value.is_null_or_undefined() {
+            match webidl::convert::<webidl::Double>(scope, value, webidl::Context::member("DeferredRequestInit", "activateAfter")) {
+                Ok(value) => delay = Some(value.0),
+                Err(error) => { webidl::throw_error(scope, &error); return; }
+            }
+        }
+    }
+    let signal = request.signal.as_ref().map(|signal| v8::Local::new(scope, signal));
+    if signal.is_some_and(|signal| unsafe { &mut *host_ptr }.abort_signal_aborted(scope, signal)) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The user aborted a fetchLater request.", "AbortError");
+        return;
+    }
+    let url = url::Url::parse(&request.url).ok();
+    if !url.as_ref().is_some_and(|url| matches!(url.scheme(), "http" | "https")) {
+        crate::util::throw_type_error(scope, "fetchLater is only supported over HTTP(S).");
+    } else if !url.as_ref().is_some_and(moli_url::is_potentially_trustworthy_url) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "fetchLater was passed an insecure URL.", "SecurityError");
+    } else if delay.is_some_and(|delay| delay < 0.0) {
+        crate::util::throw_range_error(scope, "fetchLater's activateAfter cannot be negative.");
+    } else if request.body_stream.is_some() {
+        crate::util::throw_type_error(scope, "fetchLater doesn't support body with unknown length.");
+    } else if let Some(result) = crate::context_bootstrap::new_fetch_later_result(scope) {
+        rv.set(result.into());
+    }
+}

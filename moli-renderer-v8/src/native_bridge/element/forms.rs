@@ -239,7 +239,7 @@ pub(in crate::native_bridge) use self::text_control::{
     text_control_select_callback, text_control_selection_direction_getter_function,
     text_control_selection_direction_setter_function, text_control_selection_end_getter_function,
     text_control_selection_end_setter_function, text_control_selection_start_getter_function,
-    text_control_selection_start_setter_function, text_control_set_range_text_callback,
+    text_control_selection_start_setter_function, text_control_create_value_range_callback, text_control_set_range_text_callback,
     text_control_set_selection_range_callback, textarea_value_getter_function,
     textarea_value_setter_function,
 };

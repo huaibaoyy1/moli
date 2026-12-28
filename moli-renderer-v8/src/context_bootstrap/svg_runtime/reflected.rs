@@ -683,7 +683,6 @@ pub(in crate::context_bootstrap) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, a
             let [x, y] = point_values(scope, this).unwrap_or_default().map(f64::from);
             if let Some(point) = new_point(scope, (m.a * x + m.c * y + m.e) as f32, (m.b * x + m.d * y + m.f) as f32) { rv.set(point.into()); }
         }
-        ("SVGSVGElement", "suspendRedraw") => rv.set_uint32(1),
         ("SVGSVGElement", "pauseAnimations" | "unpauseAnimations") => { let paused = v8::Boolean::new(scope, member == "pauseAnimations"); set_state(scope, this, "paused", paused.into()); }
         ("SVGSVGElement", "animationsPaused") => { let paused = state(scope, this, "paused").is_some_and(|value| value.is_true()); rv.set_bool(paused); }
         // shortcut: 不运行 SMIL 时间线, 时间恒为 0；需要真实动画进度时再接入文档时间线。

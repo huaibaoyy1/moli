@@ -323,9 +323,27 @@ fn remove_unsafe(config: &mut Map<String, Value>) {
 
 /// 读取 `setHTML(html, {sanitizer})` 的配置；省略时用默认配置。转换失败时已抛出异常，返回 None。
 pub(crate) fn from_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>) -> Option<crate::html_sanitizer::HtmlSanitizer> {
+    read_options(scope, options, "SetHTMLOptions", true)
+}
+
+/// 读取 `setHTMLUnsafe(html, {sanitizer})` 的配置；没有给出配置时返回 `Some(None)`，表示不清洗。
+pub(crate) fn from_unsafe_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>) -> Option<Option<crate::html_sanitizer::HtmlSanitizer>> {
+    if options.is_null_or_undefined() { return Some(None); }
+    let Ok(object) = v8::Local::<v8::Object>::try_from(options) else {
+        throw_type_error(scope, "Overload resolution failed.");
+        return None;
+    };
+    let sanitizer = object.get(scope, crate::util::v8str(scope, "sanitizer").into())?;
+    if sanitizer.is_undefined() { return Some(None); }
+    let options = moli_v8_util::new_null_prototype_object(scope);
+    let _ = options.create_data_property(scope, crate::util::v8str(scope, "sanitizer").into(), sanitizer);
+    read_options(scope, options.into(), "SetHTMLUnsafeOptions", false).map(Some)
+}
+
+fn read_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Local<'s, v8::Value>, dictionary: &str, safe: bool) -> Option<crate::html_sanitizer::HtmlSanitizer> {
     let sanitizer = if options.is_null_or_undefined() { options } else {
         let Ok(options) = v8::Local::<v8::Object>::try_from(options) else {
-            throw_type_error(scope, "The provided value is not of type 'SetHTMLOptions'.");
+            throw_type_error(scope, &format!("The provided value is not of type '{dictionary}'."));
             return None;
         };
         options.get(scope, crate::util::v8str(scope, "sanitizer").into())?
@@ -341,10 +359,10 @@ pub(crate) fn from_options<'s>(scope: &mut v8::PinScope<'s, '_>, options: v8::Lo
         }
     } else {
         let preset = sanitizer.to_string(scope)?.to_rust_string_lossy(scope);
-        if preset != "default" { throw_type_error(scope, &format!("Failed to read the 'sanitizer' property from 'SetHTMLOptions': The provided value '{preset}' is not a valid enum value of type SanitizerPresets.")); return None; }
+        if preset != "default" { throw_type_error(scope, &format!("Failed to read the 'sanitizer' property from '{dictionary}': The provided value '{preset}' is not a valid enum value of type SanitizerPresets.")); return None; }
         DEFAULT_CONFIG.to_owned()
     };
-    Some(crate::html_sanitizer::HtmlSanitizer::new(&serde_json::from_str(&config).unwrap_or_default()))
+    Some(crate::html_sanitizer::HtmlSanitizer::new(&serde_json::from_str(&config).unwrap_or_default(), safe))
 }
 
 #[cfg(test)]

@@ -37,6 +37,14 @@ pub(in crate::context_bootstrap) fn initialize_static_range_object<'s>(
     web_api_interfaces::StaticRange::DESCRIPTOR.initialize(scope, range).expect("StaticRange interface should initialize");
 }
 
+/// `createValueRange()` 的结果：文本控件内部的一段，边界是值的 UTF-16 下标。
+pub(crate) fn new_opaque_range<'s>(scope: &mut v8::PinScope<'s, '_>, control: v8::Local<'s, v8::Object>, start: u32, end: u32) -> Option<v8::Local<'s, v8::Object>> {
+    let range = crate::context_bootstrap::constructors::data_objects::new_interface_object(scope, "OpaqueRange")?;
+    StaticRangeBoundaryStorageDeclaration::new(control, f64::from(start), control, f64::from(end)).initialize(scope, range).ok()?;
+    web_api_interfaces::initialize(scope, range, "OpaqueRange").ok()?;
+    Some(range)
+}
+
 pub(in crate::context_bootstrap) fn set_static_range_boundary<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     range: v8::Local<'s, v8::Object>,

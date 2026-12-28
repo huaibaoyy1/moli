@@ -858,6 +858,13 @@ pub(crate) fn v8_string_to_u16_string(
     U16String::from_vec(units)
 }
 
+/// 可选的字典参数：省略、null 与对象都合法，其他值抛 TypeError 并返回 `false`。
+pub(crate) fn is_dictionary_argument(scope: &mut v8::PinScope<'_, '_>, value: v8::Local<'_, v8::Value>, dictionary: &str) -> bool {
+    let valid = value.is_null_or_undefined() || value.is_object();
+    if !valid { throw_type_error(scope, &format!("The provided value is not of type '{dictionary}'.")); }
+    valid
+}
+
 pub(crate) fn v8_value_to_dom_string_u16<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,

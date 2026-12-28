@@ -158,6 +158,7 @@ pub(in crate::native_bridge) fn node_adopt_node_callback<'a>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if detached_document_receiver_kind(scope, &args).is_some() {
+        if args.length() > 0 && !crate::native_bridge::node::require_node_argument(scope, &args, 0, false) { return; }
         detached_adopt_node_method_callback(scope, args, rv);
         return;
     }
