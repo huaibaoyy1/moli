@@ -525,7 +525,7 @@ fn redirected_fetch_response(source_url: &Url, final_url: Url) -> crate::types::
 }
 
 #[derive(Debug, crate::webidl::WebIdlDictionary)]
-#[webidl(prefix = "NullableRequiredDictionaryProbe")]
+#[webidl(prefix = "NullableRequiredInit")]
 struct NullableRequiredDictionaryProbe {
     #[webidl(required, nullable)]
     value: Option<String>,
