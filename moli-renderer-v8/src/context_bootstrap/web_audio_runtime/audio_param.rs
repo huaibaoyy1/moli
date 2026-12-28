@@ -152,7 +152,7 @@ fn events<'s>(scope: &mut v8::PinScope<'s, '_>, param: v8::Local<'s, v8::Object>
     (0..entries.length()).filter_map(|index| {
         let entry = v8::Local::<v8::Array>::try_from(entries.get_index(scope, index)?).ok()?;
         let method = entry.get_index(scope, 0)?.to_rust_string_lossy(scope);
-        let mut number = |index| entry.get_index(scope, index).and_then(|value| value.number_value(scope)).unwrap_or(0.0);
+        let number = |index| entry.get_index(scope, index).and_then(|value| value.number_value(scope)).unwrap_or(0.0);
         Some(Event { method, time: number(1), duration: number(2), value: number(3), time_constant: number(4) })
     }).collect()
 }

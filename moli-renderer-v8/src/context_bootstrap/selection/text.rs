@@ -1,4 +1,3 @@
-use super::*;
 use crate::native_bridge::{NodeTreeRelation, character_data_text, node_type_number, related_node};
 
 /// 文本节点的字符数。

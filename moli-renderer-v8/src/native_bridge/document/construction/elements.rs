@@ -207,3 +207,29 @@ pub(in crate::native_bridge) fn node_create_element_ns_callback<'s>(
         Some(created_handle),
     );
 }
+
+/// `new Image()`、`new Audio()`、`new Option()` 用：在当前窗口的文档里建 HTML 元素，写入初始属性与文字（空串不建文本节点）。
+///
+/// 不经过网页可改写的 `createElement`、`setAttribute`。当前窗口没有活动文档时返回 `None`。
+pub(crate) fn new_html_element<'s>(scope: &mut v8::PinScope<'s, '_>, local_name: &str, attributes: &[(&str, &str)], text: &str) -> Option<(v8::Local<'s, v8::Object>, *mut JsContextHost, crate::document_runtime::DomHandle)> {
+    let (document, runtime_ptr, document_handle) = current_document(scope)?;
+    // SAFETY: 句柄来自活动文档的包装对象，宿主在本次回调期间有效。
+    let registry = unsafe { &*runtime_ptr }.custom_element_registry_association(document_handle);
+    let element = create_element_wrapper_for_document(scope, document, runtime_ptr, document_handle, local_name, None, registry, None)?;
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object(scope, element).ok()?;
+    for (name, value) in attributes {
+        crate::native_bridge::element::set_reflected_attribute(scope, runtime_ptr, handle, name, value);
+    }
+    if !text.is_empty() {
+        crate::native_bridge::node::set_text_content_in_reaction_scope(scope, runtime_ptr, handle, text);
+    }
+    Some((element, runtime_ptr, handle))
+}
+
+/// 当前窗口的文档对象、宿主与句柄；`window.document` 不可重定义，读取不会进入网页代码。
+pub(super) fn current_document<'s>(scope: &mut v8::PinScope<'s, '_>) -> Option<(v8::Local<'s, v8::Object>, *mut JsContextHost, crate::document_runtime::DomHandle)> {
+    let global = scope.get_current_context().global(scope);
+    let document = v8::Local::<v8::Object>::try_from(global.get(scope, v8str(scope, "document").into())?).ok()?;
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object(scope, document).ok()?;
+    Some((document, runtime_ptr, handle))
+}

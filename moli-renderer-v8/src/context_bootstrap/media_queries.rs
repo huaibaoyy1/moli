@@ -29,6 +29,6 @@ pub(super) use self::events::{
 };
 
 use super::{
-    MEDIA_QUERY_LIST_LISTENERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, object_property_as_array, object_string_property_defined, v8_string,
+    MEDIA_QUERY_LIST_LISTENERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, object_property_as_array, object_string_property_defined,
     v8str,
 };

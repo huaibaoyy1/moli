@@ -28,6 +28,7 @@ pub(crate) mod css_stylesheet_runtime;
 mod dom_rect;
 mod webcodecs_support;
 mod window_members;
+pub(crate) mod editing;
 mod event_document;
 mod event_legacy;
 pub(crate) mod event_target_dispatch;
@@ -291,7 +292,7 @@ pub(crate) use self::file_api::{
     DirectoryReaderCallbackAdmission, DirectoryReaderCallbackTask,
     DirectoryReaderCallbackTaskEffect, FileEntryFileCallbackTask, FileEntryFileCallbackTaskEffect,
 };
-pub(crate) use self::file_api::{apply_drag_modifier_drop_effect, build_data_transfer_object};
+pub(crate) use self::file_api::{apply_drag_modifier_drop_effect, build_data_transfer_object, data_transfer_effects, data_transfer_files, data_transfer_string};
 pub(crate) use self::file_api::{
     build_file_list_object, build_file_object, file_list_files_from_object,
     flush_one_pending_file_reader, is_file_list_object, queue_file_reading_task,
@@ -485,7 +486,7 @@ pub use self::web_storage::{
 pub(crate) use self::webassembly_runtime::webassembly_default_prototype_for_context;
 pub(crate) use self::websocket::{WebSocketDispatchResult, dispatch_websocket_event};
 pub(crate) use self::window_events::{
-    WINDOW_EVENT_HANDLER_PROPERTIES, dispatch_window_error_event_with_details,
+    dispatch_window_error_event_with_details,
     clear_standalone_window_event_handlers, dispatch_window_promise_rejection_event,
     dispatch_window_report_error_message, install_standalone_window_event_handlers,
 };

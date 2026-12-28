@@ -244,7 +244,7 @@ pub(crate) fn current_document_referrer_policy<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner: v8::Local<'s, v8::Object>,
 ) -> Option<String> {
-    let document = get_own_static_property(scope, owner, "document")
+    let document = owner.get(scope, v8str(scope, "document").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())?;
     if let Ok((runtime_ptr, document_handle)) = node_runtime_and_handle_from_object(scope, document)
     {
@@ -289,7 +289,7 @@ pub(super) fn current_document_content_security_policies<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner: v8::Local<'s, v8::Object>,
 ) -> Vec<String> {
-    let Some(document) = get_own_static_property(scope, owner, "document")
+    let Some(document) = owner.get(scope, v8str(scope, "document").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
     else {
         return Vec::new();

@@ -271,7 +271,7 @@ pub(super) fn number_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Loc
 pub(super) fn set_number_value<'s>(scope: &mut v8::PinScope<'s, '_>, object: v8::Local<'s, v8::Object>, value: f64) -> bool {
     let Some((owner, key)) = binding(scope, object) else { return false };
     let Some((attribute, kind)) = reflected(&key) else { return false };
-    let mut pair = |scope: &mut v8::PinScope<'s, '_>, index: usize, default: f32| {
+    let pair = |scope: &mut v8::PinScope<'s, '_>, index: usize, default: f32| {
         let mut pair = svg_owner_attribute_value(scope, owner, attribute).as_deref().and_then(parse_pair).unwrap_or([default; 2]);
         pair[index] = value as f32;
         serialize_pair(pair)

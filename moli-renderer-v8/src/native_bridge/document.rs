@@ -123,6 +123,7 @@ use attributes::{live_attr_cache_object, namespace_attr_cache_key, set_attr_cach
 pub(crate) use attributes::{
     live_get_attribute_node_object, live_named_node_map_wrapper, new_attr_object,
 };
+pub(crate) use construction::{NewNodeKind, new_document_node, new_html_element};
 pub(super) use construction::{
     bridge_create_comment_callback, bridge_create_element_callback,
     bridge_create_element_ns_callback, bridge_create_processing_instruction_callback,
@@ -1073,16 +1074,16 @@ fn document_default_view_getter_function<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    let Ok((runtime_ptr, handle)) =
-        node_runtime_and_handle_from_object_or_detached(scope, args.this())
-    else {
-        rv.set_null();
-        return;
-    };
-    match document_associated_window_for_object(scope, runtime_ptr, handle, args.this()) {
+    match document_window(scope, args.this()) {
         Some(window) => rv.set(window.into()),
         None => rv.set_null(),
     }
+}
+
+/// 文档所属的窗口，与 `document.defaultView` 相同但不查找网页可改写的属性；没有窗口时返回 `None`。
+pub(crate) fn document_window<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, document).ok()?;
+    document_associated_window_for_object(scope, runtime_ptr, handle, document)
 }
 
 fn document_associated_window_for_object<'s>(

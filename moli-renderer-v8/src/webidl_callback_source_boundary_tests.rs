@@ -169,18 +169,8 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
-        "context_bootstrap/constructors/document_nodes.rs",
-        1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
         "context_bootstrap/constructors/dom_implementation.rs",
         2,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "context_bootstrap/constructors/elements.rs",
-        5,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(
@@ -212,11 +202,6 @@ const DIRECT_V8_CALL_ALLOWLIST: &[AllowedDirectCallFile] = &[
     allowed(
         "native_bridge/document/attributes/named_node_map/handlers.rs",
         1,
-        DirectCallOwner::NativeForwardingOrScript,
-    ),
-    allowed(
-        "native_bridge/element/activation/default_action.rs",
-        3,
         DirectCallOwner::NativeForwardingOrScript,
     ),
     allowed(

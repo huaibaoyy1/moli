@@ -46,7 +46,7 @@ pub(crate) fn attr_lookup_namespace_uri_callback<'a>(
         rv.set_null();
         return;
     };
-    let Some(value) = call_object_method(scope, owner, "lookupNamespaceURI", &[args.get(0)]) else {
+    let Some(value) = crate::util::call_native_callback(scope, crate::native_bridge::node::node_lookup_namespace_uri_callback, owner, &[args.get(0)]) else {
         rv.set_null();
         return;
     };

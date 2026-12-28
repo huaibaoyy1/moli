@@ -1,6 +1,6 @@
-fn service_worker_registration_scope_from_this(
-    scope: &mut v8::PinScope<'_, '_>,
-    registration: v8::Local<'_, v8::Object>,
+fn service_worker_registration_scope_from_this<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    registration: v8::Local<'s, v8::Object>,
 ) -> Option<url::Url> {
     let value =
         get_private_value(scope, registration, SERVICE_WORKER_REGISTRATION_SCOPE_SLOT)?;
@@ -309,9 +309,9 @@ fn service_worker_worker_version_id<'s>(
         .map(|value| value.to_rust_string_lossy(scope))
 }
 
-fn service_worker_worker_version_id_value(
-    scope: &mut v8::PinScope<'_, '_>,
-    worker: v8::Local<'_, v8::Object>,
+fn service_worker_worker_version_id_value<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    worker: v8::Local<'s, v8::Object>,
 ) -> Option<crate::service_worker_runtime::ServiceWorkerVersionId> {
     let raw = service_worker_worker_version_id(scope, worker)?
         .parse::<u64>()
@@ -319,9 +319,9 @@ fn service_worker_worker_version_id_value(
     Some(crate::service_worker_runtime::ServiceWorkerVersionId::from_u64_for_binding(raw))
 }
 
-fn service_worker_worker_matches_version(
-    scope: &mut v8::PinScope<'_, '_>,
-    worker: v8::Local<'_, v8::Object>,
+fn service_worker_worker_matches_version<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    worker: v8::Local<'s, v8::Object>,
     version_id: crate::service_worker_runtime::ServiceWorkerVersionId,
 ) -> bool {
     service_worker_worker_version_id(scope, worker)

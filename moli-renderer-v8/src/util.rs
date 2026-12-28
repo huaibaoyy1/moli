@@ -1,10 +1,10 @@
 use super::document_runtime::DomHandle;
 use super::native_bridge::JsContextHost;
 pub use moli_v8_util::{
-    array_contains_strict, array_push_value, call_object_method, callback_data_index_value,
+    array_contains_strict, array_push_value, call_native_callback, call_object_method, callback_data_index_value,
     callback_data_item, constructor_object, constructor_prototype, constructor_prototype_object,
     define_non_enumerable_static_property,
-    get_own_static_property, get_private_object, get_private_value, get_property,
+    get_private_object, get_private_value, get_property,
     global_constructor_object, global_constructor_prototype,
     initialize_ecmascript_intrinsic_registry, new_null_prototype_object, object_bool_property,
     object_chain_contains, object_defined_string_property, object_non_empty_string_property,
@@ -1019,7 +1019,7 @@ pub(crate) fn seal_constructor_prototype(scope: &mut v8::PinScope<'_, '_>, const
 /// 只能在页面脚本运行前调用，且属性必须可配置。
 pub(crate) fn move_own_property<'s>(scope: &mut v8::PinScope<'s, '_>, from: v8::Local<'s, v8::Object>, to: v8::Local<'s, v8::Object>, key: v8::Local<'s, v8::Name>) {
     let Some(source) = from.get_own_property_descriptor(scope, key).and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else { return };
-    let mut field = |field: &'static str| source.get(scope, v8str(scope, field).into()).unwrap_or_else(|| v8::undefined(scope).into());
+    let field = |field: &'static str| source.get(scope, v8str(scope, field).into()).unwrap_or_else(|| v8::undefined(scope).into());
     let (getter, setter, value, writable, enumerable) = (field("get"), field("set"), field("value"), field("writable").is_true(), field("enumerable").is_true());
     let mut descriptor = if getter.is_function() || setter.is_function() { v8::PropertyDescriptor::new_from_get_set(getter, setter) } else { v8::PropertyDescriptor::new_from_value_writable(value, writable) };
     descriptor.set_enumerable(enumerable);

@@ -56,7 +56,6 @@ fn detached_iframe_parent_window<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     iframe: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    detached_owner_document_object(scope, iframe)?
-        .get(scope, v8str(scope, "defaultView").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    let document = detached_owner_document_object(scope, iframe)?;
+    crate::native_bridge::document::document_window(scope, document)
 }

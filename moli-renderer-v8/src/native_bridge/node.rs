@@ -831,6 +831,13 @@ pub(crate) fn character_data_text<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8
     matches!(node.node_type() as u8, 3 | 4 | 7 | 8).then(|| node.node_value().unwrap_or_default().to_owned())
 }
 
+/// 元素的内容属性值；没有该属性或 `node` 不是元素时返回 `None`。
+pub(crate) fn node_attribute_text<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>, name: &str) -> Option<String> {
+    let (runtime_ptr, handle) = node_runtime_and_handle_from_object_or_detached(scope, node).ok()?;
+    // SAFETY: 句柄刚由同一宿主解析，本次调用期间有效。
+    unsafe { &*runtime_ptr }.dom_host().get_attribute(handle, name)
+}
+
 /// `nodeName` 的文本；`node` 不是节点时返回空串。
 pub(crate) fn node_name_text<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) -> String {
     let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object_or_detached(scope, node) else {

@@ -785,7 +785,7 @@ fn release_audio_worklet_modules<'s>(scope: &mut v8::PinScope<'s, '_>, context: 
             if let Some(worker) =
                 web_audio_object_slot(scope, module_state, AUDIO_WORKLET_MODULE_WORKER_SLOT)
             {
-                let _ = call_object_method(scope, worker, "terminate", &[]);
+                let _ = crate::util::call_native_callback(scope, crate::context_bootstrap::worker_host::worker_terminate_callback, worker, &[]);
             }
         }
     }

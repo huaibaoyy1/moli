@@ -13,10 +13,11 @@ use crate::native_bridge::element::{
     replace_text_control_selection, text_control_value,
 };
 use crate::{
+    context_bootstrap::editing,
     custom_elements,
     document_runtime::DomHandle,
     util::{
-        call_object_method, node_wrapper_from_handle, utf16_next_scalar_boundary,
+        node_wrapper_from_handle, utf16_next_scalar_boundary,
         utf16_previous_scalar_boundary, utf16_replace_units_range_lossy,
         utf16_scalar_boundary_at_or_after, utf16_units, v8str,
     },
@@ -247,25 +248,13 @@ impl JsContextHost {
     }
 }
 
-fn redirect_document_open_to_window_open(
-    scope: &mut v8::PinScope<'_, '_>,
-    args: &v8::FunctionCallbackArguments<'_>,
+fn redirect_document_open_to_window_open<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    args: &v8::FunctionCallbackArguments<'s>,
     rv: &mut v8::ReturnValue<'_, v8::Value>,
 ) {
     let document = args.this();
-    let Some(default_view_value) = document.get(scope, v8str(scope, "defaultView").into()) else {
-        return;
-    };
-    if default_view_value.is_null_or_undefined() {
-        throw_dom_exception(
-            scope,
-            "InvalidAccessError",
-            15,
-            "The document has no window associated.",
-        );
-        return;
-    }
-    let Ok(default_view) = v8::Local::<v8::Object>::try_from(default_view_value) else {
+    let Some(default_view) = super::document_window(scope, document) else {
         throw_dom_exception(
             scope,
             "InvalidAccessError",
@@ -634,9 +623,7 @@ fn exec_command_select_all<'s>(
     document: v8::Local<'s, v8::Object>,
     document_handle: DomHandle,
 ) -> bool {
-    let Some(selection) = call_object_method(scope, document, "getSelection", &[])
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
+    let Some(selection) = document_selection(scope, document) else {
         return false;
     };
     let Some(target_handle) =
@@ -647,7 +634,7 @@ fn exec_command_select_all<'s>(
     let Some(target) = node_wrapper_from_handle(scope, target_handle) else {
         return false;
     };
-    let _ = call_object_method(scope, selection, "selectAllChildren", &[target.into()]);
+    editing::select_all_children(scope, selection, target);
     true
 }
 
@@ -712,32 +699,20 @@ fn exec_command_delete_selection<'s>(
     {
         return handled;
     }
-    let Some(selection) = call_object_method(scope, document, "getSelection", &[])
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
+    let Some(selection) = document_selection(scope, document) else {
         return false;
     };
-    if !selection
-        .get(scope, v8str(scope, "isCollapsed").into())
-        .is_some_and(|value| value.boolean_value(scope))
-    {
+    if !editing::selection_is_collapsed(scope, selection) {
         if !exec_command_delete_non_collapsed_selection(scope, runtime_ptr, document, selection) {
-            let _ = call_object_method(scope, selection, "deleteFromDocument", &[]);
+            editing::delete_selection(scope, selection);
         }
         return true;
     }
-    let Some(anchor_node_value) = selection.get(scope, v8str(scope, "anchorNode").into()) else {
+    let Some(((anchor_node, anchor_offset), _)) = editing::selection_ends(scope, selection) else {
         return false;
     };
-    if anchor_node_value.is_null_or_undefined() {
-        return false;
-    }
-    let anchor_offset = selection
-        .get(scope, v8str(scope, "anchorOffset").into())
-        .and_then(|value| value.uint32_value(scope))
-        .unwrap_or(0) as usize;
-    let Some(parent) = node_or_existing_detached_arg_handle(scope, runtime_ptr, anchor_node_value)
-    else {
+    let anchor_offset = anchor_offset as usize;
+    let Some(parent) = node_or_existing_detached_arg_handle(scope, runtime_ptr, anchor_node.into()) else {
         return false;
     };
     let children = unsafe { &*runtime_ptr }
@@ -830,23 +805,14 @@ fn exec_command_delete_non_collapsed_selection<'s>(
     document: v8::Local<'s, v8::Object>,
     selection: v8::Local<'s, v8::Object>,
 ) -> bool {
-    let Some(anchor_node) = selection.get(scope, v8str(scope, "anchorNode").into()) else {
+    let Some(((anchor_node, _), (focus_node, _))) = editing::selection_ends(scope, selection) else {
         return false;
     };
-    if anchor_node.is_null_or_undefined() {
-        return false;
-    }
-    let Some(focus_node) = selection.get(scope, v8str(scope, "focusNode").into()) else {
-        return false;
-    };
-    if focus_node.is_null_or_undefined() {
-        return false;
-    }
-    let Some(anchor_handle) = node_or_existing_detached_arg_handle(scope, runtime_ptr, anchor_node)
+    let Some(anchor_handle) = node_or_existing_detached_arg_handle(scope, runtime_ptr, anchor_node.into())
     else {
         return false;
     };
-    let Some(focus_handle) = node_or_existing_detached_arg_handle(scope, runtime_ptr, focus_node)
+    let Some(focus_handle) = node_or_existing_detached_arg_handle(scope, runtime_ptr, focus_node.into())
     else {
         return false;
     };
@@ -859,38 +825,20 @@ fn exec_command_delete_non_collapsed_selection<'s>(
         return false;
     };
 
-    let Some(range) = call_object_method(
-        scope,
-        selection,
-        "getRangeAt",
-        &[v8::Integer::new(scope, 0).into()],
-    )
-    .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok()) else {
+    let Some(range) = editing::selection_first_range(scope, selection) else {
         return false;
     };
-    let Some(start_node) = range.get(scope, v8str(scope, "startContainer").into()) else {
+    let Some(((start_node, start_offset), (end_node, end_offset))) = editing::range_ends(scope, range) else {
         return false;
     };
-    let Some(end_node) = range.get(scope, v8str(scope, "endContainer").into()) else {
-        return false;
-    };
-    let Some(start_handle) = node_or_existing_detached_arg_handle(scope, runtime_ptr, start_node)
+    let Some(start_handle) = node_or_existing_detached_arg_handle(scope, runtime_ptr, start_node.into())
     else {
         return false;
     };
-    let Some(end_handle) = node_or_existing_detached_arg_handle(scope, runtime_ptr, end_node)
+    let Some(end_handle) = node_or_existing_detached_arg_handle(scope, runtime_ptr, end_node.into())
     else {
         return false;
     };
-    let start_offset = range
-        .get(scope, v8str(scope, "startOffset").into())
-        .and_then(|value| value.uint32_value(scope))
-        .unwrap_or(0);
-    let end_offset = range
-        .get(scope, v8str(scope, "endOffset").into())
-        .and_then(|value| value.uint32_value(scope))
-        .unwrap_or(0);
-
     if dom_descendant_or_self(runtime, protected_inert_root, start_handle) {
         let Some((container_handle, offset)) =
             boundary_after_protected_inert_root(runtime, protected_inert_root)
@@ -900,9 +848,7 @@ fn exec_command_delete_non_collapsed_selection<'s>(
         let Some(container) = node_wrapper_from_handle(scope, container_handle) else {
             return true;
         };
-        return exec_command_delete_range_part(
-            scope, document, container, offset, end_node, end_offset,
-        );
+        return exec_command_delete_range_part(scope, document, (container, offset), (end_node, end_offset));
     }
 
     if dom_descendant_or_self(runtime, protected_inert_root, end_handle) {
@@ -914,14 +860,7 @@ fn exec_command_delete_non_collapsed_selection<'s>(
         let Some(container) = node_wrapper_from_handle(scope, container_handle) else {
             return true;
         };
-        return exec_command_delete_range_part(
-            scope,
-            document,
-            start_node,
-            start_offset,
-            container,
-            offset,
-        );
+        return exec_command_delete_range_part(scope, document, (start_node, start_offset), (container, offset));
     }
 
     false
@@ -930,36 +869,19 @@ fn exec_command_delete_non_collapsed_selection<'s>(
 fn exec_command_delete_range_part<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     document: v8::Local<'s, v8::Object>,
-    start_node: impl Into<v8::Local<'s, v8::Value>>,
-    start_offset: u32,
-    end_node: impl Into<v8::Local<'s, v8::Value>>,
-    end_offset: u32,
+    start: editing::EditingPoint<'s>,
+    end: editing::EditingPoint<'s>,
 ) -> bool {
-    let Some(range) = call_object_method(scope, document, "createRange", &[])
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
-    else {
-        return true;
-    };
-    let _ = call_object_method(
-        scope,
-        range,
-        "setStart",
-        &[
-            start_node.into(),
-            v8::Integer::new_from_unsigned(scope, start_offset).into(),
-        ],
-    );
-    let _ = call_object_method(
-        scope,
-        range,
-        "setEnd",
-        &[
-            end_node.into(),
-            v8::Integer::new_from_unsigned(scope, end_offset).into(),
-        ],
-    );
-    let _ = call_object_method(scope, range, "deleteContents", &[]);
+    if let Some(range) = editing::range_between(scope, document, start, end) {
+        let _ = editing::delete_range_contents(scope, range);
+    }
     true
+}
+
+/// `document` 所属窗口的选区；文档没有窗口时返回 `None`。
+fn document_selection<'s>(scope: &mut v8::PinScope<'s, '_>, document: v8::Local<'s, v8::Object>) -> Option<v8::Local<'s, v8::Object>> {
+    let window = super::document_window(scope, document)?;
+    crate::context_bootstrap::selection_value_for_window(scope, window)
 }
 
 fn inert_ancestor_or_self(runtime: &JsContextHost, handle: DomHandle) -> Option<DomHandle> {

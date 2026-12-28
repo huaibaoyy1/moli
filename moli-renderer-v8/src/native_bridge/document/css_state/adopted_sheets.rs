@@ -202,7 +202,7 @@ fn define_property_trap<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Function
     let Some(array) = trap_target(&args) else { return; };
     let Ok(source) = v8::Local::<v8::Object>::try_from(args.get(2)) else { return; };
     // V8 传入的描述对象只含网页给出的字段；只看自有属性，避免读到 `Object.prototype` 上的同名属性。
-    let mut field = |name: &'static str| {
+    let field = |name: &'static str| {
         let key = v8str(scope, name);
         if source.has_own_property(scope, key.into()) != Some(true) { return None; }
         source.get(scope, key.into())

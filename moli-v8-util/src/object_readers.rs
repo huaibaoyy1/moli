@@ -182,6 +182,18 @@ pub fn object_own_property_as_array<'s>(
     get_own_property(scope, object, key).and_then(|value| Local::<Array>::try_from(value).ok())
 }
 
+/// 以 `receiver` 为 `this` 直接执行原生回调，不查找网页可改写的属性。
+///
+/// 回调不得依赖 `args.data()`；抛出异常时返回 `None`，异常留给调用方处理。
+pub fn call_native_callback<'s>(
+    scope: &mut PinScope<'s, '_>,
+    callback: impl v8::MapFnTo<v8::FunctionCallback>,
+    receiver: Local<'s, Object>,
+    args: &[Local<'s, Value>],
+) -> Option<Local<'s, Value>> {
+    Function::builder(callback).build(scope)?.call(scope, receiver.into(), args)
+}
+
 pub fn call_object_method<'s>(
     scope: &mut PinScope<'s, '_>,
     object: Local<'s, Object>,

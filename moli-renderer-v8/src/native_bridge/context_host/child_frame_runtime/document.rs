@@ -11,7 +11,7 @@ use crate::native_bridge::{
     node::remove_child_to_current_reaction_queue,
     throw_dom_exception,
 };
-use crate::util::{context_host_ptr_from_global_bridge, get_private_value, set_private_value, v8str};
+use crate::util::{context_host_ptr_from_global_bridge, get_private_value, set_private_value};
 use url::Url;
 
 pub(crate) const CHILD_DOCUMENT_CONTEXT_HANDLE_SLOT: &str = "__lmChildDocumentContextHandle";
@@ -508,9 +508,7 @@ fn child_document_default_view<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     document: v8::Local<'s, v8::Object>,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    document
-        .get(scope, v8str(scope, "defaultView").into())
-        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    crate::native_bridge::document::document_window(scope, document)
 }
 
 fn child_document_has_invalid_dynamic_markup_state<'s>(

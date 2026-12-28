@@ -99,10 +99,7 @@ pub(in crate::native_bridge) fn detached_shadow_root_selection_value<'s>(
     let Some(document) = detached_owner_document_object(scope, root) else {
         return Some(v8::null(scope).into());
     };
-    let Some(default_view) = document.get(scope, v8str(scope, "defaultView").into()) else {
-        return Some(v8::null(scope).into());
-    };
-    let Ok(window) = v8::Local::<v8::Object>::try_from(default_view) else {
+    let Some(window) = crate::native_bridge::document::document_window(scope, document) else {
         return Some(v8::null(scope).into());
     };
     Some(

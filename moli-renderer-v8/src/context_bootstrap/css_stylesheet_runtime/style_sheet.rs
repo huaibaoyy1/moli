@@ -560,14 +560,8 @@ pub(crate) fn css_style_sheet_href_getter_callback<'s>(
         rv.set(v8::null(scope).into());
         return;
     };
-    let Some(name) = v8_string(scope, "href") else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    let href = call_object_method(scope, owner, "getAttribute", &[name.into()])
-        .filter(|value| !value.is_null_or_undefined());
-    match href {
-        Some(href) => rv.set(href),
+    match crate::native_bridge::node_attribute_text(scope, owner, "href") {
+        Some(href) => rv.set(v8_dynamic_string_value(scope, &href)),
         None => rv.set(v8::null(scope).into()),
     }
 }
@@ -584,15 +578,7 @@ pub(crate) fn css_style_sheet_title_getter_callback<'s>(
         rv.set(v8::null(scope).into());
         return;
     };
-    let Some(name) = v8_string(scope, "title") else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    let title = call_object_method(scope, owner, "getAttribute", &[name.into()])
-        .filter(|value| !value.is_null_or_undefined())
-        .and_then(|value| value.to_string(scope))
-        .map(|value| value.to_rust_string_lossy(scope))
-        .filter(|value| !value.is_empty());
+    let title = crate::native_bridge::node_attribute_text(scope, owner, "title").filter(|title| !title.is_empty());
     match title {
         Some(title) => rv.set(v8_dynamic_string_value(scope, &title)),
         None => rv.set(v8::null(scope).into()),

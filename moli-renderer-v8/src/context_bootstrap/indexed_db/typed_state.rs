@@ -1493,7 +1493,7 @@ pub(super) fn set_indexed_db_database_index_metadata<'s>(
     let table = indexed_db_runtime_state_table_for_object(scope, database);
     let mut table = table.borrow_mut();
     let database = table.databases.get_mut(&id)?;
-    database.metadata.get_mut(store_name)?.set_own_index(info);
+    database.metadata.get_mut(store_name)?.set_index(info);
     Some(())
 }
 

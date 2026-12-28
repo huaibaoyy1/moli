@@ -35,44 +35,10 @@ pub(in crate::context_bootstrap) fn image_constructor_callback<'s>(
         rv.set_undefined();
         return;
     };
-    let global = scope.get_current_context().global(scope);
-    let Some(document) = global.get(scope, v8str(scope, "document").into()) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(document) = v8::Local::<v8::Object>::try_from(document) else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(create_element) = document.get(scope, v8str(scope, "createElement").into()) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(create_element) = v8::Local::<v8::Function>::try_from(create_element) else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(tag) = v8_string(scope, "img") else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(image) = create_element.call(scope, document.into(), &[tag.into()]) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(image) = v8::Local::<v8::Object>::try_from(image) else {
-        rv.set_undefined();
-        return;
-    };
-    if let Some(width) = parsed.width {
-        let value = v8::Integer::new_from_unsigned(scope, width);
-        let _ = image.set(scope, v8str(scope, "width").into(), value.into());
-    }
-    if let Some(height) = parsed.height {
-        let value = v8::Integer::new_from_unsigned(scope, height);
-        let _ = image.set(scope, v8str(scope, "height").into(), value.into());
-    }
-    rv.set(image.into());
+    let width = parsed.width.map(|width| width.to_string());
+    let height = parsed.height.map(|height| height.to_string());
+    let attributes: Vec<_> = [("width", &width), ("height", &height)].into_iter().filter_map(|(name, value)| Some((name, value.as_deref()?))).collect();
+    if let Some((image, ..)) = crate::native_bridge::document::new_html_element(scope, "img", &attributes, "") { rv.set(image.into()); }
 }
 
 pub(in crate::context_bootstrap) fn audio_constructor_callback<'s>(
@@ -84,60 +50,9 @@ pub(in crate::context_bootstrap) fn audio_constructor_callback<'s>(
         rv.set_undefined();
         return;
     };
-    let global = scope.get_current_context().global(scope);
-    let Some(document) = global.get(scope, v8str(scope, "document").into()) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(document) = v8::Local::<v8::Object>::try_from(document) else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(create_element) = document.get(scope, v8str(scope, "createElement").into()) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(create_element) = v8::Local::<v8::Function>::try_from(create_element) else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(tag) = v8_string(scope, "audio") else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(audio) = create_element.call(scope, document.into(), &[tag.into()]) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(audio) = v8::Local::<v8::Object>::try_from(audio) else {
-        rv.set_undefined();
-        return;
-    };
-    if let Some(set_attribute) = audio.get(scope, v8str(scope, "setAttribute").into())
-        && let Ok(set_attribute) = v8::Local::<v8::Function>::try_from(set_attribute)
-    {
-        let _ = set_attribute.call(
-            scope,
-            audio.into(),
-            &[v8str(scope, "preload").into(), v8str(scope, "auto").into()],
-        );
-    }
-    if let Some(src) = parsed.src {
-        let Some(src) = v8_string(scope, &src) else {
-            rv.set_undefined();
-            return;
-        };
-        if let Some(set_attribute) = audio.get(scope, v8str(scope, "setAttribute").into())
-            && let Ok(set_attribute) = v8::Local::<v8::Function>::try_from(set_attribute)
-        {
-            let _ = set_attribute.call(
-                scope,
-                audio.into(),
-                &[v8str(scope, "src").into(), src.into()],
-            );
-        }
-    }
-    rv.set(audio.into());
+    let mut attributes = vec![("preload", "auto")];
+    if let Some(src) = parsed.src.as_deref() { attributes.push(("src", src)); }
+    if let Some((audio, ..)) = crate::native_bridge::document::new_html_element(scope, "audio", &attributes, "") { rv.set(audio.into()); }
 }
 
 pub(in crate::context_bootstrap) fn option_constructor_callback<'s>(
@@ -149,80 +64,13 @@ pub(in crate::context_bootstrap) fn option_constructor_callback<'s>(
         rv.set_undefined();
         return;
     };
-    let global = scope.get_current_context().global(scope);
-    let Some(document) = global.get(scope, v8str(scope, "document").into()) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(document) = v8::Local::<v8::Object>::try_from(document) else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(create_element) = document.get(scope, v8str(scope, "createElement").into()) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(create_element) = v8::Local::<v8::Function>::try_from(create_element) else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(tag) = v8_string(scope, "option") else {
-        rv.set_undefined();
-        return;
-    };
-    let Some(option) = create_element.call(scope, document.into(), &[tag.into()]) else {
-        rv.set_undefined();
-        return;
-    };
-    let Ok(option) = v8::Local::<v8::Object>::try_from(option) else {
-        rv.set_undefined();
-        return;
-    };
-
-    let Some(text) = v8_string(scope, &parsed.text) else {
-        rv.set_undefined();
-        return;
-    };
-    let _ = option.set(scope, v8str(scope, "text").into(), text.into());
-
-    if let Some(value) = parsed.value {
-        let Some(value) = v8_string(scope, &value) else {
-            rv.set_undefined();
-            return;
-        };
-        let _ = option.set(scope, v8str(scope, "value").into(), value.into());
-    }
-
-    if parsed.default_selected {
-        let _ = option.set(
-            scope,
-            v8str(scope, "defaultSelected").into(),
-            v8::Boolean::new(scope, true).into(),
-        );
-        if args.length() < 4
-            && let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object(scope, option)
-        {
-            let _ = unsafe { &mut *runtime_ptr }.set_selected_state_with_dirty(
-                scope,
-                runtime_ptr,
-                handle,
-                false,
-                false,
-            );
-        }
-    }
-    if let Ok((runtime_ptr, handle)) = node_runtime_and_handle_from_object(scope, option) {
-        // WHATWG HTML's legacy Option() factory overrides selectedness to
-        // false when the fourth argument is omitted, even if defaultSelected
-        // set the selected attribute.
-        let _ = unsafe { &mut *runtime_ptr }.set_selected_state_with_dirty(
-            scope,
-            runtime_ptr,
-            handle,
-            parsed.selected,
-            false,
-        );
-    }
+    let mut attributes = Vec::new();
+    if let Some(value) = parsed.value.as_deref() { attributes.push(("value", value)); }
+    if parsed.default_selected { attributes.push(("selected", "")); }
+    let Some((option, runtime_ptr, handle)) = crate::native_bridge::document::new_html_element(scope, "option", &attributes, &parsed.text) else { return };
+    // 规范要求按第四个参数覆盖选中状态，即使 `defaultSelected` 已写入 selected 属性。
+    // SAFETY: 句柄刚由同一宿主创建，本次回调期间有效。
+    let _ = unsafe { &mut *runtime_ptr }.set_selected_state_with_dirty(scope, runtime_ptr, handle, parsed.selected, false);
     rv.set(option.into());
 }
 

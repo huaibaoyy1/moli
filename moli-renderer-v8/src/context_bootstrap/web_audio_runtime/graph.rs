@@ -324,7 +324,7 @@ fn connections<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Obj
     for index in 0..entries.length() {
         let Some(entry) = entries.get_index(scope, index).and_then(|entry| v8::Local::<v8::Array>::try_from(entry).ok()) else { continue };
         let Some(target) = entry.get_index(scope, 0).and_then(|target| v8::Local::<v8::Object>::try_from(target).ok()) else { continue };
-        let mut port = |index| entry.get_index(scope, index).filter(|port| port.is_uint32()).and_then(|port| port.uint32_value(scope));
+        let port = |index| entry.get_index(scope, index).filter(|port| port.is_uint32()).and_then(|port| port.uint32_value(scope));
         let (output, input) = (port(1).unwrap_or(0), port(2));
         connections.push(Connection { target, output, input });
     }
@@ -418,7 +418,7 @@ pub(super) fn disconnect<'s>(
     let target = target(scope, args.get(0));
     // 首个实参不是节点或参数时，它就是输出端口。
     let output_index = if target.is_some() { 1 } else { 0 };
-    let mut port = |index: i32| if args.length() > index { args.get(index).uint32_value(scope).map(Some) } else { Some(None) };
+    let port = |index: i32| if args.length() > index { args.get(index).uint32_value(scope).map(Some) } else { Some(None) };
     let Some(output) = port(output_index) else { return };
     let Some(input) = (if matches!(target, Some(Target::Node(_))) { port(2) } else { Some(None) }) else { return };
     let outputs = ports(scope, source).1;

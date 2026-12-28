@@ -79,11 +79,7 @@ fn owner_document_constructor_prototype<'s>(
     owner_document: v8::Local<'s, v8::Object>,
     constructor_name: &str,
 ) -> Option<v8::Local<'s, v8::Object>> {
-    let default_view = owner_document.get(scope, v8str(scope, "defaultView").into())?;
-    if default_view.is_null_or_undefined() {
-        return None;
-    }
-    let default_view = v8::Local::<v8::Object>::try_from(default_view).ok()?;
+    let default_view = crate::native_bridge::document::document_window(scope, owner_document)?;
     let context = default_view.get_creation_context(scope)?;
     let scope = &mut v8::ContextScope::new(scope, context);
     ensure_intrinsic_interface_prototype(scope, constructor_name).ok()

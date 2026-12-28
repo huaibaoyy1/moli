@@ -96,6 +96,8 @@ pub(in crate::native_bridge) use bridge_callbacks::{
     bridge_create_element_ns_callback, bridge_create_processing_instruction_callback,
     bridge_create_text_node_callback,
 };
+pub(crate) use character_nodes::{NewNodeKind, new_document_node};
+pub(crate) use elements::new_html_element;
 pub(in crate::native_bridge) use character_nodes::{
     node_create_cdata_section_callback, node_create_comment_callback,
     node_create_document_fragment_callback, node_create_processing_instruction_callback,

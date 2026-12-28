@@ -1519,7 +1519,7 @@ fn body_settlement_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Func
         } else { reject_body_materialization(scope, resolver, "Failed to fetch"); }
         return;
     };
-    let mut text = |index| data.get_index(scope, index).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default();
+    let text = |index| data.get_index(scope, index).map(|value| value.to_rust_string_lossy(scope)).unwrap_or_default();
     let kind = PendingBodyMaterializationKind::decode(&text(SETTLEMENT_KIND), text(SETTLEMENT_MIME));
     let bytes = buffer.get_backing_store().iter().map(|byte| byte.get()).collect();
     resolve_body_materialization(scope, resolver, bytes, kind);

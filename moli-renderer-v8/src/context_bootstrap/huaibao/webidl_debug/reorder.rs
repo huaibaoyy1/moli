@@ -39,7 +39,7 @@ fn host_reorder_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Functio
 }
 
 fn reorder_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut result: v8::ReturnValue<'s>) {
-    let mut caught = std::pin::pin!(v8::TryCatch::new(scope));
+    let caught = std::pin::pin!(v8::TryCatch::new(scope));
     let caught = &mut caught.init();
     let target = args.get(0);
     let order = args.get(1);

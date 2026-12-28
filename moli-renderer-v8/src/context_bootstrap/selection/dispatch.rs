@@ -1,6 +1,5 @@
 use super::super::range::current_document_object;
 use super::super::range_algorithms::point_order;
-use super::*;
 use crate::document_runtime::EventTargetHandle;
 use crate::native_bridge::callback_value_dom_handle;
 use crate::page_task_queue::RendererPageUserInteractionEventKind;

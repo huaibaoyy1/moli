@@ -444,7 +444,7 @@ fn apply_options<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::O
     if let Some(interpretation) = channels.interpretation { graph::set_channel_interpretation(scope, node, &interpretation)?; }
     if interface == "AnalyserNode" {
         // 两个分贝边界一起生效，因此先比较彼此再写入。
-        let mut given = |name: &str, default: f64| values.iter().find(|(member, ..)| *member == name).and_then(|(_, _, value)| value.number_value(scope)).unwrap_or(default);
+        let given = |name: &str, default: f64| values.iter().find(|(member, ..)| *member == name).and_then(|(_, _, value)| value.number_value(scope)).unwrap_or(default);
         let (max, min) = (given("maxDecibels", -30.0), given("minDecibels", -100.0));
         if min >= max {
             throw_dom_exception(scope, "IndexSizeError", 1, &format!("maxDecibels ({max}) must be greater than or equal to minDecibels ( {min})."));

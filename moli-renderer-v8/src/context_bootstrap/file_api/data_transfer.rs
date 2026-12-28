@@ -1311,39 +1311,34 @@ pub(crate) fn data_transfer_get_data_callback<'s>(
     let Some(parsed) = webidl::parse_args::<DataTransferGetDataArgs>(scope, &args) else {
         return;
     };
-    let normalized_type = normalize_drag_data_type(&parsed.format);
-    let Some(item_list) = get_private_object(scope, args.this(), DATA_TRANSFER_ITEMS_SLOT) else {
-        rv.set(v8str(scope, "").into());
-        return;
-    };
-    let Some(item_array) = item_list_array(scope, item_list) else {
-        rv.set(v8str(scope, "").into());
-        return;
-    };
+    let text = data_transfer_string(scope, args.this(), &parsed.format).unwrap_or_default();
+    rv.set(v8_string(scope, &text).unwrap_or_else(|| v8str(scope, "")).into());
+}
 
-    for index in 0..item_array.length() {
-        let Some(value) = item_array.get_index(scope, index) else {
-            continue;
-        };
-        let Ok(item) = v8::Local::<v8::Object>::try_from(value) else {
-            continue;
-        };
-        if item_kind(scope, item).as_deref() != Some("string") {
-            continue;
+/// 指定格式的字符串数据；没有该格式时返回 `None`。
+pub(crate) fn data_transfer_string<'s>(scope: &mut v8::PinScope<'s, '_>, data_transfer: v8::Local<'s, v8::Object>, format: &str) -> Option<String> {
+    let format = normalize_drag_data_type(format);
+    let item_list = get_private_object(scope, data_transfer, DATA_TRANSFER_ITEMS_SLOT)?;
+    let items = item_list_array(scope, item_list)?;
+    for index in 0..items.length() {
+        let Some(item) = items.get_index(scope, index).and_then(|item| v8::Local::<v8::Object>::try_from(item).ok()) else { continue };
+        if item_kind(scope, item).as_deref() == Some("string") && item_type(scope, item).as_deref() == Some(format.as_str()) {
+            return Some(item_string_value(scope, item).unwrap_or_default());
         }
-        if item_type(scope, item).as_deref() != Some(normalized_type.as_str()) {
-            continue;
-        }
-        let value = item_string_value(scope, item).unwrap_or_default();
-        rv.set(
-            v8_string(scope, &value)
-                .unwrap_or_else(|| v8str(scope, ""))
-                .into(),
-        );
-        return;
     }
+    None
+}
 
-    rv.set(v8str(scope, "").into());
+/// 拖入的文件对象，顺序与 `files` 相同。
+pub(crate) fn data_transfer_files<'s>(scope: &mut v8::PinScope<'s, '_>, data_transfer: v8::Local<'s, v8::Object>) -> Vec<v8::Local<'s, v8::Object>> {
+    let Some(files) = get_private_object(scope, data_transfer, DATA_TRANSFER_FILES_SLOT) else { return Vec::new() };
+    (0..).map_while(|index| files.get_index(scope, index).and_then(|file| v8::Local::<v8::Object>::try_from(file).ok())).collect()
+}
+
+/// `dropEffect` 与 `effectAllowed` 的当前值。
+pub(crate) fn data_transfer_effects<'s>(scope: &mut v8::PinScope<'s, '_>, data_transfer: v8::Local<'s, v8::Object>) -> (String, String) {
+    let drop = private_string_property(scope, data_transfer, DATA_TRANSFER_DROP_EFFECT_SLOT).unwrap_or_else(|| "none".to_owned());
+    (drop, data_transfer_effect_allowed(scope, data_transfer).unwrap_or_else(|| "uninitialized".to_owned()))
 }
 
 pub(crate) fn data_transfer_set_data_callback<'s>(

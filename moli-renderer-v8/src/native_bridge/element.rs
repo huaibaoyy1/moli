@@ -1370,19 +1370,7 @@ fn shadow_root_get_selection_callback<'s>(
         rv.set(v8::null(scope).into());
         return;
     };
-    let Some(document) =
-        runtime
-            .native_bridge_mut()
-            .wrap_handle(scope, runtime_ptr, document_handle)
-    else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    let Some(default_view) = document.get(scope, v8str(scope, "defaultView").into()) else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    let Ok(window) = v8::Local::<v8::Object>::try_from(default_view) else {
+    let Some(window) = crate::native_bridge::document::document_associated_window_for_handle(scope, runtime_ptr, document_handle) else {
         rv.set(v8::null(scope).into());
         return;
     };

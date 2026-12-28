@@ -118,7 +118,7 @@ pub(in crate::native_bridge::document) fn detached_get_root_node_method_callback
     let mut root = args.this();
     loop {
         if let Some(delegate) = detached_live_delegate_object(scope, root)
-            && let Some(value) = call_object_method(scope, delegate, "getRootNode", &[])
+            && let Some(value) = crate::util::call_native_callback(scope, crate::native_bridge::node::node_get_root_node_callback, delegate, &[])
         {
             rv.set(map_live_value_to_foreign(scope, value));
             return;
@@ -578,7 +578,7 @@ pub(in crate::native_bridge) fn detached_click_method_callback<'s>(
     };
     let Some(handle) = detached_native_handle_for_runtime(scope, runtime_ptr, target) else {
         if let Some(delegate) = detached_live_delegate_object(scope, target) {
-            let _ = call_object_method(scope, delegate, "click", &[]);
+            let _ = crate::util::call_native_callback(scope, crate::native_bridge::element::node_click_callback, delegate, &[]);
         }
         return;
     };
@@ -622,7 +622,7 @@ pub(in crate::native_bridge::document) fn detached_remove_method_callback<'a>(
 
 fn normalize_detached_node<'s>(scope: &mut v8::PinScope<'s, '_>, node: v8::Local<'s, v8::Object>) {
     if let Some(delegate) = detached_live_delegate_object(scope, node) {
-        let _ = call_object_method(scope, delegate, "normalize", &[]);
+        let _ = crate::util::call_native_callback(scope, crate::native_bridge::node::node_normalize_callback, delegate, &[]);
         return;
     }
 
