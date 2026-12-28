@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use tracing::{debug, error, info, warn};
 
-use super::util::{v8_string, v8str};
+use super::util::v8str;
 
 const LOG_SUMMARY_MAX_BYTES: usize = 4 * 1024;
 const LOG_SOURCE_MAX_BYTES: usize = 2 * 1024;
@@ -69,11 +69,11 @@ pub(super) fn host_script_exception_stack<'s>(scope: &mut v8::PinScope<'s, '_>, 
     let object = v8::Local::<v8::Object>::try_from(exception).ok()?;
     let descriptor = object.get_own_property_descriptor(scope, v8str(scope, "stack").into())?;
     let descriptor = v8::Local::<v8::Object>::try_from(descriptor).ok()?;
-    let key = v8str(scope, "value").into();
-    if descriptor.has_own_property(scope, key) != Some(true) {
+    let key = v8str(scope, "value");
+    if descriptor.has_own_property(scope, key.into()) != Some(true) {
         return None;
     }
-    let stack = descriptor.get(scope, key).filter(|stack| stack.is_string())?;
+    let stack = descriptor.get(scope, key.into()).filter(|stack| stack.is_string())?;
     Some(stack.to_rust_string_lossy(scope)).filter(|stack| !stack.is_empty())
 }
 

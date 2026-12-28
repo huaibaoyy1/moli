@@ -39,7 +39,6 @@ pub struct WebIdlCallbackResolutionFailure<'s, 'a> {
     arguments: &'a [v8::Local<'s, v8::Value>],
     exception: Option<v8::Local<'s, v8::Value>>,
     message: Option<v8::Local<'s, v8::Message>>,
-    stack_trace: Option<v8::Local<'s, v8::Value>>,
 }
 
 impl<'s, 'a> WebIdlCallbackResolutionFailure<'s, 'a> {
@@ -57,10 +56,6 @@ impl<'s, 'a> WebIdlCallbackResolutionFailure<'s, 'a> {
 
     pub fn message(&self) -> Option<v8::Local<'s, v8::Message>> {
         self.message
-    }
-
-    pub fn stack_trace(&self) -> Option<v8::Local<'s, v8::Value>> {
-        self.stack_trace
     }
 }
 
@@ -221,7 +216,6 @@ fn resolve_callback_operation<'s, 'a, E>(
         arguments,
         exception: scope.exception(),
         message: scope.message(),
-        stack_trace: scope.stack_trace(),
     };
     Err(capture_failure(&mut scope, failure))
 }
@@ -247,7 +241,6 @@ fn capture_not_callable<'s, 'a, E>(
         arguments,
         exception: scope.exception(),
         message: scope.message(),
-        stack_trace: scope.stack_trace(),
     };
     capture_failure(&mut scope, failure)
 }
