@@ -18,6 +18,7 @@ fn idb_transaction_receiver<'s>(
 }
 
 pub(in crate::context_bootstrap::indexed_db) use self::database::{
+    finish_database_transaction,
     close_indexed_db_database_connection, idb_database_close_callback,
     idb_database_transaction_callback,
 };

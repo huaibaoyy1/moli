@@ -187,6 +187,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_close_callback(
     rv.set_undefined();
 }
 
+/// 关闭连接：立即拒绝新事务，已有事务全部结束后才释放连接，等待中的升级与删除随后开始。
 pub(in crate::context_bootstrap::indexed_db) fn close_indexed_db_database_connection(
     scope: &mut v8::PinScope<'_, '_>,
     database: v8::Local<'_, v8::Object>,
@@ -200,6 +201,25 @@ pub(in crate::context_bootstrap::indexed_db) fn close_indexed_db_database_connec
         INDEXED_DB_DATABASE_CLOSED_SLOT,
         v8::Boolean::new(scope, true).into(),
     );
+    if crate::context_bootstrap::indexed_db::unfinished_indexed_db_database_transactions(scope, database) == 0 {
+        release_database_connection(scope, database);
+    }
+}
+
+/// 普通事务派发完 `complete` 或 `abort` 后调用；已请求关闭的连接在最后一个事务结束时释放。
+pub(in crate::context_bootstrap::indexed_db) fn finish_database_transaction<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    transaction: v8::Local<'s, v8::Object>,
+) {
+    let Some(database) = object_property_as_object(scope, transaction, "db") else { return };
+    if object_string_property(scope, transaction, "mode").as_deref() == Some("versionchange") { return; }
+    let remaining = crate::context_bootstrap::indexed_db::finish_indexed_db_database_transaction(scope, database);
+    if remaining == 0 && object_bool_property(scope, database, INDEXED_DB_DATABASE_CLOSED_SLOT).unwrap_or(false) {
+        release_database_connection(scope, database);
+    }
+}
+
+fn release_database_connection(scope: &mut v8::PinScope<'_, '_>, database: v8::Local<'_, v8::Object>) {
     let coordinated = database_handle_from_value(scope, database.into())
         .is_some_and(|handle| unregister_open_database_connection(scope, handle, database));
     if let Some(handle) = database_handle_from_value(scope, database.into()) {

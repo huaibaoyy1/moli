@@ -55,7 +55,6 @@ pub(crate) struct TransactionState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TransactionLifecycle {
     Active,
-    Committed,
     Aborted,
 }
 

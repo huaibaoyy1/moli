@@ -468,6 +468,8 @@ struct IndexedDbDatabaseLifecycleState {
     metadata: BTreeMap<String, IndexedDbObjectStoreMetadata>,
     upgrade_transaction: Option<RealmValueHandle>,
     upgrade_rollback: Option<upgrade_rollback::IndexedDbUpgradeRollback>,
+    /// 尚未派发完成或中止事件的普通事务数；连接要等它归零才真正关闭。
+    unfinished_transactions: usize,
 }
 
 impl IndexedDbDatabaseLifecycleState {
@@ -484,6 +486,7 @@ impl IndexedDbDatabaseLifecycleState {
             metadata: BTreeMap::new(),
             upgrade_transaction: None,
             upgrade_rollback: None,
+            unfinished_transactions: 0,
         }
     }
 }
@@ -1442,6 +1445,30 @@ pub(super) fn replace_indexed_db_database_metadata<'s>(
         .map(|store| (store.info.name.clone(), store))
         .collect();
     Some(())
+}
+
+/// 连接上新增一个普通事务。
+pub(super) fn begin_indexed_db_database_transaction<'s>(scope: &mut v8::PinScope<'s, '_>, database: v8::Local<'s, v8::Object>) {
+    let Some(id) = indexed_db_typed_state_id(scope, database) else { return };
+    let table = indexed_db_runtime_state_table_for_object(scope, database);
+    if let Some(database) = table.borrow_mut().databases.get_mut(&id) { database.unfinished_transactions += 1; }
+}
+
+/// 连接上一个普通事务已结束；返回剩余数量。
+pub(super) fn finish_indexed_db_database_transaction<'s>(scope: &mut v8::PinScope<'s, '_>, database: v8::Local<'s, v8::Object>) -> usize {
+    let Some(id) = indexed_db_typed_state_id(scope, database) else { return 0 };
+    let table = indexed_db_runtime_state_table_for_object(scope, database);
+    let mut table = table.borrow_mut();
+    let Some(database) = table.databases.get_mut(&id) else { return 0 };
+    database.unfinished_transactions = database.unfinished_transactions.saturating_sub(1);
+    database.unfinished_transactions
+}
+
+/// 连接上还没结束的普通事务数。
+pub(super) fn unfinished_indexed_db_database_transactions(scope: &mut v8::PinScope<'_, '_>, database: v8::Local<'_, v8::Object>) -> usize {
+    let Some(id) = indexed_db_typed_state_id(scope, database) else { return 0 };
+    let table = indexed_db_runtime_state_table_for_object(scope, database);
+    table.borrow().databases.get(&id).map_or(0, |database| database.unfinished_transactions)
 }
 
 pub(super) fn indexed_db_database_store_metadata<'s>(

@@ -57,5 +57,8 @@ pub(in crate::context_bootstrap::indexed_db) fn create_transaction_object<'s>(
         handle_raw.is_some(),
         db_key,
     );
+    if mode != TransactionMode::VersionChange {
+        crate::context_bootstrap::indexed_db::begin_indexed_db_database_transaction(scope, db);
+    }
     Some(tx)
 }

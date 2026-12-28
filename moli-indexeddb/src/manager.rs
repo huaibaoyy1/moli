@@ -799,24 +799,34 @@ impl IndexedDbManager {
         Ok(())
     }
 
+    /// 提交事务。
+    ///
+    /// 工作副本是事务开始时的整库快照，期间其他事务可能已经提交，所以只读事务不回写，
+    /// 读写事务只写回自己范围内且仍然存在的仓库；只有版本升级事务替换整库。
     pub fn commit_transaction(
         &mut self,
         transaction: TransactionHandle,
     ) -> Result<(), IndexedDbError> {
-        let (origin, db_name, working_copy) = {
-            let tx = self.active_transaction_mut(transaction)?;
-            tx.state = TransactionLifecycle::Committed;
-            (
-                tx.origin.clone(),
-                tx.db_name.clone(),
-                tx.working_copy.clone(),
-            )
+        self.active_transaction_mut(transaction)?;
+        let Some(tx) = self.transactions.remove(&transaction) else {
+            return Err(IndexedDbError::TransactionInactive("The transaction has finished.".to_owned()));
         };
+        if tx.mode == TransactionMode::ReadOnly {
+            return Ok(());
+        }
+        let origin = tx.origin;
         let origin_state = self.origins.get_mut(&origin).ok_or_else(|| {
             IndexedDbError::NotFound(format!("origin `{origin}` was not found during commit"))
         })?;
-        origin_state.databases.insert(db_name, working_copy);
-        self.transactions.remove(&transaction);
+        if tx.mode == TransactionMode::VersionChange {
+            origin_state.databases.insert(tx.db_name, tx.working_copy);
+        } else if let Some(current) = origin_state.databases.get_mut(&tx.db_name) {
+            for (name, store) in tx.working_copy.stores {
+                if tx.stores.contains(&name) && let Some(target) = current.stores.get_mut(&name) {
+                    *target = store;
+                }
+            }
+        }
         self.persist_origin(&origin)
     }
 

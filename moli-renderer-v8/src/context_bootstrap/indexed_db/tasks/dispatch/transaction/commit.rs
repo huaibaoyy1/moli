@@ -71,6 +71,8 @@ fn finish_committed_transaction<'s>(
         let _ = refresh_database_surface(scope, db);
     }
     let _ = dispatch_idb_named_event(scope, transaction, "complete");
+    // 先取库对象再释放引用，否则连接无从查找。
+    crate::context_bootstrap::indexed_db::database::finish_database_transaction(scope, transaction);
     release_indexed_db_transaction_dispatch_refs(scope, transaction);
 }
 
@@ -80,6 +82,8 @@ fn finish_failed_commit<'s>(
 ) {
     finish_transaction(scope, transaction);
     let _ = dispatch_idb_named_event(scope, transaction, "abort");
+    // 先取库对象再释放引用，否则连接无从查找。
+    crate::context_bootstrap::indexed_db::database::finish_database_transaction(scope, transaction);
     release_indexed_db_transaction_dispatch_refs(scope, transaction);
 }
 

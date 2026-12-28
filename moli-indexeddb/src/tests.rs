@@ -1730,3 +1730,31 @@ fn auto_increment_rejects_exhausted_safe_integer_range() {
         .expect_err("generate_key should fail once the safe integer range is exhausted");
     assert!(matches!(error, IndexedDbError::Constraint(_)));
 }
+
+/// 晚提交的事务不得用开始时的快照覆盖别的事务已提交的内容。
+#[test]
+fn late_commits_do_not_overwrite_other_transactions() {
+    let dir = TestDir::new();
+    let mut manager = IndexedDbManager::new(&dir.path).expect("manager should be created");
+    let opened = manager
+        .open(OpenOptions { origin: "https://example.com".to_owned(), name: "app".to_owned(), version: Some(1) })
+        .expect("open should succeed");
+    let upgrade = opened.upgrade_transaction.expect("upgrade transaction should exist");
+    for name in ["a", "b"] {
+        manager.create_object_store(upgrade, name, ObjectStoreOptions::default()).expect("store should be created");
+    }
+    manager.commit_transaction(upgrade).expect("upgrade commit should succeed");
+    let begin = |manager: &mut IndexedDbManager, name: &str, mode| {
+        manager.begin_transaction(opened.database, &[name.to_owned()], mode).expect("transaction should start")
+    };
+
+    let read = begin(&mut manager, "a", TransactionMode::ReadOnly);
+    let write = begin(&mut manager, "b", TransactionMode::ReadWrite);
+    manager.put(write, "b", Some(Key::from("k")), b"new".to_vec()).expect("record should be stored");
+    manager.commit_transaction(write).expect("write commit should succeed");
+    manager.commit_transaction(read).expect("read commit should succeed");
+    assert!(manager.commit_transaction(read).is_err());
+
+    let check = begin(&mut manager, "b", TransactionMode::ReadOnly);
+    assert!(matches!(manager.get(check, "b", &Key::from("k")), Ok(RequestOutcome::Value(Some(_)))));
+}

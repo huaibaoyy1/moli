@@ -24,6 +24,9 @@ use crate::{
 struct TrustedTypePolicyOptionsMembers {
     #[webidl(name = "createHTML", converter = "callback_function")]
     create_html: Option<webidl::WebIdlCallbackFunction>,
+    /// 只校验类型：Chrome 会读取该成员，但目前没有公开使用它的方法。
+    #[webidl(name = "createParserOptions", converter = "callback_function")]
+    _create_parser_options: Option<webidl::WebIdlCallbackFunction>,
     #[webidl(name = "createScript", converter = "callback_function")]
     create_script: Option<webidl::WebIdlCallbackFunction>,
     #[webidl(name = "createScriptURL", converter = "callback_function")]

@@ -49,3 +49,43 @@ fn aborted_upgrade_restores_schema_and_pending_requests_throw() {
     ];
     assert_eq!(vm.eval_after_selected_page_tasks("out.join('\\n')").expect("结果应可读取"), expected.join("\n"));
 }
+
+/// 读写事务交叉时已提交的写入不丢；`close()` 后的升级等旧连接的事务结束；期望结果来自 Chrome 156。
+#[test]
+fn overlapping_transactions_keep_writes_and_close_waits_for_them() {
+    let mut vm = new_storage_page_task_executor_test_vm("https://idb-overlap.test/");
+    vm.eval(
+        r#"
+        globalThis.out = [];
+        (async () => {
+            const value = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+            const done = tx => new Promise(resolve => { tx.oncomplete = resolve; });
+            const open = (version, upgrade) => new Promise((resolve, reject) => {
+                const request = indexedDB.open('overlap', version);
+                request.onupgradeneeded = () => upgrade(request.result, request.transaction);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            const db = await open(1, db => { db.createObjectStore('a'); db.createObjectStore('b'); });
+            const read = db.transaction('a'), write = db.transaction('b', 'readwrite');
+            let turns = 0;
+            const spin = () => { if (turns++ < 12) read.objectStore('a').get(1).onsuccess = spin; };
+            spin();
+            write.objectStore('b').put('新', 1);
+            await Promise.all([done(read), done(write)]);
+            out.push(await value(db.transaction('b').objectStore('b').get(1)));
+
+            const last = db.transaction('a', 'readwrite'), store = last.objectStore('a');
+            last.oncomplete = () => out.push('写完');
+            let count = 0;
+            const fill = () => { if (count++ < 6) store.put(count, count).onsuccess = fill; };
+            fill();
+            db.close();
+            const next = await open(2, (db, tx) => { out.push('升级'); tx.objectStore('a').name = 'z'; });
+            out.push([...next.objectStoreNames].join(), await value(next.transaction('z').objectStore('z').count()));
+        })().then(() => out.push('完'), error => out.push('失败 ' + error));
+        "#,
+    )
+    .expect("事务交叉脚本应可执行");
+    assert_eq!(vm.eval_after_selected_page_tasks("out.join('|')").expect("结果应可读取"), "新|写完|升级|b,z|6|完");
+}

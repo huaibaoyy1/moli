@@ -14,7 +14,7 @@ pub fn form_control_type_supports_intrinsic_validation(
     match local_name {
         "input" => !matches!(
             input_type.unwrap_or_default(),
-            InputType::Hidden | InputType::Button | InputType::Reset
+            InputType::Hidden | InputType::Button | InputType::Reset | InputType::Image
         ),
         "select" | "textarea" => true,
         "button" => !matches!(
