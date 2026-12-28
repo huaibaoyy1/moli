@@ -9,8 +9,7 @@ pub(in crate::context_bootstrap::indexed_db) fn prepare_object_store_write<'s>(
     value: v8::Local<'s, v8::Value>,
     explicit_key: Option<Key>,
 ) -> Result<PreparedObjectStoreWrite<'s>, PreparedObjectStoreWriteError> {
-    let key_path = store
-        .get(scope, v8str(scope, "keyPath").into())
+    let key_path = idb_attribute_value(scope, store, "keyPath")
         .and_then(|value| key_path_from_js_value(scope, value));
     let auto_increment = object_bool_property(scope, store, "autoIncrement").unwrap_or(false);
     if key_path.is_some() && explicit_key.is_some() {

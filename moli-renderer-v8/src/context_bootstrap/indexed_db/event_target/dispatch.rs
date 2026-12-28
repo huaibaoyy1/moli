@@ -1,11 +1,11 @@
 use super::*;
-use crate::context_bootstrap::events::{
-    self, EVENT_STOP_IMMEDIATE_PROPAGATION_SLOT, EVENT_STOP_PROPAGATION_SLOT,
-    clear_event_dispatch_fields, event_internal_bool_flag, set_event_current_target,
-    set_event_dispatch_fields,
+use crate::context_bootstrap::{
+    ensure_simple_event_target_slot,
+    event_target_dispatch::finish_dispatch,
+    events::{self, EVENT_STOP_PROPAGATION_SLOT, event_internal_bool_flag, set_event_composed_path, set_event_dispatch_fields},
+    media_queries::{event_propagation_stopped, invoke_target_listeners},
 };
-use crate::web_api_interfaces::{IDBOpenDBRequest, IDBRequest, IDBTransaction};
-use crate::exception_reporting::invoke_event_handler;
+use crate::web_api_interfaces::{IDBDatabase, IDBOpenDBRequest, IDBRequest, IDBTransaction};
 
 /// 事件派发结果。
 pub(in crate::context_bootstrap::indexed_db) struct IdbEventOutcome {
@@ -13,6 +13,11 @@ pub(in crate::context_bootstrap::indexed_db) struct IdbEventOutcome {
     pub(in crate::context_bootstrap::indexed_db) canceled: bool,
     /// 有监听器抛出异常；对请求事件来说，这会中止所在事务。
     pub(in crate::context_bootstrap::indexed_db) threw: bool,
+}
+
+/// 是否为按“请求 → 事务 → 数据库”传播事件的对象。
+pub(in crate::context_bootstrap) fn is_indexed_db_event_target<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Object>) -> bool {
+    IDBRequest::is_instance(scope, target) || IDBTransaction::is_instance(scope, target) || IDBDatabase::is_instance(scope, target)
 }
 
 /// 派发浏览器产生的 `success`、`error`、`abort`、`complete` 等事件。
@@ -31,36 +36,59 @@ pub(in crate::context_bootstrap::indexed_db) fn dispatch_idb_named_event<'s>(
         return IdbEventOutcome { canceled: false, threw: false };
     };
     events::mark_event_trusted(scope, event);
-    dispatch_idb_event_object(scope, target, event)
+    dispatch_idb_event_object(scope, target, event_type, event)
 }
 
+/// `dispatchEvent()` 派发的事件；调用方已完成参数检查。返回值为 `false` 表示被取消。
+pub(in crate::context_bootstrap) fn dispatch_script_idb_event<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    target: v8::Local<'s, v8::Object>,
+    event_type: &str,
+    event: v8::Local<'s, v8::Object>,
+) -> bool {
+    !dispatch_idb_event_object(scope, target, event_type, event).canceled
+}
+
+/// 沿“请求 → 事务 → 数据库”派发：祖先捕获、目标、祖先冒泡（事件可冒泡时）。
 pub(in crate::context_bootstrap::indexed_db) fn dispatch_idb_event_object<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     target: v8::Local<'s, v8::Object>,
+    event_type: &str,
     event: v8::Local<'s, v8::Object>,
 ) -> IdbEventOutcome {
-    let mut outcome = IdbEventOutcome { canceled: false, threw: false };
-    let Some(event_type) = object_string_property_defined(scope, event, "type") else {
-        return outcome;
-    };
+    let mut ancestors = Vec::with_capacity(2);
+    while let Some(parent) = idb_event_parent(scope, ancestors.last().copied().unwrap_or(target)) {
+        ancestors.push(parent);
+    }
     set_event_dispatch_fields(scope, target, event);
+    // Chrome 的 `composedPath()` 在这里只含当前目标。
+    let path = v8::Array::new_with_elements(scope, &[target.into()]);
+    set_event_composed_path(scope, event, path);
     let owner_scope = idb_event_target_owner_scope(scope, target);
     let previous_owner = owner_scope.enter(scope);
     let bubbles = crate::context_bootstrap::event_bool_attribute(scope, event, "bubbles");
-    let mut current = Some(target);
-    while let Some(receiver) = current {
-        if !receiver.strict_equals(target.into()) {
-            set_event_current_target(scope, event, receiver);
+    let steps = ancestors
+        .iter()
+        .rev()
+        .map(|ancestor| (*ancestor, 1, true))
+        .chain([(target, 2, true), (target, 2, false)])
+        .chain(ancestors.iter().filter(|_| bubbles).map(|ancestor| (*ancestor, 3, false)))
+        .collect::<Vec<_>>();
+    let mut threw = false;
+    if !event_internal_bool_flag(scope, event, EVENT_STOP_PROPAGATION_SLOT) {
+        for (receiver, phase, capture) in steps {
+            let Some(listeners) = ensure_simple_event_target_slot(scope, receiver) else { continue };
+            events::set_event_current_target(scope, event, receiver, phase);
+            threw |= invoke_target_listeners(scope, receiver, &listeners, event_type, event, capture, None, None).threw;
+            if event_propagation_stopped(scope, event) {
+                break;
+            }
         }
-        outcome.threw |= invoke_idb_listeners(scope, receiver, event, &event_type);
-        let stopped = event_internal_bool_flag(scope, event, EVENT_STOP_PROPAGATION_SLOT);
-        current = if bubbles && !stopped { idb_event_parent(scope, receiver) } else { None };
     }
-    clear_event_dispatch_fields(scope, event);
+    finish_dispatch(scope, event);
     owner_scope.defer_restore(scope, previous_owner);
-    outcome.canceled =
-        crate::context_bootstrap::event_bool_attribute(scope, event, "defaultPrevented");
-    outcome
+    let canceled = crate::context_bootstrap::event_bool_attribute(scope, event, "defaultPrevented");
+    IdbEventOutcome { canceled, threw }
 }
 
 /// 事件的上一级目标：请求 → 事务 → 数据库。`open()` 与 `deleteDatabase()` 的请求没有上一级。
@@ -75,38 +103,6 @@ fn idb_event_parent<'s>(
         return object_property_as_object(scope, target, "transaction");
     }
     None
-}
-
-/// 调用一个目标上的事件处理属性与监听器，返回其中是否有异常。
-///
-/// 异常照常上报给页面，但不影响后面的监听器。
-fn invoke_idb_listeners<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    receiver: v8::Local<'s, v8::Object>,
-    event: v8::Local<'s, v8::Object>,
-    event_type: &str,
-) -> bool {
-    let mut threw = false;
-    let listeners = event_listener_snapshot(scope, receiver, event_type);
-    let handler_name = format!("on{event_type}");
-    if let Some(handler_key) = v8_string(scope, &handler_name)
-        && let Some(handler_value) = receiver.get(scope, handler_key.into())
-        && let Ok(handler) = v8::Local::<v8::Function>::try_from(handler_value)
-    {
-        let result =
-            invoke_event_handler(scope, &handler_name, handler, receiver.into(), &[event.into()]);
-        threw |= result.is_err();
-    }
-    let listener_name = format!("{event_type} listener");
-    for listener in listeners {
-        if event_internal_bool_flag(scope, event, EVENT_STOP_IMMEDIATE_PROPAGATION_SLOT) {
-            break;
-        }
-        let result =
-            invoke_event_handler(scope, &listener_name, listener, receiver.into(), &[event.into()]);
-        threw |= result.is_err();
-    }
-    threw
 }
 
 fn idb_event_target_owner_scope<'s>(

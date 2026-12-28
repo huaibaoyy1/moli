@@ -1,7 +1,8 @@
 use super::{
-    JsContextHost, child_frame_runtime::WINDOW_EVENT_HANDLER_PROPERTIES,
+    JsContextHost,
 };
 use crate::{
+    context_bootstrap::error_event_handler_arguments,
     document_runtime::DomHandle,
     document_runtime::EventTargetHandle,
     frame_owner_model::{FrameDocumentTaskOwner, LocalWindowId},
@@ -76,7 +77,7 @@ impl JsContextHost {
 
     /// 子框架 body 或 frameset 上转给窗口的 `on*` 内容属性：元素与非空源码。
     fn child_body_event_attribute(&self, handle: DomHandle, event_type: &str) -> Option<(DomHandle, String)> {
-        if !matches!(event_type, "load" | "error") && !crate::native_bridge::element::is_window_reflecting_body_event(event_type) {
+        if !crate::native_bridge::element::is_window_reflecting_body_event(event_type) {
             return None;
         }
         let document = self.child_browsing_context_document_handle(handle)?;
@@ -126,15 +127,8 @@ impl JsContextHost {
 
     pub(in crate::native_bridge::context_host) fn clear_child_window_document_event_state(
         &mut self,
-        scope: &mut v8::PinScope<'_, '_>,
         handle: DomHandle,
     ) {
-        if let Some(window) = self.child_window_proxy_records.live_window(scope, handle) {
-            let null = v8::null(scope).into();
-            for name in WINDOW_EVENT_HANDLER_PROPERTIES {
-                let _ = window.set(scope, v8str(scope, name).into(), null);
-            }
-        }
         self.clear_child_window_event_listeners(handle);
     }
 
@@ -477,12 +471,7 @@ impl JsContextHost {
                 self.unregister_abort_target_listener(callback_id);
                 self.release_event_callback(callback_id);
             }
-            let registration_kind = ready.registration_kind;
-            let (invoked, returned) =
-                self.invoke_ready_child_window_event_listener(scope, ready, event_type, event);
-            if registration_kind == ChildWindowEventRegistrationKind::EventHandlerProperty {
-                apply_child_window_event_handler_return(scope, event_type, event, returned);
-            }
+            let invoked = self.invoke_ready_child_window_event_listener(scope, ready, event_type, event);
             let callback_status = event_dispatch_status(scope, event);
             if !invoked || !self.child_window_event_target_is_current(target) {
                 status = DispatchStatus::StopPropagation;
@@ -563,12 +552,7 @@ impl JsContextHost {
                 self.unregister_abort_target_listener(callback_id);
                 self.release_event_callback(callback_id);
             }
-            let registration_kind = ready.registration_kind;
-            let (invoked, returned) =
-                self.invoke_ready_child_window_event_listener(scope, ready, event_type, event);
-            if registration_kind == ChildWindowEventRegistrationKind::EventHandlerProperty {
-                apply_child_window_event_handler_return(scope, event_type, event, returned);
-            }
+            let invoked = self.invoke_ready_child_window_event_listener(scope, ready, event_type, event);
             let status = event_dispatch_status(scope, event);
             if !invoked
                 || !self.child_window_event_target_is_current(dispatch_target)
@@ -650,19 +634,19 @@ impl JsContextHost {
         ready: ReadyChildWindowEventListenerInvocation,
         event_type: &str,
         event: v8::Local<'s, v8::Object>,
-    ) -> (bool, Option<v8::Global<v8::Value>>) {
+    ) -> bool {
         if !self.child_window_event_target_is_current(ready.target) {
-            return (false, None);
+            return false;
         }
         if ready.inert {
-            return (true, None);
+            return true;
         }
-        let arguments = child_window_event_callback_arguments(
-            scope,
-            ready.registration_kind,
-            event_type,
-            event,
-        );
+        let is_handler = ready.registration_kind == ChildWindowEventRegistrationKind::EventHandlerProperty;
+        // `onerror` 收到真正的 ErrorEvent 时按五个参数调用，返回 true 表示取消。
+        let error_arguments = (is_handler && event_type == "error").then(|| error_event_handler_arguments(scope, event)).flatten();
+        let event_argument = [event.into()];
+        // 窗口上的滚动类事件默认是被动的，处理函数不能取消。
+        let passive = is_handler && matches!(event_type, "touchstart" | "touchmove" | "wheel" | "mousewheel");
         let returned = invoke_prepared_event_callback(
             scope,
             self as *mut JsContextHost,
@@ -672,9 +656,12 @@ impl JsContextHost {
             ready.callback,
             EventTargetHandle::ChildWindow(ready.target),
             event,
-            &arguments,
+            error_arguments.as_ref().map_or(event_argument.as_slice(), |values| values.as_slice()),
         );
-        (true, returned)
+        if is_handler && !passive {
+            apply_child_window_event_handler_return(scope, error_arguments.is_some(), event, returned);
+        }
+        true
     }
 
     fn remove_child_window_event_registration_by_id(
@@ -775,44 +762,12 @@ impl JsContextHost {
 }
 
 fn child_window_event_type_from_handler_name(name: &str) -> Option<&str> {
-    name.strip_prefix("on")
-        .filter(|event_type| !event_type.is_empty())
-}
-
-fn child_window_event_callback_arguments<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    registration_kind: ChildWindowEventRegistrationKind,
-    event_type: &str,
-    event: v8::Local<'s, v8::Object>,
-) -> Vec<v8::Local<'s, v8::Value>> {
-    if registration_kind == ChildWindowEventRegistrationKind::EventHandlerProperty
-        && event_type == "error"
-    {
-        vec![
-            crate::context_bootstrap::event_backing(scope, event)
-                .get(scope, v8str(scope, "message").into())
-                .unwrap_or_else(|| v8::undefined(scope).into()),
-            crate::context_bootstrap::event_backing(scope, event)
-                .get(scope, v8str(scope, "filename").into())
-                .unwrap_or_else(|| v8::undefined(scope).into()),
-            crate::context_bootstrap::event_backing(scope, event)
-                .get(scope, v8str(scope, "lineno").into())
-                .unwrap_or_else(|| v8::Number::new(scope, 0.0).into()),
-            crate::context_bootstrap::event_backing(scope, event)
-                .get(scope, v8str(scope, "colno").into())
-                .unwrap_or_else(|| v8::Number::new(scope, 0.0).into()),
-            crate::context_bootstrap::event_backing(scope, event)
-                .get(scope, v8str(scope, "error").into())
-                .unwrap_or_else(|| v8::null(scope).into()),
-        ]
-    } else {
-        vec![event.into()]
-    }
+    crate::native_bridge::element::handler_event_type(name)
 }
 
 fn apply_child_window_event_handler_return(
     scope: &mut v8::PinScope<'_, '_>,
-    event_type: &str,
+    cancel_on_true: bool,
     event: v8::Local<'_, v8::Object>,
     returned: Option<v8::Global<v8::Value>>,
 ) {
@@ -820,11 +775,7 @@ fn apply_child_window_event_handler_return(
         return;
     };
     let returned = v8::Local::new(scope, returned);
-    let should_cancel = if event_type == "error" {
-        returned.is_boolean() && returned.boolean_value(scope)
-    } else {
-        returned.is_boolean() && !returned.boolean_value(scope)
-    };
+    let should_cancel = if cancel_on_true { returned.is_true() } else { returned.is_false() };
     if should_cancel && crate::context_bootstrap::event_bool_attribute(scope, event, "cancelable") {
         let _ = crate::context_bootstrap::event_backing(scope, event).set(
             scope,

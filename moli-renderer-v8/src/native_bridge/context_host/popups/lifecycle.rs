@@ -329,8 +329,8 @@ impl JsContextHost {
             scope,
             window,
             LIGHTWEIGHT_POPUP_EVENT_LISTENERS_SLOT,
-            false,
         );
+        crate::context_bootstrap::install_standalone_window_event_handlers(scope, window);
         let _ = LightweightPopupWindowMethodsDeclaration::default().initialize(scope, window);
         let initial_document_owner = self.allocate_lightweight_popup_document_owner(popup_id);
         let initial_local_window_id = self.allocate_lightweight_popup_local_window_id();

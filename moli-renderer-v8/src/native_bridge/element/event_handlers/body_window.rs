@@ -1,6 +1,6 @@
 //! body 与 frameset 上转给窗口的事件处理函数。
 //!
-//! 主文档的 `onload`、`onerror` 另见 `body_onload.rs`；子框架的全部存在宿主的子窗口登记表里。
+//! 主文档的存在宿主事件登记表的窗口目标下；子框架的存在子窗口登记表里。
 
 use crate::{
     document_runtime::{DomHandle, EventTargetHandle},
@@ -15,7 +15,7 @@ use super::shared::compile_event_attribute_handler;
 pub(crate) fn is_window_reflecting_body_event(event_type: &str) -> bool {
     matches!(
         event_type,
-        "blur" | "focus" | "resize" | "scroll" | "afterprint" | "beforeprint" | "beforeunload" | "hashchange" | "languagechange" | "message" | "messageerror"
+        "blur" | "error" | "focus" | "load" | "resize" | "scroll" | "afterprint" | "beforeprint" | "beforeunload" | "hashchange" | "languagechange" | "message" | "messageerror"
             | "offline" | "online" | "pagehide" | "pageshow" | "popstate" | "storage" | "unload"
     )
 }
@@ -39,7 +39,7 @@ pub(super) enum BodyWindow {
 
 /// `property` 为真时还包括只能用脚本属性转发、内容属性不生效的事件。
 pub(super) fn body_window(runtime: &JsContextHost, handle: DomHandle, event_type: &str, property: bool) -> BodyWindow {
-    let reflects = is_window_reflecting_body_event(event_type) || matches!(event_type, "load" | "error") || (property && matches!(event_type, "unhandledrejection" | "rejectionhandled"));
+    let reflects = is_window_reflecting_body_event(event_type) || (property && matches!(event_type, "unhandledrejection" | "rejectionhandled"));
     if !reflects || !super::is_body_or_frameset_element(runtime, handle) {
         return BodyWindow::Element;
     }
@@ -51,12 +51,28 @@ pub(super) fn body_window(runtime: &JsContextHost, handle: DomHandle, event_type
     }
 }
 
-/// 解析器插入 body 时登记它写着的内容属性，等用到时再编译。
-pub(super) fn mark_parser_inserted_attributes(runtime: &mut JsContextHost, handle: DomHandle) {
+/// 解析器插入 body 或 frameset 时登记它写着的内容属性，与监听器的先后从这里算起。
+pub(crate) fn initialize_parser_inserted_body_window_event_handlers(scope: &mut v8::PinScope<'_, '_>, host_ptr: *mut JsContextHost, handle: DomHandle) {
+    let runtime = unsafe { &mut *host_ptr };
+    if !super::is_body_or_frameset_element(runtime, handle) {
+        return;
+    }
+    if let BodyWindow::Child(child) = body_window(runtime, handle, "load", false) {
+        // 子框架的 Realm 已经建立时马上登记。
+        for name in element_attribute_names(runtime, handle) {
+            if let Some(event_type) = name.strip_prefix("on") {
+                runtime.install_child_body_attribute_handler(scope, child, event_type);
+            }
+        }
+        return;
+    }
+    mark_parser_inserted_attributes(runtime, handle);
+}
+
+/// 登记主文档 body 写着的内容属性，等用到时再编译。
+fn mark_parser_inserted_attributes(runtime: &mut JsContextHost, handle: DomHandle) {
     for name in element_attribute_names(runtime, handle) {
-        // `onerror` 由 body 访问器编译，但先后同样从这里算起。
-        let reflects = |event_type: &&str| event_type.eq_ignore_ascii_case("error") && matches!(body_window(runtime, handle, "error", false), BodyWindow::Top) || reflects_to_window(runtime, handle, event_type);
-        if let Some(event_type) = name.strip_prefix("on").filter(reflects)
+        if let Some(event_type) = name.strip_prefix("on").filter(|event_type| reflects_to_window(runtime, handle, event_type))
             && let Some(callback_id) = runtime.mark_event_handler_attribute(EventTargetHandle::Window, event_type)
         {
             runtime.release_event_callback(callback_id);
@@ -72,17 +88,15 @@ pub(crate) fn window_reflecting_handler_value<'s>(scope: &mut v8::PinScope<'s, '
     if !is_window_reflecting_body_event(event_type) {
         return None;
     }
-    let handler = compile_window_body_event_attribute(scope, host_ptr, event_type)?;
-    unsafe { &mut *host_ptr }.set_registered_event_handler_property(scope, EventTargetHandle::Window, event_type, Some(handler.into()));
-    Some(handler.into())
-}
-
-/// 编译当前文档 body 或 frameset 上的 `on*` 内容属性。
-pub(crate) fn compile_window_body_event_attribute<'s>(scope: &mut v8::PinScope<'s, '_>, host_ptr: *mut JsContextHost, event_type: &str) -> Option<v8::Local<'s, v8::Function>> {
-    let runtime = unsafe { &*host_ptr };
+    let runtime = unsafe { &mut *host_ptr };
     let body = runtime.dom_host().document_body_or_frameset_handle()?;
     let source = element_attribute(runtime, body, &format!("on{event_type}")).filter(|source| !source.is_empty())?;
-    compile_body_window_event_handler(scope, host_ptr, body, event_type, &source)
+    // 编译出错会派发 error 事件，可能再次取这个处理函数；先记为空，避免重复编译。
+    let position = runtime.begin_event_handler_compilation(EventTargetHandle::Window, event_type);
+    let handler = compile_body_window_event_handler(scope, host_ptr, body, event_type, &source)?;
+    unsafe { &mut *host_ptr }.restore_event_handler_position(EventTargetHandle::Window, event_type, position);
+    unsafe { &mut *host_ptr }.set_registered_event_handler_property(scope, EventTargetHandle::Window, event_type, Some(handler.into()));
+    Some(handler.into())
 }
 
 /// 在当前 Realm 把 body 上的处理函数源码编译成函数；`onerror` 有五个参数。

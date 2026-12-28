@@ -128,6 +128,19 @@ impl HostEventTargetRegistry {
         previous
     }
 
+    /// 开始编译内容属性：先把处理函数记为空，返回原来占住的次序（没有则为 `None`）。
+    pub(crate) fn begin_event_handler_compilation(&mut self, target: EventTargetHandle, event_type: &str) -> Option<u64> {
+        let entry = self.handler_properties.entry(target).or_default().insert(event_type.to_owned(), EventHandlerPropertyEntry::Null);
+        entry.as_ref().and_then(EventHandlerPropertyEntry::registration_id)
+    }
+
+    /// 编译成功后恢复原来的次序，随后写入的处理函数沿用它。
+    pub(crate) fn restore_event_handler_position(&mut self, target: EventTargetHandle, event_type: &str, position: Option<u64>) {
+        if let Some(registration_id) = position {
+            self.handler_properties.entry(target).or_default().insert(event_type.to_owned(), EventHandlerPropertyEntry::Attribute { registration_id });
+        }
+    }
+
     pub(crate) fn clear_event_handler_property(
         &mut self,
         target: EventTargetHandle,

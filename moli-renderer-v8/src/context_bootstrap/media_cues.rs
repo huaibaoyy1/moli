@@ -993,7 +993,7 @@ fn text_track_cue_onenter_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    event_handler_setter(scope, args, TEXT_TRACK_CUE_ONENTER_SLOT);
+    event_handler_setter(scope, args, TEXT_TRACK_CUE_ONENTER_SLOT, "enter");
 }
 
 fn text_track_cue_onexit_getter<'s>(
@@ -1009,7 +1009,7 @@ fn text_track_cue_onexit_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    event_handler_setter(scope, args, TEXT_TRACK_CUE_ONEXIT_SLOT);
+    event_handler_setter(scope, args, TEXT_TRACK_CUE_ONEXIT_SLOT, "exit");
 }
 
 fn event_handler_getter<'s>(
@@ -1028,15 +1028,10 @@ fn event_handler_setter<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
     slot: &'static str,
+    event_type: &'static str,
 ) {
-    let Some(receiver) = text_track_cue_receiver(scope, &args) else {
-        return;
-    };
-    let value = args.get(0);
-    if value.is_function() {
-        set_private_value(scope, receiver, slot, value);
-    } else {
-        set_private_value(scope, receiver, slot, v8::null(scope).into());
+    if let Some(receiver) = text_track_cue_receiver(scope, &args) {
+        crate::context_bootstrap::set_event_handler_attribute(scope, receiver, slot, event_type, args.get(0));
     }
 }
 

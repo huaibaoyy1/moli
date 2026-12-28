@@ -390,8 +390,6 @@ struct PermissionStatusPrototypeDeclaration {
 struct NavigatorConnectionDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = "__moliNetworkInformationEvents")]
     event_target_slot: (),
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
     #[webapi(slot = "__moliNetworkInformationEffectiveType", value = DEFAULT_CONNECTION_EFFECTIVE_TYPE)]
     effective_type: (),
     #[webapi(slot = "__moliNetworkInformationDownlink", value = DEFAULT_CONNECTION_DOWNLINK)]
@@ -510,8 +508,6 @@ struct ServiceWorkerContainerDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = SERVICE_WORKER_CONTAINER_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 
     #[webapi(slot = SERVICE_WORKER_CONTAINER_ONMESSAGE_SLOT, init = "null")]
     _onmessage: (),

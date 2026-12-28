@@ -399,6 +399,14 @@ impl DocumentRuntime {
         self.events.mark_event_handler_attribute(target, event_type)
     }
 
+    pub(crate) fn begin_event_handler_compilation(&mut self, target: EventTargetHandle, event_type: &str) -> Option<u64> {
+        self.events.begin_event_handler_compilation(target, event_type)
+    }
+
+    pub(crate) fn restore_event_handler_position(&mut self, target: EventTargetHandle, event_type: &str, position: Option<u64>) {
+        self.events.restore_event_handler_position(target, event_type, position);
+    }
+
     /// body 或 frameset 上转给窗口的 `on*` 内容属性变化时，同步窗口的处理函数。
     pub(crate) fn sync_body_window_event_content_attribute(
         &mut self,

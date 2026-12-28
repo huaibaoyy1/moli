@@ -7,7 +7,7 @@ use super::{
         current_document_content_security_policies, current_document_referrer_policy,
         document_referrer_policy_for_native_document,
     },
-    shared::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT},
+    shared::SIMPLE_EVENT_TARGET_SLOT,
     simple_object_event_listeners_snapshot,
     simple_object_event_set_ordered_handler,
     worker_host::{
@@ -56,8 +56,6 @@ struct SharedWorkerObjectDeclaration<'scope> {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = SHARED_WORKER_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 
     #[webapi(slot = SHARED_WORKER_ONERROR_SLOT, init = "null")]
     onerror_slot: (),

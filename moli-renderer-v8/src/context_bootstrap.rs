@@ -276,8 +276,8 @@ pub(crate) use self::dom_rect::{
 pub(crate) use self::events::{
     EVENT_DISPATCHING_SLOT, EVENT_PASSIVE_SLOT, EVENT_STOP_IMMEDIATE_PROPAGATION_SLOT,
     EVENT_STOP_PROPAGATION_SLOT, clear_event_composed_path, construct_original_error_event, define_event_property,
-    construct_original_message_event, event_attribute, event_backing, event_bool_attribute,
-    event_initialized, event_internal_bool_flag, event_is_dispatching, event_is_error_event,
+    construct_original_message_event, event_attribute, event_backing, event_bool_attribute, error_event_handler_arguments,
+    event_initialized, event_internal_bool_flag, event_is_dispatching,
     event_is_mouse_event, event_is_ui_event, event_mouse_coordinates_are_integer, event_private_value, initialize_event_object, initialize_event_wrapper,
     mark_agent_submit_event, mark_event_trusted, new_event_state, new_event_wrapper,
     set_event_composed_path, set_event_internal_flag, set_event_private_value, set_event_trusted,
@@ -305,7 +305,6 @@ pub(crate) use self::indexed_db::{
     flush_indexed_db_task_by_id, flush_next_indexed_db_task, indexed_db_has_pending_tasks,
     ensure_indexed_db_runtime_state, retain_indexed_db_state_in_retired_realm,
     set_indexed_db_manager_for_context, set_worker_indexed_db_task_wake_for_context,
-    idb_event_target_add_event_listener_callback, idb_event_target_dispatch_event_callback, idb_event_target_remove_event_listener_callback, is_indexed_db_event_target,
 };
 pub use self::indexed_db::{
     Key as IndexedDbKey, ObjectStoreOptions as IndexedDbObjectStoreOptions,
@@ -338,13 +337,13 @@ pub(crate) use self::location_runtime::{
 };
 pub(crate) use self::media_cues::set_text_track_cue_track;
 pub(crate) use self::media_queries::{
-    SimpleObjectEventListenerSnapshot, dispatch_media_query_list_change_events,
+    SimpleObjectEventListenerSnapshot, dispatch_media_query_list_change_events, ensure_simple_event_target_slot, set_event_handler_attribute,
     dispatch_simple_event_target_event, dispatch_simple_event_target_event_collecting_errors,
     evaluate_match_media_query_list_with_viewport, install_simple_event_target_methods,
-    install_simple_event_target_ordered_handlers, invoke_simple_event_listener,
+    invoke_simple_event_listener,
     mark_simple_event_target_slot, simple_event_target_add_event_listener_callback,
     simple_event_target_dispatch_event_callback,
-    simple_event_target_remove_event_listener_callback, simple_event_target_slot_name,
+    simple_event_target_remove_event_listener_callback,
     simple_object_event_listeners_snapshot, simple_object_event_set_ordered_handler,
     simple_object_event_target_add_listener, simple_object_event_target_remove_listener,
     simple_object_has_event_listeners,
@@ -431,9 +430,7 @@ pub(crate) use self::shared::{
     structured_serialize_value_for_window_post_message_options,
     wasm_module_message_allowed_for_target, wasm_module_message_allowed_for_target_origin,
 };
-pub(crate) use self::shared::{
-    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
-};
+pub(crate) use self::shared::SIMPLE_EVENT_TARGET_SLOT;
 pub(crate) use self::shared::{build_console_object, console_method_name, console_arg_remote_object_json, current_console_stack};
 pub(crate) use self::events::stamp_native_event_now;
 pub(crate) use self::shared_worker_host::dispatch_shared_worker_client_error;
@@ -486,9 +483,8 @@ pub(crate) use self::webassembly_runtime::webassembly_default_prototype_for_cont
 pub(crate) use self::websocket::{WebSocketDispatchResult, dispatch_websocket_event};
 pub(crate) use self::window_events::{
     WINDOW_EVENT_HANDLER_PROPERTIES, dispatch_window_error_event_with_details,
-    dispatch_window_promise_rejection_event, dispatch_window_report_error_message,
-    set_window_body_onerror_handler_compiled, set_window_onerror_handler_value,
-    window_body_onerror_handler_is_compiled,
+    clear_standalone_window_event_handlers, dispatch_window_promise_rejection_event,
+    dispatch_window_report_error_message, install_standalone_window_event_handlers,
 };
 #[cfg(test)]
 pub(crate) use self::window_lazy_surface::window_lazy_surface_diagnostics;

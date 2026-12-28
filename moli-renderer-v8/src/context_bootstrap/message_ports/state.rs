@@ -253,7 +253,6 @@ fn new_message_port_wrapper<'s>(
     // Event listeners belong to the JS EventTarget, independently of the
     // transferable communication endpoint and its queue attachment.
     mark_simple_event_target_slot(scope, port, MESSAGE_PORT_EVENT_LISTENERS_SLOT);
-    install_simple_event_target_ordered_handlers(scope, port);
     Some(port)
 }
 

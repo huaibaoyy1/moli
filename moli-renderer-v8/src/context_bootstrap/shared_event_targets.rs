@@ -87,7 +87,6 @@ pub(super) fn target_in_realm<'s>(
 
 /// 初始化共享事件目标的监听状态；scope/target 为 Realm 与品牌化实例，无返回值或新增错误；公开处理器访问器仅由接口原型声明安装。
 pub(super) fn install_handlers<'s>(scope: &mut v8::PinScope<'s, '_>, target: v8::Local<'s, v8::Object>) {
-    media_queries::install_simple_event_target_ordered_handlers(scope, target);
     bind_shared_target(scope, target, target);
 }
 

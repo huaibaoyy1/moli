@@ -12,13 +12,14 @@ const FILE_READER_ONLOAD_SLOT: &str = "__lmFileReaderOnload";
 const FILE_READER_ONLOADEND_SLOT: &str = "__lmFileReaderOnloadend";
 const FILE_READER_ONERROR_SLOT: &str = "__lmFileReaderOnerror";
 const FILE_READER_ONABORT_SLOT: &str = "__lmFileReaderOnabort";
-const FILE_READER_EVENT_HANDLER_SLOTS: &[&str] = &[
-    FILE_READER_ONLOADSTART_SLOT,
-    FILE_READER_ONPROGRESS_SLOT,
-    FILE_READER_ONLOAD_SLOT,
-    FILE_READER_ONLOADEND_SLOT,
-    FILE_READER_ONERROR_SLOT,
-    FILE_READER_ONABORT_SLOT,
+/// 事件处理属性的私有槽与事件类型，次序与访问器的回调序号一致。
+const FILE_READER_EVENT_HANDLERS: &[(&str, &str)] = &[
+    (FILE_READER_ONLOADSTART_SLOT, "loadstart"),
+    (FILE_READER_ONPROGRESS_SLOT, "progress"),
+    (FILE_READER_ONLOAD_SLOT, "load"),
+    (FILE_READER_ONLOADEND_SLOT, "loadend"),
+    (FILE_READER_ONERROR_SLOT, "error"),
+    (FILE_READER_ONABORT_SLOT, "abort"),
 ];
 
 #[derive(Default, WebApiObject)]
@@ -192,10 +193,10 @@ fn file_reader_error_getter_callback<'s>(
 /// # 错误
 /// 非 FileReader receiver 抛出 `TypeError`。
 /// # 调用注意事项
-/// 回调索引顺序与 `FILE_READER_EVENT_HANDLER_SLOTS` 一致。
+/// 回调索引顺序与 `FILE_READER_EVENT_HANDLERS` 一致。
 fn file_reader_event_handler_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::FileReader::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    let Some(slot) = callback_data_item(scope, &args, FILE_READER_EVENT_HANDLER_SLOTS, "FileReader event handler") else { rv.set_null(); return; };
+    let Some((slot, _)) = callback_data_item(scope, &args, FILE_READER_EVENT_HANDLERS, "FileReader event handler") else { rv.set_null(); return; };
     rv.set(get_private_value(scope, args.this(), slot).unwrap_or_else(|| v8::null(scope).into()));
 }
 
@@ -206,17 +207,15 @@ fn file_reader_event_handler_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_
 /// - `args`：带有 FileReader receiver、槽索引和赋值值的回调参数。
 /// - `_rv`：setter 不使用的返回值槽。
 /// # 返回
-/// 无返回值；函数或 `null` 更新对应处理器槽。
+/// 无返回值；对象更新对应处理器槽，其余值清空。
 /// # 错误
 /// 非 FileReader receiver 抛出 `TypeError`。
 /// # 调用注意事项
-/// 非函数赋值清空 handler；派发器继续通过实例属性访问解析原型 getter。
+/// 派发时按首次设置的先后与监听器一起调用，不读取网页可见的属性。
 fn file_reader_event_handler_setter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
     if !web_api_interfaces::FileReader::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    let Some(slot) = callback_data_item(scope, &args, FILE_READER_EVENT_HANDLER_SLOTS, "FileReader event handler") else { return; };
-    let value = args.get(0);
-    let value = if value.is_function() { value } else { v8::null(scope).into() };
-    set_private_value(scope, args.this(), slot, value);
+    let Some((slot, event_type)) = callback_data_item(scope, &args, FILE_READER_EVENT_HANDLERS, "FileReader event handler") else { return; };
+    crate::context_bootstrap::set_event_handler_attribute(scope, args.this(), slot, event_type, args.get(0));
 }
 
 pub(in crate::context_bootstrap::file_api::file_reader) fn initialize_file_reader_object<'s>(

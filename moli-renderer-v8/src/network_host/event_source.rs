@@ -3,7 +3,7 @@ mod parser;
 mod request;
 
 use crate::context_bootstrap::{
-    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
+    SIMPLE_EVENT_TARGET_SLOT,
     dispatch_simple_event_target_event, simple_object_event_set_ordered_handler,
 };
 use crate::util::{

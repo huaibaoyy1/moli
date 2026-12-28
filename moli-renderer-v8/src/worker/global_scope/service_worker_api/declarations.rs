@@ -79,8 +79,6 @@ struct ServiceWorkerGlobalRegistrationDeclaration<'scope> {
     navigation_preload: v8::Local<'scope, v8::Object>,
     #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_SLOT, value = "__moliServiceWorkerRegistrationEvents")]
     event_target_slot: (),
-    #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(WebApiObject)]
@@ -92,8 +90,6 @@ struct ServiceWorkerGlobalServiceWorkerDeclaration {
     state: String,
     #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_SLOT, value = "__moliServiceWorkerWorkerEvents")]
     event_target_slot: (),
-    #[webapi(slot = crate::context_bootstrap::SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(WebApiObject)]

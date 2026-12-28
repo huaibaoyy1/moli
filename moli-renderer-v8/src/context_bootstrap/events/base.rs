@@ -149,15 +149,16 @@ pub(in crate::context_bootstrap) fn set_event_dispatch_fields<'s>(
     set_event_dispatching(scope, event, true);
 }
 
-/// 事件冒泡到上一级目标时更新 `currentTarget` 与 `eventPhase`（冒泡阶段）。
+/// 事件传到路径上的另一个目标时更新 `currentTarget` 与 `eventPhase`。
 pub(in crate::context_bootstrap) fn set_event_current_target<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     event: v8::Local<'s, v8::Object>,
     current: v8::Local<'s, v8::Object>,
+    phase: u32,
 ) {
     let event = event_backing(scope, event);
     let _ = event.set(scope, v8str(scope, "currentTarget").into(), current.into());
-    let phase = v8::Integer::new_from_unsigned(scope, 3);
+    let phase = v8::Integer::new_from_unsigned(scope, phase);
     let _ = event.set(scope, v8str(scope, "eventPhase").into(), phase.into());
 }
 

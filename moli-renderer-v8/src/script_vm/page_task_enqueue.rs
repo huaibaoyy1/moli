@@ -249,30 +249,6 @@ impl ScriptVm {
                 let scope = &mut v8::ContextScope::new(scope, context);
                 // SAFETY: as_ptr() — V8 callbacks are re-entrant; borrow_mut() panics. See util.rs.
                 let host_ptr: *mut JsContextHost = (*context_host).as_ptr();
-                let global = scope.get_current_context().global(scope);
-                let step_started = timing_enabled.then(Instant::now);
-                // 只有 body 写了 onload 内容属性才需要读取来编译它，否则网页会看到多余的属性读取。
-                if crate::native_bridge::element::document_body_has_event_attribute(unsafe { &*host_ptr }, "onload")
-                    && let Some(document_value) = global.get(scope, v8str(scope, "document").into())
-                    && let Ok(document) = v8::Local::<v8::Object>::try_from(document_value)
-                    && let Some(body_value) = document.get(scope, v8str(scope, "body").into())
-                    && let Ok(body) = v8::Local::<v8::Object>::try_from(body_value)
-                {
-                    let _ = body.get(scope, v8str(scope, "onload").into());
-                }
-                if let Some(step_started) = step_started {
-                    tracing::info!(
-                        target: "moli_cdp_nav_timing",
-                        stage = "window_load_event_step_completed",
-                        step = "body_onload_getter",
-                        step_elapsed_ms = step_started.elapsed().as_millis(),
-                        total_elapsed_ms = task_started
-                            .as_ref()
-                            .map(|started| started.elapsed().as_millis())
-                            .unwrap_or_default(),
-                    );
-                }
-
                 let step_started = timing_enabled.then(Instant::now);
                 let event = construct_original_event(scope, "load")
                     .ok_or_else(|| anyhow!("failed to construct window load event"))?;

@@ -102,17 +102,19 @@ pub(crate) fn bulk_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v
     rv.set(value);
 }
 
-/// 把首个参数保存在合法 receiver 的占位槽，无返回值，无效 receiver 抛 TypeError。
+/// 把首个参数保存在合法 receiver 的占位槽，无返回值，无效 receiver 抛 TypeError；`onxxx` 同时登记为事件处理函数。
 pub(crate) fn bulk_setter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s>) {
     if !bulk_receiver_ok(scope, &args) {
         throw_type_error(scope, "Illegal invocation");
         return;
     }
     let key = callback_key(scope, &args);
+    if let Some(event_type) = key.split_once("::").and_then(|(_, member)| member.strip_prefix("on")) {
+        super::set_event_handler_attribute(scope, args.this(), &bulk_value_slot(&key), event_type, args.get(0));
+        return;
+    }
     if super::svg_runtime::set_reflected(scope, args.this(), &key, args.get(0)) { return; }
     let value = match super::constructors::data_objects::convert_attribute(scope, args.this(), &key, args.get(0)) {
-        // 事件处理属性赋非对象时变成 null。
-        None if key.split_once("::").is_some_and(|(_, member)| member.starts_with("on")) && !args.get(0).is_object() => v8::null(scope).into(),
         None => args.get(0),
         Some(Some(value)) => value,
         Some(None) => return,

@@ -1,5 +1,5 @@
 use super::media_queries::simple_object_event_set_ordered_handler;
-use super::shared::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT};
+use super::shared::SIMPLE_EVENT_TARGET_SLOT;
 use crate::{
     util::context_host_ptr_from_global_bridge,
     util::{

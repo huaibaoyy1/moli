@@ -31,11 +31,11 @@ struct SvgAElementPrototypeDeclaration {
 struct SvgAnimationElementPrototypeDeclaration {
     #[webapi(accessor_property = "targetElement", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGAnimationElement"))]
     target_element: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SVGAnimationElement"))]
+    #[webapi(accessor_property, getter = crate::native_bridge::element::node_event_handler_getter_function, setter = crate::native_bridge::element::node_event_handler_setter_function, data = crate::util::v8str(scope, "onbegin"))]
     onbegin: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SVGAnimationElement"))]
+    #[webapi(accessor_property, getter = crate::native_bridge::element::node_event_handler_getter_function, setter = crate::native_bridge::element::node_event_handler_setter_function, data = crate::util::v8str(scope, "onend"))]
     onend: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "SVGAnimationElement"))]
+    #[webapi(accessor_property, getter = crate::native_bridge::element::node_event_handler_getter_function, setter = crate::native_bridge::element::node_event_handler_setter_function, data = crate::util::v8str(scope, "onrepeat"))]
     onrepeat: (),
     #[webapi(accessor_property = "requiredExtensions", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "SVGAnimationElement"))]
     required_extensions: (),

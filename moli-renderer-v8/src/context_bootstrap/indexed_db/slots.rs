@@ -7,7 +7,6 @@ pub(super) const INDEXED_DB_DELETED_SLOT: &str = "moli.IndexedDb.runtime.deleted
 pub(super) const INDEXED_DB_TRANSACTION_COMMITTING_SLOT: &str = "moli.IndexedDb.runtime.transactionCommitting";
 pub(super) const INDEXED_DB_TYPED_STATE_ID_SLOT: &str = "moli.IndexedDb.typedStateId";
 pub(super) const INDEXED_DB_TYPED_TASK_ID_SLOT: &str = "moli.IndexedDb.typedTaskId";
-pub(super) const INDEXED_DB_EVENT_LISTENERS_SLOT: &str = "moli.IndexedDb.eventListeners";
 pub(super) const INDEXED_DB_PENDING_RESULT_SLOT: &str = "moli.IndexedDb.pendingResult";
 pub(super) const INDEXED_DB_PENDING_ERROR_SLOT: &str = "moli.IndexedDb.pendingError";
 pub(super) const INDEXED_DB_PENDING_CURSOR_SLOT: &str = "moli.IndexedDb.pendingCursor";

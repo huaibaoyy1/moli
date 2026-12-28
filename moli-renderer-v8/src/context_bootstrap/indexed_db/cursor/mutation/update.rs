@@ -15,9 +15,6 @@ fn cursor_entry_update_value<'s>(
 ) -> Option<()> {
     let entry = cursor_entry_object(scope, cursor, position)?;
     define_public_non_enumerable_value_property(scope, entry, "value", value);
-    if !object_bool_property(scope, cursor, INDEXED_DB_CURSOR_KEY_ONLY_SLOT).unwrap_or(false) {
-        let _ = cursor.set(scope, v8str(scope, "value").into(), value);
-    }
     Some(())
 }
 
@@ -30,8 +27,7 @@ fn cursor_update_preserves_primary_key<'s>(
     let Some(store) = cursor_store_object(scope, cursor) else {
         return true;
     };
-    let Some(key_path) = store
-        .get(scope, v8str(scope, "keyPath").into())
+    let Some(key_path) = idb_attribute_value(scope, store, "keyPath")
         .and_then(|value| key_path_from_js_value(scope, value))
     else {
         return true;

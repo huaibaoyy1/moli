@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     context_bootstrap::{
-        CHILD_BROWSING_CONTEXT_HANDLE_SLOT, clear_event_composed_path, event_is_error_event,
+        CHILD_BROWSING_CONTEXT_HANDLE_SLOT, clear_event_composed_path, error_event_handler_arguments,
         mark_event_trusted, set_event_composed_path,
     },
     dom_parser::DOM_PARSER_FOREIGN_NODE_SLOT,
@@ -248,6 +248,10 @@ fn invoke_prepared_event_callback_with_receiver<'s>(
     }
 }
 
+/// 调用目标上的 `on*` 处理函数。
+///
+/// 函数取自宿主登记表；元素或 body 只写了内容属性时在此编译并登记，不读取网页可见的 `on*` 属性。
+/// 子窗口的处理函数由子窗口登记表派发，不经过这里。
 fn invoke_event_handler_property<'s>(
     registry: &mut HostEventTargetRegistry,
     scope: &mut v8::PinScope<'s, '_>,
@@ -257,145 +261,39 @@ fn invoke_event_handler_property<'s>(
     event_type: &str,
     event: v8::Local<'s, v8::Object>,
 ) {
-    let handler_name = format!("on{event_type}");
-    let (callback_id, temporary) = match registry.event_handler_property_value(target, event_type) {
-        Some(EventHandlerPropertyValue::Callback(callback_id)) => (callback_id, false),
-        Some(EventHandlerPropertyValue::Null) => {
-            return;
-        }
+    let Some(handler_name) = crate::native_bridge::element::handler_name_for_event(event_type) else {
+        return;
+    };
+    let callback_id = match registry.event_handler_property_value(target, event_type) {
+        Some(EventHandlerPropertyValue::Callback(callback_id)) => callback_id,
+        Some(EventHandlerPropertyValue::Null) => return,
         None => {
-            // 没有登记过处理函数时，只有元素的 `on*` 内容属性还可能提供一个。
-            // 子窗口的处理函数另存一处，仍按属性读取。先查 DOM，避免无条件读取网页可见的 `on*` 属性：网页包装该属性就能看到多余的读取。
-            let may_have_handler = match target {
-                EventTargetHandle::Node(handle) => crate::native_bridge::element::element_may_have_event_attribute(unsafe { &*host_ptr }, handle, &handler_name),
-                EventTargetHandle::ChildWindow(_) => true,
-                // `load`、`error` 由 body 的访问器编译；其余来自 body 的内容属性，在下面直接编译。
+            match target {
+                EventTargetHandle::Node(handle) if crate::native_bridge::element::element_may_have_event_attribute(unsafe { &*host_ptr }, handle, &handler_name) => {
+                    let Ok(object) = event_target_object(scope, host_ptr, target) else { return };
+                    let _ = crate::native_bridge::element::node_event_handler_value(scope, host_ptr, handle, object, &handler_name);
+                }
                 EventTargetHandle::Window => {
-                    matches!(event_type, "load" | "error") && crate::native_bridge::element::document_body_has_event_attribute(unsafe { &*host_ptr }, &handler_name)
+                    let _ = crate::native_bridge::element::window_reflecting_handler_value(scope, host_ptr, event_type);
                 }
-            };
-            let handler = if may_have_handler {
-                let Some(key) = v8_string(scope, &handler_name) else {
-                    return;
-                };
-                event_target_object(scope, host_ptr, target)
-                    .ok()
-                    .and_then(|target_object| target_object.get(scope, key.into()))
-                    .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-            } else {
-                None
-            };
-            let (handler, persistent) = match handler {
-                Some(handler) => (handler, false),
-                None if target == EventTargetHandle::Window && crate::native_bridge::element::is_window_reflecting_body_event(event_type) => {
-                    let Some(handler) = crate::native_bridge::element::compile_window_body_event_attribute(scope, host_ptr, event_type) else {
-                        return;
-                    };
-                    (handler, true)
-                }
-                None => return,
-            };
-            let callback = v8::Local::<v8::Object>::from(handler);
-            let relevant_context = callback
-                .get_creation_context(scope)
-                .unwrap_or_else(|| scope.get_current_context());
-            let incumbent_context = scope
-                .get_incumbent_context()
-                .unwrap_or_else(|| scope.get_current_context());
-            let callback_id = unsafe { &mut *host_ptr }.register_event_callback(
-                scope,
-                callback,
-                relevant_context,
-                incumbent_context,
-            );
-            if persistent {
-                if let Some(previous) = registry.set_event_handler_property(
-                    EventTargetHandle::Window,
-                    event_type,
-                    Some(callback_id),
-                ) {
-                    unsafe { &mut *host_ptr }.release_event_callback(previous);
-                }
-                (callback_id, false)
-            } else {
-                (callback_id, true)
+                EventTargetHandle::Node(_) | EventTargetHandle::ChildWindow(_) => return,
             }
+            let Some(EventHandlerPropertyValue::Callback(callback_id)) = registry.event_handler_property_value(target, event_type) else {
+                return;
+            };
+            callback_id
         }
     };
-    let Some(prepared) = unsafe { &*host_ptr }.prepare_event_callback(scope, callback_id) else {
-        if temporary {
-            unsafe { &mut *host_ptr }.release_event_callback(callback_id);
-        }
-        return;
-    };
-
     // 处理函数属性可以存任意对象，但只有函数会被调用。
-    if !prepared.is_callable() {
-        if temporary {
-            unsafe { &mut *host_ptr }.release_event_callback(callback_id);
-        }
+    let Some(prepared) = unsafe { &*host_ptr }.prepare_event_callback(scope, callback_id).filter(|prepared| prepared.is_callable()) else {
         return;
-    }
+    };
 
     let timing_started = moli_trace::cdp_nav_timing_enabled().then(Instant::now);
-    if target == EventTargetHandle::Window
-        && event_type == "error"
-        && event_is_error_event(scope, event)
-    {
-        let message = crate::context_bootstrap::event_backing(scope, event)
-            .get(scope, v8str(scope, "message").into())
-            .unwrap_or_else(|| v8::undefined(scope).into());
-        let source = crate::context_bootstrap::event_backing(scope, event)
-            .get(scope, v8str(scope, "filename").into())
-            .unwrap_or_else(|| v8::undefined(scope).into());
-        let lineno = crate::context_bootstrap::event_backing(scope, event)
-            .get(scope, v8str(scope, "lineno").into())
-            .unwrap_or_else(|| v8::Number::new(scope, 0.0).into());
-        let colno = crate::context_bootstrap::event_backing(scope, event)
-            .get(scope, v8str(scope, "colno").into())
-            .unwrap_or_else(|| v8::Number::new(scope, 0.0).into());
-        let error = crate::context_bootstrap::event_backing(scope, event)
-            .get(scope, v8str(scope, "error").into())
-            .unwrap_or_else(|| v8::null(scope).into());
-
-        let returned = invoke_prepared_event_callback(
-            scope,
-            host_ptr,
-            invocation_target_in_shadow_tree,
-            event_type,
-            &handler_name,
-            prepared,
-            target,
-            event,
-            &[message, source, lineno, colno, error],
-        );
-        if temporary {
-            unsafe { &mut *host_ptr }.release_event_callback(callback_id);
-        }
-        if let Some(returned) = returned {
-            let returned = v8::Local::new(scope, returned);
-            // HTML 规定 window.onerror 只有返回严格的 true 才取消；1、"x" 这类真值不算（上游 `e577ded2d9`）。
-            if returned.is_true() {
-                let _ = crate::context_bootstrap::event_backing(scope, event).set(
-                    scope,
-                    v8str(scope, "defaultPrevented").into(),
-                    v8::Boolean::new(scope, true).into(),
-                );
-            }
-        }
-        if let Some(timing_started) = timing_started {
-            tracing::info!(
-                target: "moli_cdp_nav_timing",
-                stage = "event_handler_property_invoked",
-                event_type,
-                handler_name,
-                ?target,
-                elapsed_ms = timing_started.elapsed().as_millis(),
-            );
-        }
-        return;
-    }
-
+    let error_arguments = (target == EventTargetHandle::Window && event_type == "error").then(|| error_event_handler_arguments(scope, event)).flatten();
+    let event_argument = [event.into()];
+    let passive = crate::window_host::default_passive_value(unsafe { &*host_ptr }, target, event_type);
+    set_event_internal_flag(scope, event, EVENT_PASSIVE_SLOT, passive);
     let returned = invoke_prepared_event_callback(
         scope,
         host_ptr,
@@ -405,14 +303,14 @@ fn invoke_event_handler_property<'s>(
         prepared,
         target,
         event,
-        &[event.into()],
+        error_arguments.as_ref().map_or(event_argument.as_slice(), |values| values.as_slice()),
     );
-    if temporary {
-        unsafe { &mut *host_ptr }.release_event_callback(callback_id);
-    }
+    set_event_internal_flag(scope, event, EVENT_PASSIVE_SLOT, false);
     if let Some(returned) = returned {
         let returned = v8::Local::new(scope, returned);
-        if returned.is_boolean() && !returned.boolean_value(scope) {
+        // `window.onerror` 只有返回严格的 true 才取消，其余处理函数是返回严格的 false。
+        let cancels = if error_arguments.is_some() { returned.is_true() } else { returned.is_false() };
+        if cancels && !passive && crate::context_bootstrap::event_bool_attribute(scope, event, "cancelable") {
             let _ = crate::context_bootstrap::event_backing(scope, event).set(
                 scope,
                 v8str(scope, "defaultPrevented").into(),
@@ -434,7 +332,7 @@ fn invoke_event_handler_property<'s>(
 
 /// 冒泡阶段：`on*` 处理函数与监听器按登记先后调用。
 ///
-/// 处理函数第一次设为非空时占位，之后换成别的函数不改变位置；登记表之外的处理函数（子窗口）排在最前。
+/// 处理函数第一次设为非空时占位，之后换成别的函数不改变位置。
 fn call_bubble_listeners_with_handler<'s>(
     registry: &mut HostEventTargetRegistry,
     scope: &mut v8::PinScope<'s, '_>,

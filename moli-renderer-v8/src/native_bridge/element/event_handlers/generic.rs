@@ -393,7 +393,7 @@ pub(in crate::native_bridge::element) fn event_handler_property_value_for_target
     let Some(handler_name) = event_handler_name_from_data(scope, data) else {
         return v8::null(scope).into();
     };
-    let Some(event_type) = event_handler_event_type(&handler_name) else {
+    let Some(event_type) = handler_event_type(&handler_name) else {
         return v8::null(scope).into();
     };
     unsafe { &*runtime_ptr }
@@ -411,7 +411,7 @@ pub(in crate::native_bridge::element) fn set_event_handler_property_for_target<'
     let Some(handler_name) = event_handler_name_from_data(scope, data) else {
         return;
     };
-    let Some(event_type) = event_handler_event_type(&handler_name) else {
+    let Some(event_type) = handler_event_type(&handler_name) else {
         return;
     };
     let handler = v8::Local::<v8::Object>::try_from(value).ok();
@@ -494,7 +494,7 @@ pub(crate) fn node_event_handler_getter_function<'s>(
         handle_invalid_event_handler_receiver(scope, &mut rv, &handler_name);
         return;
     }
-    if let Some(event_type) = event_handler_event_type(&handler_name) {
+    if let Some(event_type) = handler_event_type(&handler_name) {
         use super::body_window::BodyWindow;
         let value = match super::body_window::body_window(unsafe { &*runtime_ptr }, handle, event_type, true) {
             BodyWindow::Element => None,
@@ -507,7 +507,21 @@ pub(crate) fn node_event_handler_getter_function<'s>(
             return;
         }
     }
-    if let Some(event_type) = event_handler_event_type(&handler_name)
+    let value = node_event_handler_value(scope, runtime_ptr, handle, object, &handler_name);
+    rv.set(value.unwrap_or_else(|| v8::null(scope).into()));
+}
+
+/// 元素自己的事件处理函数；只写了内容属性时在元素所属 Realm 编译并登记。
+///
+/// 访问器与事件派发共用，派发时不必读取网页可改写的 `on*` 属性。`object` 是该元素的包装对象。
+pub(crate) fn node_event_handler_value<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    runtime_ptr: *mut crate::native_bridge::JsContextHost,
+    handle: crate::document_runtime::DomHandle,
+    object: v8::Local<'s, v8::Object>,
+    handler_name: &str,
+) -> Option<v8::Local<'s, v8::Value>> {
+    if let Some(event_type) = handler_event_type(handler_name)
         && let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
         && let Some(current) = unsafe { &*host_ptr }.registered_event_handler_property_value(
             scope,
@@ -515,33 +529,20 @@ pub(crate) fn node_event_handler_getter_function<'s>(
             event_type,
         )
     {
-        rv.set(current);
-        return;
+        return Some(current);
     }
     if !handler_name.starts_with("on") {
-        rv.set_null();
-        return;
+        return None;
     }
-    let Some(source) = element_attribute(unsafe { &*runtime_ptr }, handle, &handler_name) else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
-    if source.is_empty() {
-        rv.set(v8::null(scope).into());
-        return;
-    }
-
-    let Some(target_context) = node_event_handler_target_context(scope, runtime_ptr, handle) else {
-        rv.set(v8::null(scope).into());
-        return;
-    };
+    let source = element_attribute(unsafe { &*runtime_ptr }, handle, handler_name).filter(|source| !source.is_empty())?;
+    let target_context = node_event_handler_target_context(scope, runtime_ptr, handle)?;
     let handler = if target_context == scope.get_current_context() {
         compile_node_event_attribute_handler(
             scope,
             runtime_ptr,
             handle,
             object,
-            &handler_name,
+            handler_name,
             &source,
         )
         .map(|handler| v8::Global::new(scope, handler))
@@ -554,15 +555,12 @@ pub(crate) fn node_event_handler_getter_function<'s>(
             runtime_ptr,
             handle,
             object,
-            &handler_name,
+            handler_name,
             &source,
         )
         .map(|handler| v8::Global::new(target_scope, handler))
     };
-    match handler {
-        Some(handler) => rv.set(v8::Local::new(scope, &handler).into()),
-        None => rv.set(v8::null(scope).into()),
-    }
+    handler.map(|handler| v8::Local::new(scope, &handler).into())
 }
 
 fn node_event_handler_target_context<'s>(
@@ -621,7 +619,7 @@ fn compile_node_event_attribute_handler<'s>(
         if let Some(name) = v8_string(scope, handler_name) {
             handler.set_name(name);
         }
-        if let Some(event_type) = event_handler_event_type(handler_name)
+        if let Some(event_type) = handler_event_type(handler_name)
             && let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
         {
             let target_context = scope.get_current_context();
@@ -635,7 +633,7 @@ fn compile_node_event_attribute_handler<'s>(
         }
         Some(handler)
     } else {
-        if let Some(event_type) = event_handler_event_type(handler_name)
+        if let Some(event_type) = handler_event_type(handler_name)
             && let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
         {
             let target_context = scope.get_current_context();
@@ -671,7 +669,7 @@ pub(crate) fn node_event_handler_setter_function<'s>(
         handle_invalid_event_handler_receiver(scope, &mut rv, &handler_name);
         return;
     }
-    if let Some(event_type) = event_handler_event_type(&handler_name) {
+    if let Some(event_type) = handler_event_type(&handler_name) {
         use super::body_window::BodyWindow;
         let handler = v8::Local::<v8::Object>::try_from(value).ok();
         match super::body_window::body_window(unsafe { &*runtime_ptr }, handle, event_type, true) {
@@ -714,17 +712,24 @@ fn event_handler_name_from_data<'s>(
 /// 元素是否带有非空的事件处理内容属性，例如 `onload="…"`；只查 DOM，不执行网页代码。body 上转给窗口的不算。
 pub(crate) fn element_may_have_event_attribute(runtime: &super::super::super::JsContextHost, handle: crate::document_runtime::DomHandle, handler_name: &str) -> bool {
     element_attribute(runtime, handle, handler_name).is_some_and(|source| !source.is_empty())
-        && !event_handler_event_type(handler_name).is_some_and(|event_type| !matches!(event_type, "load" | "error") && !matches!(super::body_window::body_window(runtime, handle, event_type, false), super::body_window::BodyWindow::Element))
+        && !handler_event_type(handler_name).is_some_and(|event_type| !matches!(super::body_window::body_window(runtime, handle, event_type, false), super::body_window::BodyWindow::Element))
 }
 
-/// 当前文档的 body 或 frameset 是否带有该事件处理内容属性。
-pub(crate) fn document_body_has_event_attribute(runtime: &super::super::super::JsContextHost, handler_name: &str) -> bool {
-    runtime.dom_host().document_body_or_frameset_handle().is_some_and(|body| element_may_have_event_attribute(runtime, body, handler_name))
+/// `on*` 属性对应的事件类型；四个旧式前缀事件的类型含大写字母。
+pub(crate) fn handler_event_type(name: &str) -> Option<&str> {
+    match name {
+        "onwebkitanimationstart" => Some("webkitAnimationStart"),
+        "onwebkitanimationiteration" => Some("webkitAnimationIteration"),
+        "onwebkitanimationend" => Some("webkitAnimationEnd"),
+        "onwebkittransitionend" => Some("webkitTransitionEnd"),
+        _ => name.strip_prefix("on").filter(|event_type| !event_type.is_empty()),
+    }
 }
 
-fn event_handler_event_type(name: &str) -> Option<&str> {
-    name.strip_prefix("on")
-        .filter(|event_type| !event_type.is_empty())
+/// 某类事件对应的 `on*` 属性名；事件类型区分大小写，`Click` 之类没有对应属性。
+pub(crate) fn handler_name_for_event(event_type: &str) -> Option<String> {
+    let name = format!("on{}", event_type.to_ascii_lowercase());
+    (handler_event_type(&name) == Some(event_type)).then_some(name)
 }
 
 fn legacy_lenient_this_event_handler(name: &str) -> bool {
@@ -749,7 +754,7 @@ pub(super) fn invalidate_node_event_attribute_handler(
     name: &str,
 ) {
     let normalized_name = name.to_ascii_lowercase();
-    let Some(event_type) = event_handler_event_type(&normalized_name) else {
+    let Some(event_type) = handler_event_type(&normalized_name) else {
         return;
     };
     if let super::body_window::BodyWindow::Child(child) = super::body_window::body_window(runtime, handle, event_type, false) {

@@ -170,7 +170,7 @@ pub(in crate::context_bootstrap::indexed_db) fn dispatch_version_change_event<'s
         return IdbEventOutcome { canceled: false, threw: false };
     };
     events::mark_event_trusted(scope, event);
-    dispatch_idb_event_object(scope, target, event)
+    dispatch_idb_event_object(scope, target, event_type, event)
 }
 
 fn version_change_nullable_version_value<'s>(

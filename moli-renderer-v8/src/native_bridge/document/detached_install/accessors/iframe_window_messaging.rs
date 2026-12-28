@@ -26,8 +26,8 @@ pub(super) fn install_detached_iframe_window_messaging<'s>(
         scope,
         window,
         DETACHED_IFRAME_WINDOW_EVENT_LISTENERS_SLOT,
-        false,
     );
+    crate::context_bootstrap::install_standalone_window_event_handlers(scope, window);
     let _ = DetachedIframeWindowMethodsDeclaration::default().initialize(scope, window);
     let _ = install_child_window_own_methods(scope, window);
     let _ = install_child_window_eval_runtime_state(scope, window);

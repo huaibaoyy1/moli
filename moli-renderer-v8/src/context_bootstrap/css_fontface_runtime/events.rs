@@ -106,7 +106,6 @@ pub(super) fn initialize_font_face_set_event_target<'s>(
     for handler in FONT_FACE_SET_EVENT_HANDLERS {
         set_private_value(scope, object, handler.slot_name, v8::null(scope).into());
     }
-    install_simple_event_target_ordered_handlers(scope, object);
 }
 
 fn font_face_set_event_handler_getter<'s>(

@@ -1,5 +1,5 @@
 use super::{
-    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
+    SIMPLE_EVENT_TARGET_SLOT,
     simple_object_event_set_ordered_handler,
 };
 use crate::util::{
@@ -59,8 +59,6 @@ struct SpeechSynthesisObjectDeclaration {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = SPEECH_SYNTHESIS_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -147,8 +145,6 @@ struct SpeechSynthesisUtteranceObjectDeclaration<'scope> {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = SPEECH_UTTERANCE_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(Default, WebApiFunctionTemplate)]
@@ -437,7 +433,6 @@ pub(in crate::context_bootstrap) fn speech_synthesis_utterance_constructor_callb
         onmark: (),
         onboundary: (),
         event_target_slot: (),
-        ordered_handlers: (),
     };
     if declaration.initialize(scope, utterance).is_err() {
         rv.set_undefined();

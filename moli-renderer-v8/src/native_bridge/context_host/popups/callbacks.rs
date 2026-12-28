@@ -576,10 +576,7 @@ fn clear_lightweight_popup_window_document_event_state<'s>(
         LIGHTWEIGHT_POPUP_EVENT_LISTENERS_SLOT,
         undefined.into(),
     );
-    let null = v8::null(scope).into();
-    for name in WINDOW_EVENT_HANDLER_PROPERTIES {
-        let _ = window.set(scope, v8str(scope, name).into(), null);
-    }
+    crate::context_bootstrap::clear_standalone_window_event_handlers(scope, window);
 }
 
 fn lightweight_popup_effective_navigation_kind(

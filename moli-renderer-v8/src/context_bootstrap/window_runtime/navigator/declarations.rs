@@ -158,8 +158,6 @@ struct PermissionStatusObjectDeclaration {
 
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = "__moliPermissionStatusEvents")]
     event_target_slot: (),
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(webidl::WebIdlDictionary)]
@@ -292,8 +290,6 @@ struct NavigatorBatteryStatusObjectDeclaration {
     level: f64,
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = "__moliBatteryManagerEvents")]
     event_target_slot: (),
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 }
 
 #[derive(WebApiFunctionTemplate)]

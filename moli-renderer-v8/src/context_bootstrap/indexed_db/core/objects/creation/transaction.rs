@@ -9,9 +9,6 @@ use moli_webapi_declare::WebApiObject;
     enumerable
 )]
 struct IdbTransactionObjectDeclaration<'scope> {
-    #[webapi(slot = INDEXED_DB_EVENT_LISTENERS_SLOT, init = "null_object")]
-    event_listeners: (),
-
     #[webapi(slot = INDEXED_DB_TRANSACTION_DATABASE_SLOT)]
     db: v8::Local<'scope, v8::Object>,
     #[webapi(slot = INDEXED_DB_TRANSACTION_MODE_SLOT)]

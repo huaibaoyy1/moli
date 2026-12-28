@@ -52,7 +52,7 @@ use crate::context_bootstrap::WebCryptoTaskResult;
 use crate::context_bootstrap::{
     GLOBAL_SECURE_CONTEXT_SLOT,
     WebCryptoRejection, install_simple_event_target_methods,
-    install_simple_event_target_ordered_handlers, simple_object_event_listeners_snapshot,
+    simple_object_event_listeners_snapshot,
     simple_object_event_set_ordered_handler,
 };
 use crate::network::loads::{ResourceLoadDisposition, ResourceLoadKind, ResourceLoadLease};

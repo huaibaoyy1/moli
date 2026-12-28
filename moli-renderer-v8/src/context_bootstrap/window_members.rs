@@ -4,7 +4,7 @@
 use anyhow::{Result, anyhow};
 use moli_webapi_declare::{WebApiObject, v8};
 
-use super::shared::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, throw_error};
+use super::shared::{SIMPLE_EVENT_TARGET_SLOT, throw_error};
 use super::window_receiver::require_window_receiver;
 use crate::util::{get_private_value, set_private_value, throw_type_error, v8_string, v8str};
 use crate::web_api_interfaces;
@@ -88,7 +88,6 @@ fn build_member<'s>(scope: &mut v8::PinScope<'s, '_>, name: &str) -> Result<v8::
     if matches!(interface, "CookieStore" | "DocumentPictureInPicture") {
         let listeners = v8str(scope, if interface == "CookieStore" { "__moliCookieStoreListeners" } else { "__moliDocumentPictureInPictureListeners" });
         set_private_value(scope, object, SIMPLE_EVENT_TARGET_SLOT, listeners.into());
-        set_private_value(scope, object, SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, v8::Boolean::new(scope, true).into());
     }
     Ok(object)
 }

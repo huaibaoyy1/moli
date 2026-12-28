@@ -35,7 +35,6 @@ const OFFLINE_AUDIO_COMPRESSORS_SLOT: &str = "__moliOfflineAudioCompressors";
 const AUDIO_BUFFER_CHANNEL_COUNT_SLOT: &str = "__moliAudioBufferChannelCount";
 const DYNAMICS_COMPRESSOR_REDUCTION_SLOT: &str = "__moliDynamicsCompressorReduction";
 const SCRIPT_PROCESSOR_BUFFER_SIZE_SLOT: &str = "__moliScriptProcessorBufferSize";
-const OFFLINE_AUDIO_ONCOMPLETE_SLOT: &str = "__moliOfflineAudioOncomplete";
 
 #[derive(WebApiObject)]
 #[webapi(interface = web_api_interfaces::AudioContext)]
@@ -446,7 +445,7 @@ struct AudioWorkletNodeTemplateDeclaration {
     parameters: (),
     #[webapi(accessor_property, getter = audio_worklet_node_port_getter)]
     port: (),
-    #[webapi(accessor_property = "onprocessorerror", getter = audio_shape_empty_getter, setter = audio_shape_empty_setter)]
+    #[webapi(accessor_property = "onprocessorerror", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "AudioWorkletNode"))]
     onprocessorerror: (),
 }
 
@@ -512,7 +511,7 @@ struct BaseAudioContextPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::OfflineAudioContext, enumerable)]
 struct OfflineAudioContextPrototypeDeclaration {
-    #[webapi(accessor_property = "oncomplete", getter = offline_audio_context_oncomplete_getter, setter = offline_audio_context_oncomplete_setter)]
+    #[webapi(accessor_property = "oncomplete", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "OfflineAudioContext"))]
     oncomplete: (),
     #[webapi(accessor_property, getter = offline_audio_context_length_getter)]
     length: (),
@@ -720,16 +719,6 @@ pub(in crate::context_bootstrap) fn audio_scheduled_source_stop_callback<'s>(sco
     let _ = graph::stop_source(scope, &args);
 }
 
-fn offline_audio_context_oncomplete_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !web_api_interfaces::OfflineAudioContext::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    rv.set(get_private_value(scope, args.this(), OFFLINE_AUDIO_ONCOMPLETE_SLOT).unwrap_or_else(|| v8::null(scope).into()));
-}
-
-fn offline_audio_context_oncomplete_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    if !web_api_interfaces::OfflineAudioContext::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
-    set_private_value(scope, args.this(), OFFLINE_AUDIO_ONCOMPLETE_SLOT, args.get(0));
-}
-
 /// 读取 AudioBuffer 元数据 private slot；参数为 Realm、receiver、返回槽和固定字段名；返回构造值；非法 receiver 抛 TypeError；字段保持只读。
 fn audio_buffer_property_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>, key: &'static str) {
     if !web_api_interfaces::AudioBuffer::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
@@ -764,10 +753,6 @@ pub(in crate::context_bootstrap) fn audio_param_map_values_callback<'s>(scope: &
 
 fn audio_shape_empty_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     if web_api_interfaces::AudioNode::is_instance(scope, args.this()) { rv.set(v8::undefined(scope).into()); } else { throw_type_error(scope, "Illegal invocation"); }
-}
-
-fn audio_shape_empty_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
-    if !web_api_interfaces::AudioNode::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); }
 }
 
 /// 关闭上下文时终止其全部 AudioWorklet 模块并清空登记。

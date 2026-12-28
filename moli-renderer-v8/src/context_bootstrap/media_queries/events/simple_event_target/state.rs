@@ -35,3 +35,22 @@ pub(in crate::context_bootstrap::media_queries::events::simple_event_target) fn 
     }
     None
 }
+
+/// 平台对象没有登记监听列表时使用的默认槽。
+const DEFAULT_LISTENERS_SLOT: &str = "__moliEventTargetListeners";
+
+/// 监听列表的槽名；带 EventTarget 品牌但还没登记过的平台对象在此登记。节点与窗口另有派发路径，返回 `None`。
+pub(crate) fn ensure_simple_event_target_slot<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    target: v8::Local<'s, v8::Object>,
+) -> Option<String> {
+    use crate::web_api_interfaces::{EventTarget, Node, Window};
+    if let Some(slot) = simple_event_target_slot_name(scope, target) {
+        return Some(slot);
+    }
+    if !EventTarget::is_instance(scope, target) || Node::is_instance(scope, target) || Window::is_instance(scope, target) {
+        return None;
+    }
+    super::mark_simple_event_target_slot(scope, target, DEFAULT_LISTENERS_SLOT);
+    Some(DEFAULT_LISTENERS_SLOT.to_owned())
+}

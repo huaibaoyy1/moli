@@ -1,5 +1,5 @@
 use super::{
-    SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT,
+    SIMPLE_EVENT_TARGET_SLOT,
     simple_event_target_add_event_listener_callback, simple_event_target_dispatch_event_callback,
     simple_event_target_remove_event_listener_callback, simple_object_event_set_ordered_handler,
     structured_clone_value_for_storage,
@@ -117,8 +117,6 @@ struct NotificationObjectDeclaration<'scope> {
     #[webapi(slot = SIMPLE_EVENT_TARGET_SLOT, value = NOTIFICATION_LISTENERS_SLOT)]
     event_target_slot: (),
 
-    #[webapi(slot = SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, init = true)]
-    ordered_handlers: (),
 
     #[webapi(slot = NOTIFICATION_ONCLICK_SLOT, init = "null")]
     onclick: (),
@@ -920,7 +918,6 @@ fn initialize_notification_object<'s>(
         require_interaction: metadata.require_interaction,
         actions: action_array,
         event_target_slot: (),
-        ordered_handlers: (),
         onclick: (),
         onerror: (),
         onshow: (),

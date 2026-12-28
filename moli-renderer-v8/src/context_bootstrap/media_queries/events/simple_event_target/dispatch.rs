@@ -36,8 +36,11 @@ pub(in crate::context_bootstrap::media_queries::events::simple_event_target) fn 
     };
 
     let target = args.this();
-    let dispatch_result =
-        dispatch_simple_event_target_event(scope, target, slot_name, &event_type, event);
+    let dispatch_result = if crate::context_bootstrap::indexed_db::is_indexed_db_event_target(scope, target) {
+        crate::context_bootstrap::indexed_db::dispatch_script_idb_event(scope, target, &event_type, event)
+    } else {
+        dispatch_simple_event_target_event(scope, target, slot_name, &event_type, event)
+    };
     rv.set(v8::Boolean::new(scope, dispatch_result).into());
 }
 
@@ -79,121 +82,22 @@ pub(crate) fn dispatch_simple_event_target_event_collecting_errors<'s>(
     } else {
         None
     };
-    let ordinary_arguments = [event.into()];
-    let handler_arguments = error_arguments
-        .as_ref()
-        .map_or(ordinary_arguments.as_slice(), |values| values.as_slice());
-    if can_invoke && !simple_event_target_uses_ordered_handlers(scope, target) {
-        let handler_name = format!("on{event_type}");
-        if let Some(handler_key) = v8_string(scope, &handler_name)
-            && let Some(handler_value) = target.get(scope, handler_key.into())
-            && let Ok(handler) = v8::Local::<v8::Object>::try_from(handler_value)
-            && handler.is_callable()
-        {
-            let current_context = scope.get_current_context();
-            let relevant_context = handler
-                .get_creation_context(scope)
-                .unwrap_or(current_context);
-            let incumbent_context = scope.get_incumbent_context().unwrap_or(current_context);
-            let outcome = invoke_simple_event_callback(
+    if can_invoke {
+        // DOM clones the listener list for each invocation phase. A listener
+        // added during capture can participate in the subsequent bubble phase.
+        for capture in [true, false] {
+            dispatched |= invoke_target_listeners(
                 scope,
+                target,
+                slot_name,
                 event_type,
-                &format!("simple event target {handler_name}"),
-                handler,
-                relevant_context,
-                incumbent_context,
-                true,
-                target.into(),
-                handler_arguments,
                 event,
+                capture,
+                error_arguments.as_ref(),
                 callback_errors.as_deref_mut(),
-            );
-            dispatched |= outcome.invoked;
-            if let Some(returned) = outcome.value {
-                apply_handler_return_value(
-                    scope,
-                    event,
-                    v8::Local::new(scope, &returned),
-                    error_arguments.is_some(),
-                );
-            }
-        }
-    }
-
-    if !event_internal_bool_flag(
-        scope,
-        event,
-        crate::context_bootstrap::EVENT_STOP_PROPAGATION_SLOT,
-    ) {
-        'phases: for capture_phase in [true, false] {
-            // DOM clones the listener list for each invocation phase. A listener
-            // added during capture can participate in the subsequent bubble phase.
-            let listeners =
-                simple_object_event_listeners_snapshot(scope, target, slot_name, event_type);
-            for listener in listeners
-                .iter()
-                .filter(|listener| listener.capture == capture_phase)
-            {
-                let Some(listener) =
-                    listener.prepare_for_invocation(scope, target, slot_name, event_type)
-                else {
-                    continue;
-                };
-                set_event_internal_flag(scope, event, EVENT_PASSIVE_SLOT, listener.passive);
-                let callback_target =
-                    crate::context_bootstrap::shared_event_targets::target_in_realm(
-                        scope,
-                        target,
-                        listener.relevant_context(),
-                    );
-                let Some(callback_event) =
-                    crate::context_bootstrap::navigation_event_worlds::event_in_realm(
-                        scope,
-                        target,
-                        event,
-                        listener.relevant_context(),
-                    )
-                else {
-                    continue;
-                };
-                let callback_arguments = [callback_event.into()];
-                let outcome = invoke_simple_event_listener_collecting_errors(
-                    scope,
-                    event_type,
-                    &format!("simple event target {event_type} listener"),
-                    &listener,
-                    callback_target.into(),
-                    if listener.handler_slot.is_some() {
-                        error_arguments
-                            .as_ref()
-                            .map_or(callback_arguments.as_slice(), |values| values.as_slice())
-                    } else {
-                        &callback_arguments
-                    },
-                    callback_event,
-                    callback_errors.as_deref_mut(),
-                );
-                dispatched |= outcome.invoked;
-                if listener.handler_slot.is_some()
-                    && let Some(returned) = outcome.value
-                {
-                    apply_handler_return_value(
-                        scope,
-                        event,
-                        v8::Local::new(scope, &returned),
-                        error_arguments.is_some(),
-                    );
-                }
-                set_event_internal_flag(scope, event, EVENT_PASSIVE_SLOT, false);
-                if event_stop_immediate_propagation(scope, event) {
-                    break 'phases;
-                }
-            }
-            if event_internal_bool_flag(
-                scope,
-                event,
-                crate::context_bootstrap::EVENT_STOP_PROPAGATION_SLOT,
-            ) {
+            )
+            .dispatched;
+            if event_propagation_stopped(scope, event) {
                 break;
             }
         }
@@ -206,6 +110,73 @@ pub(crate) fn dispatch_simple_event_target_event_collecting_errors<'s>(
         uncanceled: !default_prevented,
         dispatched,
     }
+}
+
+/// 事件是否已被停止传播（含立即停止）。
+pub(crate) fn event_propagation_stopped<'s>(scope: &mut v8::PinScope<'s, '_>, event: v8::Local<'s, v8::Object>) -> bool {
+    event_internal_bool_flag(scope, event, crate::context_bootstrap::EVENT_STOP_PROPAGATION_SLOT) || event_stop_immediate_propagation(scope, event)
+}
+
+/// 一个目标在一个阶段里的调用结果。
+#[derive(Default)]
+pub(crate) struct ListenerPhaseResult {
+    /// 至少调用了一个回调。
+    pub(crate) dispatched: bool,
+    /// 有回调抛出异常；异常已照常上报。
+    pub(crate) threw: bool,
+}
+
+/// 按登记先后调用一个目标上某阶段的监听器；`onxxx` 处理函数在首次设置时占位，属于非捕获阶段。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn invoke_target_listeners<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    target: v8::Local<'s, v8::Object>,
+    slot_name: &str,
+    event_type: &str,
+    event: v8::Local<'s, v8::Object>,
+    capture: bool,
+    error_arguments: Option<&[v8::Local<'s, v8::Value>; 5]>,
+    mut callback_errors: Option<&mut Vec<crate::exception_reporting::V8ExceptionReport>>,
+) -> ListenerPhaseResult {
+    let mut result = ListenerPhaseResult::default();
+    let listeners = simple_object_event_listeners_snapshot(scope, target, slot_name, event_type);
+    for listener in listeners.iter().filter(|listener| listener.capture == capture) {
+        let Some(listener) = listener.prepare_for_invocation(scope, target, slot_name, event_type) else {
+            continue;
+        };
+        set_event_internal_flag(scope, event, EVENT_PASSIVE_SLOT, listener.passive);
+        let callback_target = crate::context_bootstrap::shared_event_targets::target_in_realm(scope, target, listener.relevant_context());
+        let Some(callback_event) = crate::context_bootstrap::navigation_event_worlds::event_in_realm(scope, target, event, listener.relevant_context()) else {
+            continue;
+        };
+        let event_argument = [callback_event.into()];
+        let is_handler = listener.handler_slot.is_some();
+        let arguments: &[v8::Local<'s, v8::Value>] = match error_arguments {
+            Some(values) if is_handler => values,
+            _ => &event_argument,
+        };
+        let outcome = invoke_simple_event_listener_collecting_errors(
+            scope,
+            event_type,
+            &format!("simple event target {event_type} listener"),
+            &listener,
+            callback_target.into(),
+            arguments,
+            callback_event,
+            callback_errors.as_deref_mut(),
+        );
+        result.dispatched |= outcome.invoked;
+        result.threw |= outcome.invoked && outcome.value.is_none();
+        if is_handler && let Some(returned) = outcome.value {
+            let returned = v8::Local::new(scope, &returned);
+            apply_handler_return_value(scope, event, returned, error_arguments.is_some());
+        }
+        set_event_internal_flag(scope, event, EVENT_PASSIVE_SLOT, false);
+        if event_stop_immediate_propagation(scope, event) {
+            break;
+        }
+    }
+    result
 }
 
 pub(crate) fn invoke_simple_event_listener<'s>(
@@ -253,41 +224,6 @@ fn invoke_simple_event_listener_collecting_errors<'s>(
         callback_name,
         callback_this,
         listener.relevant_context(),
-        invocation,
-        callback_errors,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn invoke_simple_event_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    event_type: &str,
-    callback_name: &str,
-    callback: v8::Local<'s, v8::Object>,
-    relevant_context: v8::Local<'s, v8::Context>,
-    incumbent_context: v8::Local<'s, v8::Context>,
-    is_callable: bool,
-    callback_this: v8::Local<'s, v8::Value>,
-    arguments: &[v8::Local<'s, v8::Value>],
-    current_event: v8::Local<'s, v8::Object>,
-    callback_errors: Option<&mut Vec<crate::exception_reporting::V8ExceptionReport>>,
-) -> SimpleEventCallbackResult {
-    let invocation = CallbackInvocation::new(
-        callback,
-        callback_this,
-        relevant_context,
-        incumbent_context,
-        is_callable,
-        "handleEvent",
-        arguments,
-        Some(current_event),
-    );
-    invoke_simple_event_callback_with_invocation(
-        scope,
-        event_type,
-        callback_name,
-        callback_this,
-        relevant_context,
         invocation,
         callback_errors,
     )

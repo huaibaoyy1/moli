@@ -437,17 +437,17 @@ struct MediaRecorderPrototypeDeclaration {
     mime_type: (),
     #[webapi(accessor_property, getter = media_recorder_empty_getter)]
     state: (),
-    #[webapi(accessor_property = "onstart", getter = media_recorder_empty_getter, setter = media_recorder_empty_setter)]
+    #[webapi(accessor_property = "onstart", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     onstart: (),
-    #[webapi(accessor_property = "onstop", getter = media_recorder_empty_getter, setter = media_recorder_empty_setter)]
+    #[webapi(accessor_property = "onstop", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     onstop: (),
-    #[webapi(accessor_property = "ondataavailable", getter = media_recorder_empty_getter, setter = media_recorder_empty_setter)]
+    #[webapi(accessor_property = "ondataavailable", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     ondataavailable: (),
-    #[webapi(accessor_property = "onpause", getter = media_recorder_empty_getter, setter = media_recorder_empty_setter)]
+    #[webapi(accessor_property = "onpause", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     onpause: (),
-    #[webapi(accessor_property = "onresume", getter = media_recorder_empty_getter, setter = media_recorder_empty_setter)]
+    #[webapi(accessor_property = "onresume", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     onresume: (),
-    #[webapi(accessor_property = "onerror", getter = media_recorder_empty_getter, setter = media_recorder_empty_setter)]
+    #[webapi(accessor_property = "onerror", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = crate::util::v8str(scope, "MediaRecorder"))]
     onerror: (),
     #[webapi(accessor_property = "videoBitsPerSecond", getter = media_recorder_empty_getter)]
     video_bits_per_second: (),
@@ -551,14 +551,6 @@ fn media_recorder_empty_getter<'s>(
     if media_recorder_receiver_ok(scope, &args) {
         rv.set(v8::undefined(scope).into());
     }
-}
-
-fn media_recorder_empty_setter<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'s, v8::Value>,
-) {
-    let _ = media_recorder_receiver_ok(scope, &args);
 }
 
 fn media_recorder_empty_method<'s>(

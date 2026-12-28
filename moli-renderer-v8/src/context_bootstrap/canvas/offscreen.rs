@@ -44,16 +44,18 @@ struct OffscreenCanvasPrototypeAccessorsDeclaration {
 
     #[webapi(
         accessor_property,
-        getter = offscreen_canvas_event_getter_callback,
-        setter = offscreen_canvas_event_setter_callback,
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
+        data = crate::util::v8str(scope, "OffscreenCanvas"),
         enumerable
     )]
     oncontextlost: (),
 
     #[webapi(
         accessor_property,
-        getter = offscreen_canvas_event_getter_callback,
-        setter = offscreen_canvas_event_setter_callback,
+        getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback,
+        setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback,
+        data = crate::util::v8str(scope, "OffscreenCanvas"),
         enumerable
     )]
     oncontextrestored: (),
@@ -66,30 +68,6 @@ struct OffscreenCanvasPrototypeAccessorsDeclaration {
 
     #[webapi(method, length = 0, callback = super::image_bitmap::offscreen_canvas_transfer_to_image_bitmap_callback)]
     transfer_to_image_bitmap: (),
-}
-
-fn offscreen_canvas_event_getter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !web_api_interfaces::OffscreenCanvas::is_instance(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    rv.set_null();
-}
-
-fn offscreen_canvas_event_setter_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    if !web_api_interfaces::OffscreenCanvas::is_instance(scope, args.this()) {
-        throw_type_error(scope, "Illegal invocation");
-        return;
-    }
-    rv.set_undefined();
 }
 
 pub(super) fn install_offscreen_canvas_template_bindings<'s>(

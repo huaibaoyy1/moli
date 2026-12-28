@@ -54,7 +54,6 @@ pub(super) fn create_performance_object<'s>(
     // Performance 通过 EventTarget.prototype 继承事件方法；这里只登记运行时槽位，
     // 避免把 add/remove/dispatchEvent 错装成 Performance 实例 own 属性。
     mark_simple_event_target_slot(scope, performance, PERFORMANCE_EVENT_LISTENERS_SLOT);
-    install_simple_event_target_ordered_handlers(scope, performance);
     performance
 }
 

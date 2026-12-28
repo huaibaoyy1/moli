@@ -337,8 +337,7 @@ pub(in crate::worker) fn install_worker_global_scope<'s>(
         .clone();
     crate::context_bootstrap::install_worker_navigator_runtime_state(scope, global, &identity)?;
     crate::context_bootstrap::install_worker_base64_runtime_state(scope, worker_prototype)?;
-    install_simple_event_target_methods(scope, global, WORKER_GLOBAL_LISTENERS_SLOT, false);
-    install_simple_event_target_ordered_handlers(scope, global);
+    install_simple_event_target_methods(scope, global, WORKER_GLOBAL_LISTENERS_SLOT);
     let script_url = state.borrow().current_script_url.clone();
     let origin = script_url
         .as_ref()

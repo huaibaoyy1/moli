@@ -226,13 +226,10 @@ pub(crate) use details_dialog::{
     queue_details_toggle_event_for_attribute_change, queue_parser_details_toggle_event,
     queue_parser_details_toggle_events_in_subtree,
 };
-pub(crate) use event_handlers::{compile_body_window_event_handler, compile_window_body_event_attribute, is_window_reflecting_body_event, window_reflecting_handler_value};
+pub(crate) use event_handlers::{compile_body_window_event_handler, is_window_reflecting_body_event, window_reflecting_handler_value};
 pub(crate) use event_handlers::initialize_parser_inserted_body_window_event_handlers;
+pub(crate) use event_handlers::{node_event_handler_getter_function, node_event_handler_setter_function};
 use event_handlers::{event_handler_property_value_for_target, set_event_handler_property_for_target};
-use event_handlers::{
-    body_onerror_getter_function, body_onerror_setter_function, body_onload_getter_function,
-    body_onload_setter_function,
-};
 pub(in crate::native_bridge::element) use events::construct_event;
 pub(crate) use events::construct_focus_event;
 pub(crate) use events::{begin_native_mouse_input, native_input_context};
@@ -684,7 +681,6 @@ fn set_live_element_attribute_with_match(
     }
     if did_set {
         event_handlers::invalidate_event_handler_content_attribute(
-            scope,
             runtime_ptr,
             handle,
             name,
@@ -748,7 +744,6 @@ pub(in crate::native_bridge) fn set_live_element_attribute_ns_appending_to_curre
     }
     if did_set && namespace.is_none() {
         event_handlers::invalidate_event_handler_content_attribute(
-            scope,
             runtime_ptr,
             handle,
             local_name,
@@ -816,7 +811,6 @@ fn remove_live_element_attribute_with_match(
     }
     if did_remove {
         event_handlers::invalidate_event_handler_content_attribute(
-            scope,
             runtime_ptr,
             handle,
             name,
@@ -897,7 +891,6 @@ pub(in crate::native_bridge) fn remove_live_element_attribute_ns_appending_to_cu
     }
     if did_remove && namespace.is_none() {
         event_handlers::invalidate_event_handler_content_attribute(
-            scope,
             runtime_ptr,
             handle,
             local_name,
@@ -1488,4 +1481,4 @@ pub(crate) use geometry::read_client_rects;
 
 pub(crate) use event_handlers::{document_event_handler_getter_function, document_event_handler_setter_function};
 
-pub(crate) use event_handlers::{document_body_has_event_attribute, element_may_have_event_attribute, legacy_event_handler_receiver};
+pub(crate) use event_handlers::{element_may_have_event_attribute, handler_event_type, handler_name_for_event, legacy_event_handler_receiver, node_event_handler_value};

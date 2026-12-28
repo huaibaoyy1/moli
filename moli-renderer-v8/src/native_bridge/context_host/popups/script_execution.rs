@@ -651,12 +651,6 @@ impl JsContextHost {
         else {
             anyhow::bail!("v8 failed to compile popup script");
         };
-        if let Some(onload) = v8_string(scope, "onload")
-            && window.has(scope, onload.into()) == Some(false)
-        {
-            let null = v8::null(scope);
-            let _ = window.set(scope, onload.into(), null.into());
-        }
         let previous_script =
             get_private_value(scope, document, LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT)
                 .unwrap_or_else(|| v8::undefined(scope).into());

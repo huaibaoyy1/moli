@@ -1,5 +1,5 @@
 use super::{
-    JsContextHost, NavigationHistoryEntrySeed, child_frame_runtime::WINDOW_EVENT_HANDLER_PROPERTIES,
+    JsContextHost, NavigationHistoryEntrySeed,
 };
 use crate::{
     content_security_policy::content_security_policy_forces_opaque_origin,

@@ -428,6 +428,7 @@ fn text_track_list_onaddtrack_setter<'s>(
         receiver,
         args.get(0),
         TEXT_TRACK_LIST_ONADDTRACK_SLOT,
+        "addtrack",
     );
 }
 
@@ -455,6 +456,7 @@ fn text_track_list_onremovetrack_setter<'s>(
         receiver,
         args.get(0),
         TEXT_TRACK_LIST_ONREMOVETRACK_SLOT,
+        "removetrack",
     );
 }
 
@@ -900,7 +902,7 @@ fn text_track_oncuechange_setter<'s>(
     let Some(receiver) = text_track_receiver(scope, &args) else {
         return;
     };
-    text_track_event_handler_setter(scope, receiver, args.get(0), TEXT_TRACK_ONCUECHANGE_SLOT);
+    text_track_event_handler_setter(scope, receiver, args.get(0), TEXT_TRACK_ONCUECHANGE_SLOT, "cuechange");
 }
 
 fn text_track_event_handler_getter<'s>(
@@ -917,17 +919,9 @@ fn text_track_event_handler_setter<'s>(
     receiver: v8::Local<'s, v8::Object>,
     value: v8::Local<'s, v8::Value>,
     slot: &'static str,
+    event_type: &'static str,
 ) {
-    set_private_value(
-        scope,
-        receiver,
-        slot,
-        if value.is_function() {
-            value
-        } else {
-            v8::null(scope).into()
-        },
-    );
+    crate::context_bootstrap::set_event_handler_attribute(scope, receiver, slot, event_type, value);
 }
 
 /// 取首个参数中的真实字幕对象；不是时抛 TypeError 并返回 `None`。
