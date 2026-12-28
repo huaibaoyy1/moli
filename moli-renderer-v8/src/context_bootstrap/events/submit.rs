@@ -8,6 +8,7 @@ struct RespondWithArgs<'s> {
     response: v8::Local<'s, v8::Promise>,
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(in crate::context_bootstrap) fn submit_event_agent_invoked_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -19,6 +20,7 @@ pub(in crate::context_bootstrap) fn submit_event_agent_invoked_getter_function<'
     );
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(in crate::context_bootstrap) fn submit_event_respond_with_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

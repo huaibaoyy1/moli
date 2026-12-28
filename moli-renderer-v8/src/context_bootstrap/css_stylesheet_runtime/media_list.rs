@@ -237,6 +237,7 @@ pub(crate) fn css_media_rule_media_setter_callback<'s>(
     sync_media_rule_media_text(scope, args.this(), &media_text);
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(crate) fn css_media_rule_matches_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

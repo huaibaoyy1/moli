@@ -193,6 +193,8 @@ struct NavigateEventPrototypeDeclaration {
     intercept_method: (),
     #[webapi(method, name = "scroll", length = 0, callback = navigate_event_scroll_callback)]
     scroll_method: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(method = "deferPageSwap", length = 0, callback = navigate_event_defer_page_swap_callback)]
     defer_page_swap: (),
     #[webapi(accessor_property = "hasUAVisualTransition", getter = crate::context_bootstrap::events::event_value_attribute_getter, data = crate::util::v8str(scope, "hasUAVisualTransition"))]
@@ -1228,6 +1230,7 @@ fn apply_precommit_redirect_options<'s>(
     true
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 fn navigate_event_defer_page_swap_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -1330,7 +1333,9 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_submit_event<
     event: v8::Local<'s, v8::Object>,
     init: Option<v8::Local<'s, v8::Object>>,
 ) -> bool {
-    let agent_invoked = init_bool_property(scope, init, "agentInvoked", false);
+    // Chrome 156 不读取该字典成员；读取会触发网页的 getter，只在测试构建里保留。
+    let agent_invoked = cfg!(any(test, feature = "test-support"))
+        && init_bool_property(scope, init, "agentInvoked", false);
     let Some(submitter) = submit_event_submitter(scope, init) else {
         return false;
     };

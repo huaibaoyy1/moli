@@ -155,6 +155,8 @@ impl WebIdlError {
             WebIdlErrorKind::CannotConvert("BufferSource") => "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'.".to_owned(),
             // 字符串转换只会被 Symbol 拒绝；ByteString 的字符范围错误另有种类。
             WebIdlErrorKind::CannotConvert(kind) if kind.ends_with("String") => "Cannot convert a Symbol value to a string".to_owned(),
+            WebIdlErrorKind::CannotConvert(kind) if kind.starts_with("[EnforceRange NaN] ") => format!("Value is not of type '{}'.", &kind["[EnforceRange NaN] ".len()..]),
+            WebIdlErrorKind::CannotConvert(kind) if kind.starts_with("[EnforceRange Infinite] ") => format!("Value is infinite and not of type '{}'.", &kind["[EnforceRange Infinite] ".len()..]),
             WebIdlErrorKind::CannotConvert(kind) => match kind.strip_prefix("[EnforceRange] ") {
                 Some(kind) => format!("Value is outside the '{kind}' value range."),
                 None if kind.starts_with(|ch: char| ch.is_ascii_uppercase()) => not_of_type(kind),
@@ -217,6 +219,8 @@ mod tests {
         let error = |context, kind| WebIdlError::new(context, kind).to_string();
         let open = Context::argument("IDBFactory.open", 2);
         assert_eq!(error(open, WebIdlErrorKind::CannotConvert("[EnforceRange] unsigned long long")), "Failed to execute 'open' on 'IDBFactory': Value is outside the 'unsigned long long' value range.");
+        assert_eq!(error(open, WebIdlErrorKind::CannotConvert("[EnforceRange NaN] unsigned long long")), "Failed to execute 'open' on 'IDBFactory': Value is not of type 'unsigned long long'.");
+        assert_eq!(error(open, WebIdlErrorKind::CannotConvert("[EnforceRange Infinite] unsigned long long")), "Failed to execute 'open' on 'IDBFactory': Value is infinite and not of type 'unsigned long long'.");
         assert_eq!(WebIdlError::missing_arguments(open, 1, 0).to_string(), "Failed to execute 'open' on 'IDBFactory': 1 argument required, but only 0 present.");
         assert_eq!(error(Context::argument("ResizeObserver", 1), WebIdlErrorKind::CannotConvert("callback function")), "Failed to construct 'ResizeObserver': parameter 1 is not of type 'Function'.");
         assert_eq!(error(Context::argument("SVG matrix", 1), WebIdlErrorKind::CannotConvert("float")), "The provided float value is non-finite.");

@@ -96,7 +96,7 @@ fn url_search_params_iterator_next_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "URLSearchParams Iterator.prototype.next called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };

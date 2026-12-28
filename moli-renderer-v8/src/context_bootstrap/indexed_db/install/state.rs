@@ -15,7 +15,7 @@ pub(crate) fn window_indexed_db_getter<'s>(
     if context_host_ptr_from_window_object(scope, args.this()).is_none() {
         webidl::throw_type_error(
             scope,
-            "Window.indexedDB getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }

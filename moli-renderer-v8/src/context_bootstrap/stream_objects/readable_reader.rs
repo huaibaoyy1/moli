@@ -270,7 +270,7 @@ pub(in crate::context_bootstrap) fn readable_stream_reader_release_lock_callback
     if !readable_stream_reader_is_branded(scope, args.this()) {
         throw_type_error(
             scope,
-            "ReadableStream reader releaseLock called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -413,7 +413,7 @@ pub(in crate::context_bootstrap) fn readable_stream_reader_closed_getter<'s>(
     if !readable_stream_reader_is_branded(scope, args.this()) {
         let message = v8str(
             scope,
-            "ReadableStream reader closed called on incompatible receiver",
+            "Illegal invocation",
         );
         let reason = moli_v8_util::type_error(scope, message);
         if let Some(promise) = rejected_promise_value(scope, reason) {

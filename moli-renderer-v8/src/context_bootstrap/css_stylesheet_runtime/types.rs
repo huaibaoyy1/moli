@@ -556,10 +556,14 @@ pub struct CssMediaRulePrototypeDeclaration {
         setter = css_media_rule_media_setter_callback
     )]
     pub media: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(accessor_property, getter = css_media_rule_matches_getter_callback)]
     pub matches: (),
 }
 
+/// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::CSSSupportsRule)]
 pub struct CssSupportsRulePrototypeDeclaration {

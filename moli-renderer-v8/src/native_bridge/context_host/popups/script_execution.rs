@@ -635,64 +635,33 @@ impl JsContextHost {
             }
         }
         let exported_global_names = child_script_declared_global_names(source);
-        let exported_global_names_for_persist = exported_global_names.clone();
         let predeclared_globals = exported_global_names
             .iter()
             .map(|name| format!("var {name};"))
-            .collect::<Vec<_>>()
-            .join("");
+            .collect::<String>();
         let exported_globals = exported_global_names
-            .into_iter()
-            .map(|name| {
-                format!(
-                    "{{\
-                        let __moliExportedValue = typeof {name} !== 'undefined' ? {name} : window[{name:?}];\
-                        if (typeof __moliExportedValue !== 'undefined') {{ {name} = __moliExportedValue; __scope[{name:?}] = __moliExportedValue; window[{name:?}] = __moliExportedValue; }}\
-                    }}"
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("");
-        let wrapped_source = format!(
-            "(function(__scope, window, document, currentScript, __moliNativeEnterActivePopup, __moliNativeRestoreActivePopup) {{\
-                const __prevCurrentScript = document.currentScript ?? null;\
-                const __previousActivePopupForScript = __moliNativeEnterActivePopup();\
-                try {{\
-                    Object.defineProperty(document, 'currentScript', {{ configurable: true, enumerable: false, writable: true, value: currentScript }});\
-                    if (!('onload' in window)) {{ window.onload = null; }}\
-                    with (__scope) {{\
-                        with (window) {{\
-                            {predeclared_globals}\ntry {{\n{source}\n{exported_globals}\n}} finally {{\n{exported_globals}\n}}\
-                        }}\
-                    }}\
-                }} finally {{\
-                    __moliNativeRestoreActivePopup(__previousActivePopupForScript);\
-                    Object.defineProperty(document, 'currentScript', {{ configurable: true, enumerable: false, writable: true, value: __prevCurrentScript }});\
-                }}\
-            }})"
+            .iter()
+            .map(|name| format!("if (typeof {name} !== 'undefined') this[{name:?}] = {name};"))
+            .collect::<String>();
+        // 函数不带参数，脚本读不到任何包装名字；`with (this)` 让名字查找先经过弹窗窗口。
+        let body = format!(
+            "{predeclared_globals}with (this) {{\ntry {{\n{source}\n{exported_globals}\n}} finally {{\n{exported_globals}\n}}\n}}"
         );
-        let Some(source) = v8_string(scope, &wrapped_source) else {
-            anyhow::bail!("failed to allocate popup script wrapper source");
-        };
-        let Some(function) = v8::Script::compile(scope, source, None)
-            .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
-            .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+        let Some(function) = compile_lightweight_popup_function(scope, &body, &[scope_bindings])
         else {
-            anyhow::bail!("v8 failed to materialize popup script wrapper");
+            anyhow::bail!("v8 failed to compile popup script");
         };
-        let popup_id_value = v8::BigInt::new_from_u64(scope, popup_id);
-        let Some(enter_active_popup) =
-            v8::Function::builder(enter_active_lightweight_popup_callback)
-                .data(popup_id_value.into())
-                .build(scope)
-        else {
-            anyhow::bail!("v8 failed to materialize popup active-window enter callback");
-        };
-        let Some(restore_active_popup) =
-            v8::Function::builder(restore_active_lightweight_popup_callback).build(scope)
-        else {
-            anyhow::bail!("v8 failed to materialize popup active-window restore callback");
-        };
+        if let Some(onload) = v8_string(scope, "onload")
+            && window.has(scope, onload.into()) == Some(false)
+        {
+            let null = v8::null(scope);
+            let _ = window.set(scope, onload.into(), null.into());
+        }
+        let previous_script =
+            get_private_value(scope, document, LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT)
+                .unwrap_or_else(|| v8::undefined(scope).into());
+        set_private_value(scope, document, LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT, current_script);
+        let previous_popup = enter_active_lightweight_popup_scope(scope, popup_id);
         let previous_message_source = self.enter_window_message_source_scope(
             super::PendingWindowMessageEndpoint::LightweightPopup(popup_id),
         );
@@ -700,18 +669,21 @@ impl JsContextHost {
             scope,
             function,
             window.into(),
-            &[
-                scope_bindings.into(),
-                window.into(),
-                document.into(),
-                current_script,
-                enter_active_popup.into(),
-                restore_active_popup.into(),
-            ],
+            &[],
             "popup classic script",
         )
         .is_some();
         self.restore_window_message_source_scope(previous_message_source);
+        restore_active_lightweight_popup_scope(scope, previous_popup);
+        set_private_value(scope, document, LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT, previous_script);
+        for name in &exported_global_names {
+            if let Some(key) = v8_string(scope, name)
+                && let Some(value) = window.get(scope, key.into())
+                && !value.is_undefined()
+            {
+                set_object_value(scope, scope_bindings, name, value);
+            }
+        }
 
         if !self.lightweight_popup_document_owner_is_current(script_document_owner) {
             if !run_succeeded {
@@ -735,7 +707,7 @@ impl JsContextHost {
             .keys()
             .cloned()
             .collect::<std::collections::HashSet<_>>();
-        persisted_names.extend(exported_global_names_for_persist.iter().cloned());
+        persisted_names.extend(exported_global_names.iter().cloned());
         let mut document_remained_current = true;
         for name in persisted_names {
             if !self.lightweight_popup_document_owner_is_current(script_document_owner) {
@@ -770,7 +742,7 @@ impl JsContextHost {
             }
         }
         if document_remained_current {
-            for name in exported_global_names_for_persist {
+            for name in exported_global_names {
                 if !self.lightweight_popup_document_owner_is_current(script_document_owner) {
                     document_remained_current = false;
                     break;
@@ -851,20 +823,10 @@ impl JsContextHost {
         else {
             return Ok(());
         };
-        let Some(source_value) = v8_string(scope, &source) else {
-            anyhow::bail!("failed to allocate popup javascript URL source");
-        };
-        let Some(wrapper_source) = v8_string(
-            scope,
-            "(function(window, __moliSource) { with (window) { return eval(__moliSource); } })",
-        ) else {
-            anyhow::bail!("failed to allocate popup javascript URL wrapper");
-        };
-        let Some(function) = v8::Script::compile(scope, wrapper_source, None)
-            .and_then(|script| crate::script_execution::execute_compiled_script(scope, script))
-            .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-        else {
-            anyhow::bail!("v8 failed to compile popup javascript URL wrapper");
+        // 字符串字面量直接写进函数体，网页看不到任何包装参数。
+        let body = format!("with (this) {{ return eval({}); }}", serde_json::Value::from(source));
+        let Some(function) = compile_lightweight_popup_function(scope, &body, &[]) else {
+            anyhow::bail!("v8 failed to compile popup javascript URL");
         };
         let previous_popup = enter_active_lightweight_popup_scope(scope, popup_id);
         let previous_message_source = self.enter_window_message_source_scope(
@@ -875,7 +837,7 @@ impl JsContextHost {
             scope,
             function,
             window.into(),
-            &[window.into(), source_value.into()],
+            &[],
             "popup javascript URL",
         );
         crate::context_bootstrap::restore_internal_javascript_url_eval(scope, eval_permit);
@@ -974,4 +936,22 @@ impl JsContextHost {
     }
 
 
+}
+
+/// 编译在弹窗里运行的代码；`scopes` 是函数外层的名字查找对象，不产生网页可见的参数或变量。
+fn compile_lightweight_popup_function<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    body: &str,
+    scopes: &[v8::Local<'s, v8::Object>],
+) -> Option<v8::Local<'s, v8::Function>> {
+    let body = v8_string(scope, body)?;
+    let mut source = v8::script_compiler::Source::new(body, None);
+    v8::script_compiler::compile_function(
+        scope,
+        &mut source,
+        &[],
+        scopes,
+        v8::script_compiler::CompileOptions::NoCompileOptions,
+        v8::script_compiler::NoCacheReason::NoReason,
+    )
 }

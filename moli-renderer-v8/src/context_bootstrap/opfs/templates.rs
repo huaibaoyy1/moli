@@ -33,7 +33,8 @@ struct FileSystemHandlePrototypeDeclaration {
     request_permission: (),
 }
 
-/// 保留基线之外的原有能力并直接声明为不可枚举，避免运行时扫描或删除功能。
+/// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::FileSystemHandle)]
 struct FileSystemHandleExtraPrototypeDeclaration {
@@ -62,7 +63,8 @@ struct FileSystemDirectoryHandlePrototypeDeclaration {
     async_iterator: (),
 }
 
-/// 保留基线之外的原有能力并直接声明为不可枚举，避免运行时扫描或删除功能。
+/// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::FileSystemDirectoryHandle)]
 struct FileSystemDirectoryHandleExtraPrototypeDeclaration {
@@ -192,12 +194,14 @@ pub(in crate::context_bootstrap) fn install_opfs_constructor_template_bindings<'
     match name {
         "FileSystemHandle" => {
             FileSystemHandlePrototypeDeclaration::initialize_prototype_template(scope, prototype);
+            #[cfg(any(test, feature = "test-support"))]
             FileSystemHandleExtraPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "FileSystemDirectoryHandle" => {
             FileSystemDirectoryHandlePrototypeDeclaration::initialize_prototype_template(
                 scope, prototype,
             );
+            #[cfg(any(test, feature = "test-support"))]
             FileSystemDirectoryHandleExtraPrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "FileSystemFileHandle" => {

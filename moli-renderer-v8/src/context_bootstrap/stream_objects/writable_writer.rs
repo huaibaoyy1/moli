@@ -164,7 +164,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_release_lock_callback
     if !writable_stream_writer_is_branded(scope, writer) {
         throw_type_error(
             scope,
-            "WritableStreamDefaultWriter.releaseLock called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -201,7 +201,7 @@ pub(in crate::context_bootstrap) fn writable_stream_writer_desired_size_getter<'
     if !writable_stream_writer_is_branded(scope, args.this()) {
         throw_type_error(
             scope,
-            "WritableStreamDefaultWriter.desiredSize called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }

@@ -89,10 +89,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_name_setter<'s>
             "An object store with the specified name already exists.",
             "ConstraintError",
         ),
-        Err(error) => {
-            let error = request_error_object(scope, &error);
-            scope.throw_exception(error);
-        }
+        Err(error) => throw_backend_error(scope, &error),
     }
 }
 
@@ -157,9 +154,6 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_index_name_setter<'s>(
             "An index with the specified name already exists.",
             "ConstraintError",
         ),
-        Err(error) => {
-            let error = request_error_object(scope, &error);
-            scope.throw_exception(error);
-        }
+        Err(error) => throw_backend_error(scope, &error),
     }
 }

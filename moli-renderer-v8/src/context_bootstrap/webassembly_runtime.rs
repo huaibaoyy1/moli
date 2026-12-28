@@ -48,7 +48,13 @@ struct WebAssemblyInstantiateStreamingResultDeclaration<'scope> {
 pub(in crate::context_bootstrap) fn install_webassembly_streaming(scope: &mut v8::PinScope<'_, '_>) -> Result<()> {
     let Some(webassembly) = webassembly_namespace(scope) else { return Ok(()) };
     install_namespace_function(scope, webassembly, "compileStreaming", compile_streaming_callback)?;
-    install_namespace_function(scope, webassembly, "instantiateStreaming", instantiate_streaming_callback)
+    install_namespace_function(scope, webassembly, "instantiateStreaming", instantiate_streaming_callback)?;
+    // Chrome 的流式方法排在 JSPI 成员之前。
+    for name in ["Suspending", "promising", "SuspendError"] {
+        let key = v8str(scope, name);
+        crate::util::move_own_property(scope, webassembly, webassembly, key.into());
+    }
+    Ok(())
 }
 
 pub(in crate::context_bootstrap) fn capture_webassembly_default_prototypes<'s>(

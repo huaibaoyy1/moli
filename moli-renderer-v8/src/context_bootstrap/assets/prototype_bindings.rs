@@ -52,7 +52,6 @@ use super::super::{
     webrtc::install_webrtc_template_bindings,
     websocket::{install_websocket_bindings, install_websocket_stream_bindings},
     window_runtime::storage_bucket_caches_getter_callback,
-    window_runtime::storage_bucket_durability_callback,
     window_runtime::storage_bucket_estimate_callback,
     window_runtime::storage_bucket_expires_callback,
     window_runtime::storage_bucket_get_directory_callback,
@@ -190,6 +189,8 @@ struct DataTransferItemListTemplateMethodsDeclaration {
     )]
     add: (),
 
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(
         method = "item",
         length = 1,
@@ -297,6 +298,8 @@ struct StorageBucketTemplateMethodsDeclaration {
     persist: (),
 }
 
+/// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+#[cfg(any(test, feature = "test-support"))]
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::StorageBucket)]
 struct StorageBucketExtraMethodsDeclaration {
@@ -304,7 +307,7 @@ struct StorageBucketExtraMethodsDeclaration {
         method = "durability",
         length = 0,
         returns_promise,
-        callback = storage_bucket_durability_callback
+        callback = super::super::window_runtime::storage_bucket_durability_callback
     )]
     durability: (),
 }
@@ -526,6 +529,7 @@ pub(super) fn install_constructor_template_bindings<'s>(
         "StorageBucket" => {
             let proto = template.prototype_template(scope);
             StorageBucketTemplateMethodsDeclaration::initialize_prototype_template(scope, proto);
+            #[cfg(any(test, feature = "test-support"))]
             StorageBucketExtraMethodsDeclaration::initialize_prototype_template(scope, proto);
         }
         "CSSStyleDeclaration" => {

@@ -21,5 +21,5 @@ pub(super) fn fail_readwrite_transaction_start<'s>(
         v8::Boolean::new(scope, true).into(),
     );
     unregister_readwrite_transaction(scope, transaction);
-    let _ = dispatch_idb_named_event(scope, transaction, "error", |_, _| {});
+    let _ = dispatch_idb_named_event(scope, transaction, "abort");
 }

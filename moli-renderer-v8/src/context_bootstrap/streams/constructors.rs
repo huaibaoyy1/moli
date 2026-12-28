@@ -458,7 +458,7 @@ fn count_queuing_strategy_size_getter<'s>(
     {
         throw_type_error(
             scope,
-            "CountQueuingStrategy.size called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -483,7 +483,7 @@ fn byte_length_queuing_strategy_size_getter<'s>(
     {
         throw_type_error(
             scope,
-            "ByteLengthQueuingStrategy.size called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -506,7 +506,7 @@ fn count_queuing_strategy_high_water_mark_getter<'s>(
     ) else {
         throw_type_error(
             scope,
-            "CountQueuingStrategy.highWaterMark called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -525,7 +525,7 @@ fn byte_length_queuing_strategy_high_water_mark_getter<'s>(
     ) else {
         throw_type_error(
             scope,
-            "ByteLengthQueuingStrategy.highWaterMark called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };

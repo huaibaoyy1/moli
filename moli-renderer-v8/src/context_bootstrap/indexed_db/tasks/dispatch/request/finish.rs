@@ -20,6 +20,26 @@ pub(super) fn finish_request_dispatch<'s>(
     release_request_dispatch_refs(scope, request);
 }
 
+/// 请求事件派发完后决定是否中止事务：监听器抛出异常，或 `error` 没有被 `preventDefault()`。
+pub(super) fn abort_after_request_event<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    request: v8::Local<'s, v8::Object>,
+    transaction: v8::Local<'s, v8::Object>,
+    outcome: &IdbEventOutcome,
+) {
+    let error = if outcome.threw {
+        dom_exception_value(scope, "Uncaught exception in event handler.", "AbortError")
+    } else if outcome.canceled {
+        return;
+    } else {
+        match object_hidden_value(scope, request, INDEXED_DB_REQUEST_ERROR_SLOT) {
+            Some(error) if !error.is_null_or_undefined() => error,
+            _ => return,
+        }
+    };
+    abort_idb_transaction(scope, transaction, error);
+}
+
 fn request_finished<'s>(scope: &mut v8::PinScope<'s, '_>, request: v8::Local<'s, v8::Object>) {
     let Some(transaction) = indexed_db_request_transaction_object(scope, request) else {
         return;

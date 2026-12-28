@@ -150,6 +150,8 @@ struct DataTransferItemListPrototypeAccessorsDeclaration {
     clear: (),
     #[webapi(method, length = 1, callback = data_transfer_item_list_remove_callback, enumerable)]
     remove: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(method, length = 1, callback = data_transfer_item_list_item_callback)]
     item: (),
 }
@@ -1431,6 +1433,7 @@ pub(crate) fn data_transfer_item_list_add_callback<'s>(
     );
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(crate) fn data_transfer_item_list_item_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

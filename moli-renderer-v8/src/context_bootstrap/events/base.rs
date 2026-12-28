@@ -162,6 +162,18 @@ pub(in crate::context_bootstrap) fn set_event_dispatch_fields<'s>(
     set_event_dispatching(scope, event, true);
 }
 
+/// 事件冒泡到上一级目标时更新 `currentTarget` 与 `eventPhase`（冒泡阶段）。
+pub(in crate::context_bootstrap) fn set_event_current_target<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    event: v8::Local<'s, v8::Object>,
+    current: v8::Local<'s, v8::Object>,
+) {
+    let event = event_backing(scope, event);
+    let _ = event.set(scope, v8str(scope, "currentTarget").into(), current.into());
+    let phase = v8::Integer::new_from_unsigned(scope, 3);
+    let _ = event.set(scope, v8str(scope, "eventPhase").into(), phase.into());
+}
+
 pub(in crate::context_bootstrap) fn clear_event_dispatch_fields(
     scope: &mut v8::PinScope<'_, '_>,
     event: v8::Local<'_, v8::Object>,

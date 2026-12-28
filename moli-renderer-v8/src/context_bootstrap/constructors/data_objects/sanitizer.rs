@@ -93,11 +93,33 @@ pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functio
     Some(())
 }
 
+/// 按 Chrome 返回字典的次序重排成员：顶层按字母序，元素与属性条目以 `name`、`namespace` 开头。
+fn ordered_config(config: Map<String, Value>) -> Value {
+    let entry = |value: Value| match value {
+        Value::Object(mut entry) => {
+            let head = ["name", "namespace"].into_iter().filter_map(|key| Some((key.to_owned(), entry.get(key)?.clone()))).collect::<Vec<_>>();
+            head.iter().for_each(|(key, _)| { entry.remove(key); });
+            let rest = entry.into_iter().collect::<std::collections::BTreeMap<_, _>>();
+            Value::Object(head.into_iter().chain(rest).collect())
+        }
+        other => other,
+    };
+    let members = config.into_iter().map(|(key, value)| match value {
+        Value::Array(list) => (key, Value::Array(list.into_iter().map(entry).collect())),
+        other => (key, other),
+    });
+    Value::Object(members.collect::<std::collections::BTreeMap<_, _>>().into_iter().collect())
+}
+
 /// 执行实例方法：`get()` 返回配置的新副本，其余方法改写配置；参数转换失败时已抛出异常并返回 None。
 pub(super) fn call<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallbackArguments<'s>, method: &str) -> Option<v8::Local<'s, v8::Value>> {
     let this = args.this();
     let config = bulk_value(scope, this, CONFIG)?.to_string(scope)?;
-    if method == "get" { return v8::json::parse(scope, config); }
+    if method == "get" {
+        let config = ordered_config(serde_json::from_str(&config.to_rust_string_lossy(scope)).ok()?).to_string();
+        let config = v8::String::new(scope, &config)?;
+        return v8::json::parse(scope, config);
+    }
     if method != "removeUnsafe" && !require_arguments(scope, args, 1) { return None; }
     let mut config = serde_json::from_str::<Map<String, Value>>(&config.to_rust_string_lossy(scope)).ok()?;
     let changed = match method {

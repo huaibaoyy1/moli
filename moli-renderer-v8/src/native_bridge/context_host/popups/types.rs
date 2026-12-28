@@ -13,6 +13,8 @@ const LIGHTWEIGHT_POPUP_DOCUMENT_WRITE_SESSION_SLOT: &str =
 /// 弹窗文档的地址与基准地址；原型上的访问器从这里读，文档自身没有多余属性。
 pub(crate) const LIGHTWEIGHT_POPUP_DOCUMENT_URL_SLOT: &str = "__lmLightweightPopupDocumentUrl";
 pub(crate) const LIGHTWEIGHT_POPUP_DOCUMENT_BASE_SLOT: &str = "__lmLightweightPopupDocumentBase";
+/// 弹窗文档正在执行的脚本；`document.currentScript` 先看这里。
+pub(crate) const LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT: &str = "__lmLightweightPopupCurrentScript";
 const LIGHTWEIGHT_POPUP_VIEWPORT_SURFACE_PROPERTIES: &[&str] = &[
     "innerWidth",
     "innerHeight",

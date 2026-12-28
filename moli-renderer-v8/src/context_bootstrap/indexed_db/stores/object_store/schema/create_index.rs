@@ -1,6 +1,6 @@
 use super::*;
 use crate::webidl;
-use moli_indexeddb::{IndexOptionsValidationError, validate_index_options};
+use moli_indexeddb::validate_index_options;
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "IDBObjectStore.createIndex")]
@@ -34,17 +34,28 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_create_index_ca
     let key_path = parsed.key_path;
     let unique = parsed.options.unique;
     let multi_entry = parsed.options.multi_entry;
-    if let Err(error) = validate_index_options(&key_path, multi_entry) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, create_index_options_error_message(error), "InvalidAccessError");
-        return;
-    }
     let store = args.this();
     let Some((_transaction, database, handle, store_name)) =
         object_store_versionchange_common(scope, store)
     else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The object store is not running in a version change transaction.", "InvalidStateError");
         return;
     };
+    let problem = if index_info_from_store_metadata(scope, store, &index_name).is_some() {
+        Some(("An index with the specified name already exists.", "ConstraintError"))
+    } else if !key_path.is_valid() {
+        Some(("The keyPath argument contains an invalid key path.", "SyntaxError"))
+    } else if validate_index_options(&key_path, multi_entry).is_err() {
+        Some((
+            "The keyPath argument was an array and the multiEntry option is true.",
+            "InvalidAccessError",
+        ))
+    } else {
+        None
+    };
+    if let Some((message, error_name)) = problem {
+        crate::context_bootstrap::throw_dom_exception_value(scope, message, error_name);
+        return;
+    }
     match with_indexed_db_manager(scope, |manager| {
         manager.create_index(
             handle,
@@ -70,10 +81,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_create_index_ca
                 rv.set_undefined();
             }
         }
-        Err(error) => {
-            let error = request_error_object(scope, &error);
-            scope.throw_exception(error);
-        }
+        Err(error) => throw_backend_error(scope, &error),
     }
 }
 
@@ -84,7 +92,7 @@ fn parse_create_index_key_path_arg<'s>(
 ) -> Result<KeyPath, webidl::WebIdlError> {
     if args.length() <= index {
         return Err(webidl::WebIdlError::custom_message(
-            "Failed to execute 'createIndex': 2 arguments required, but only 1 present.",
+            "Failed to execute 'createIndex' on 'IDBObjectStore': 2 arguments required, but only 1 present.",
         ));
     }
     parse_idb_key_path(
@@ -92,12 +100,4 @@ fn parse_create_index_key_path_arg<'s>(
         args.get(index),
         webidl::Context::argument("IDBObjectStore.createIndex", (index + 1) as usize),
     )
-}
-
-fn create_index_options_error_message(error: IndexOptionsValidationError) -> &'static str {
-    match error {
-        IndexOptionsValidationError::MultiEntrySequenceKeyPath => {
-            "Failed to execute 'createIndex': multiEntry cannot be used with a sequence keyPath."
-        }
-    }
 }

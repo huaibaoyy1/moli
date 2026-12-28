@@ -554,7 +554,7 @@ pub(super) fn svg_svg_element_deselect_all_callback<'s>(
     else {
         webidl::throw_type_error(
             scope,
-            "SVGSVGElement.deselectAll called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -571,7 +571,7 @@ pub(super) fn svg_svg_element_deselect_all_callback<'s>(
     if !is_svg_root {
         webidl::throw_type_error(
             scope,
-            "SVGSVGElement.deselectAll called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }

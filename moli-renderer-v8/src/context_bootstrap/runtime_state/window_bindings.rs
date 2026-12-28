@@ -3,20 +3,21 @@ fn legacy_unforgeable_window_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_SELF_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_SELF_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn legacy_unforgeable_window_slot_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
     slot: &'static str,
-) -> v8::Local<'s, v8::Value> {
-    get_private_value(scope, receiver, slot)
-        .unwrap_or_else(|| scope.get_current_context().global(scope).into())
+) -> Option<v8::Local<'s, v8::Value>> {
+    if let Some(value) = get_private_value(scope, receiver, slot) {
+        return Some(value);
+    }
+    super::window_receiver::require_window_receiver(scope, receiver)
+        .then(|| scope.get_current_context().global(scope).into())
 }
 
 /// `document.fullscreenEnabled` 与 `webkitFullscreenEnabled`：文档有浏览上下文且权限策略允许时为 `true`。
@@ -80,6 +81,9 @@ pub(in crate::context_bootstrap) fn define_replaceable_window_property(
     name: &'static str,
     value: v8::Local<'_, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, receiver) {
+        return;
+    }
     match receiver.define_own_property(
         scope,
         v8str(scope, name).into(),
@@ -100,6 +104,9 @@ fn window_origin_replaceable_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let value = get_private_value(scope, args.this(), WINDOW_ORIGIN_RUNTIME_SLOT)
         .or_else(|| {
             let global = scope.get_current_context().global(scope);
@@ -114,6 +121,9 @@ fn window_scroll_x_replaceable_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let value = get_private_value(scope, args.this(), WINDOW_SCROLL_X_SLOT)
         .or_else(|| {
             let global = scope.get_current_context().global(scope);
@@ -129,6 +139,9 @@ fn window_screen_position_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let Some(name) = callback_data_item(
         scope,
         &args,
@@ -181,11 +194,9 @@ fn legacy_unforgeable_self_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_SELF_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_SELF_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn replaceable_window_alias_set<'s>(
@@ -209,11 +220,9 @@ fn legacy_unforgeable_parent_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_PARENT_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_PARENT_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn replaceable_parent_setter<'s>(
@@ -229,11 +238,9 @@ fn legacy_unforgeable_top_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_TOP_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_TOP_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn legacy_unforgeable_frames_getter<'s>(
@@ -241,11 +248,9 @@ fn legacy_unforgeable_frames_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
-    rv.set(legacy_unforgeable_window_slot_value(
-        scope,
-        args.this(),
-        WINDOW_FRAMES_SLOT,
-    ));
+    if let Some(value) = legacy_unforgeable_window_slot_value(scope, args.this(), WINDOW_FRAMES_SLOT) {
+        rv.set(value);
+    }
 }
 
 fn replaceable_frames_setter<'s>(
@@ -375,6 +380,9 @@ fn window_name_runtime_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let receiver = callback_this_object(scope, &args);
     if child_context_handle_from_owner(scope, receiver).is_none()
         && let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
@@ -398,6 +406,9 @@ fn window_name_runtime_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     _rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) {
+        return;
+    }
     let receiver = callback_this_object(scope, &args);
     let next = args
         .get(0)
@@ -426,11 +437,7 @@ fn window_status_runtime_getter<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = callback_this_object(scope, &args);
-    if !super::is_window_receiver(scope, receiver) {
-        throw_type_error(
-            scope,
-            "Window.status getter called on incompatible receiver.",
-        );
+    if !super::window_receiver::require_window_receiver(scope, receiver) {
         return;
     }
     rv.set(
@@ -445,11 +452,7 @@ fn window_status_runtime_setter<'s>(
     _rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = callback_this_object(scope, &args);
-    if !super::is_window_receiver(scope, receiver) {
-        throw_type_error(
-            scope,
-            "Window.status setter called on incompatible receiver.",
-        );
+    if !super::window_receiver::require_window_receiver(scope, receiver) {
         return;
     }
     let Some(next) = args.get(0).to_string(scope) else {

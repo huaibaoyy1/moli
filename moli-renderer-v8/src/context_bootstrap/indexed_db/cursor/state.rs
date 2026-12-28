@@ -64,12 +64,69 @@ pub(in crate::context_bootstrap::indexed_db) fn cursor_store_name<'s>(
     object_string_property(scope, store, INDEXED_DB_OBJECT_STORE_NAME_SLOT)
 }
 
-pub(in crate::context_bootstrap::indexed_db) fn cursor_current_position(
-    scope: &mut v8::PinScope<'_, '_>,
-    cursor: v8::Local<'_, v8::Object>,
+/// 游标方法的前置检查：事务可用；`write_error` 是只读事务里改写记录时的报错文字，读操作传 `None`。
+pub(in crate::context_bootstrap::indexed_db) fn require_cursor_transaction<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    cursor: v8::Local<'s, v8::Object>,
+    write_error: Option<&str>,
+) -> bool {
+    let Some((_, transaction)) = cursor_request_and_transaction(scope, cursor) else {
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
+        return false;
+    };
+    if !require_active_transaction(scope, transaction, "TransactionInactiveError") {
+        return false;
+    }
+    if let Some(message) = write_error
+        && object_string_property(scope, transaction, "mode").as_deref() == Some("readonly")
+    {
+        crate::context_bootstrap::throw_dom_exception_value(scope, message, "ReadOnlyError");
+        return false;
+    }
+    true
+}
+
+/// 游标当前指向的位置；来源已删除、正在移动或已越过末尾时抛错并返回 `None`。
+pub(in crate::context_bootstrap::indexed_db) fn require_cursor_position<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    cursor: v8::Local<'s, v8::Object>,
 ) -> Option<usize> {
+    let source = object_property_as_object(scope, cursor, "source");
+    let store = cursor_store_object(scope, cursor);
+    let deleted = [source, store]
+        .into_iter()
+        .flatten()
+        .any(|object| idb_object_is_deleted(scope, object));
+    let moving = cursor_request_and_transaction(scope, cursor).is_some_and(|(request, _)| {
+        object_string_property(scope, request, INDEXED_DB_REQUEST_READY_STATE_SLOT).as_deref()
+            == Some("pending")
+    });
     let position = cursor_position(scope, cursor);
-    (position >= 0).then_some(position as usize)
+    let message = if deleted {
+        "The cursor's source or effective object store has been deleted."
+    } else if moving || position < 0 {
+        "The cursor is being iterated or has iterated past its end."
+    } else {
+        return Some(position as usize);
+    };
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, "InvalidStateError");
+    None
+}
+
+/// 目标键没有越过当前位置时的报错；文字随游标方向变化。
+pub(in crate::context_bootstrap::indexed_db) fn throw_cursor_key_not_after(
+    scope: &mut v8::PinScope<'_, '_>,
+    direction: CursorDirection,
+) {
+    let message = match direction {
+        CursorDirection::Next | CursorDirection::NextUnique => {
+            "The parameter is less than or equal to this cursor's position."
+        }
+        CursorDirection::Prev | CursorDirection::PrevUnique => {
+            "The parameter is greater than or equal to this cursor's position."
+        }
+    };
+    crate::context_bootstrap::throw_dom_exception_value(scope, message, "DataError");
 }
 
 pub(in crate::context_bootstrap::indexed_db) fn create_cursor_request<'s>(

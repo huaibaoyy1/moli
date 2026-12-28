@@ -232,6 +232,7 @@ fn storage_bucket_cache_delete_callback<'s>(
     }
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(in crate::context_bootstrap) fn storage_bucket_durability_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

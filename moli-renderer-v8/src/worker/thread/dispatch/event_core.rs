@@ -439,7 +439,18 @@ fn service_worker_event_value_getter<'s>(
 ) {
     let slot = args.data().to_rust_string_lossy(scope);
     let Some(value) = crate::context_bootstrap::event_private_value(scope, args.this(), &slot) else {
-        throw_type_error(scope, "Illegal invocation");
+        // 类型为 Promise 的属性以拒绝的 Promise 报错，文字带成员名；其余直接抛出。
+        let member = match slot.as_str() {
+            SERVICE_WORKER_EVENT_HANDLED_SLOT => "handled",
+            SERVICE_WORKER_EVENT_PRELOAD_RESPONSE_SLOT => "preloadResponse",
+            _ => { throw_type_error(scope, "Illegal invocation"); return; }
+        };
+        let message = v8_string(scope, &format!("Failed to read the '{member}' property from 'FetchEvent': Illegal invocation")).unwrap_or_else(|| v8::String::empty(scope));
+        let error = v8::Exception::type_error(scope, message);
+        if let Some(resolver) = v8::PromiseResolver::new(scope) {
+            resolver.reject(scope, error);
+            rv.set(resolver.get_promise(scope).into());
+        }
         return;
     };
     rv.set(value);

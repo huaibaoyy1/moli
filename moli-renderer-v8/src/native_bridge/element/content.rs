@@ -856,13 +856,13 @@ pub(in crate::native_bridge) fn node_inner_html_getter_function<'s>(
     let Ok((runtime_ptr, handle)) =
         node_runtime_and_handle_from_object_or_detached(scope, args.this())
     else {
-        crate::webidl::throw_type_error(scope, "innerHTML getter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         rv.set_undefined();
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
     if !is_element_or_shadow_root_receiver(runtime, handle) {
-        crate::webidl::throw_type_error(scope, "innerHTML getter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         rv.set_undefined();
         return;
     }
@@ -885,7 +885,7 @@ pub(in crate::native_bridge) fn node_outer_html_getter_function<'s>(
     let Ok((runtime_ptr, handle)) =
         node_runtime_and_handle_from_object_or_detached(scope, args.this())
     else {
-        crate::webidl::throw_type_error(scope, "outerHTML getter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         rv.set_undefined();
         return;
     };
@@ -895,7 +895,7 @@ pub(in crate::native_bridge) fn node_outer_html_getter_function<'s>(
         .node(handle)
         .is_some_and(Node::is_element)
     {
-        crate::webidl::throw_type_error(scope, "outerHTML getter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         rv.set_undefined();
         return;
     }
@@ -924,7 +924,7 @@ pub(in crate::native_bridge) fn node_outer_html_setter_function<'s>(
     let Ok((runtime_ptr, handle)) =
         node_runtime_and_handle_from_object_or_detached(scope, args.this())
     else {
-        crate::webidl::throw_type_error(scope, "outerHTML setter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
@@ -933,7 +933,7 @@ pub(in crate::native_bridge) fn node_outer_html_setter_function<'s>(
         .node(handle)
         .is_some_and(Node::is_element)
     {
-        crate::webidl::throw_type_error(scope, "outerHTML setter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     }
     let value = args.get(0);
@@ -971,12 +971,12 @@ pub(in crate::native_bridge) fn node_inner_html_setter_function<'s>(
     let Ok((runtime_ptr, handle)) =
         node_runtime_and_handle_from_object_or_detached(scope, args.this())
     else {
-        crate::webidl::throw_type_error(scope, "innerHTML setter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     };
     let runtime = unsafe { &*runtime_ptr };
     if !is_element_or_shadow_root_receiver(runtime, handle) {
-        crate::webidl::throw_type_error(scope, "innerHTML setter called on incompatible receiver.");
+        crate::webidl::throw_type_error(scope, "Illegal invocation");
         return;
     }
     let value = args.get(0);

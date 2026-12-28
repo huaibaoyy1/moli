@@ -25,7 +25,7 @@ pub(in crate::context_bootstrap) fn writable_stream_get_writer_callback<'s>(
     if !is_writable_stream_object(scope, args.this()) {
         throw_type_error(
             scope,
-            "WritableStream.getWriter called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -52,7 +52,7 @@ pub(in crate::context_bootstrap) fn writable_stream_abort_callback<'s>(
         set_rejected_writable_stream_type_error(
             scope,
             &mut rv,
-            "WritableStream.abort called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -86,7 +86,7 @@ pub(in crate::context_bootstrap) fn writable_stream_close_callback<'s>(
         set_rejected_writable_stream_type_error(
             scope,
             &mut rv,
-            "WritableStream.close called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -124,7 +124,7 @@ pub(in crate::context_bootstrap) fn writable_stream_locked_getter<'s>(
     if !is_writable_stream_object(scope, args.this()) {
         throw_type_error(
             scope,
-            "WritableStream.locked called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -141,7 +141,7 @@ fn transform_stream_readable_getter_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "TransformStream.readable called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -157,7 +157,7 @@ fn transform_stream_writable_getter_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "TransformStream.writable called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };

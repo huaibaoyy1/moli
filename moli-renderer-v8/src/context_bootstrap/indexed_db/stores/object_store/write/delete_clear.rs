@@ -1,6 +1,4 @@
 use super::*;
-use crate::context_bootstrap::indexed_db::indexed_db_transaction_mode;
-use moli_indexeddb::TransactionMode;
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "IDBObjectStore.delete")]
@@ -18,37 +16,15 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_delete_callback
         return;
     };
     let store = args.this();
-    let Some(transaction) =
-        indexed_db_object_store_transaction(scope, store).filter(|transaction| {
-            object_bool_property(scope, *transaction, INDEXED_DB_TRANSACTION_ACTIVE_SLOT)
-                .unwrap_or(false)
-        })
-    else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
-        return;
-    };
-    let Some(store_name) = indexed_db_object_store_name(scope, store) else {
-        return;
-    };
-    if indexed_db_transaction_mode(scope, transaction) == Some(TransactionMode::ReadOnly) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is readonly.", "ReadOnlyError");
+    if !require_store(scope, store, true) {
         return;
     }
-    let query = match parse_key_or_range(scope, parsed.key) {
-        Ok(Some(query)) => query,
-        Ok(None) => {
-            crate::context_bootstrap::throw_dom_exception_value(scope, "The query is not a valid key or key range.", "DataError");
-            return;
-        }
-        Err(message) => {
-            crate::context_bootstrap::throw_dom_exception_value(scope, message, "DataError");
-            return;
-        }
-    };
-    let Some(request) = create_request_object(scope, store.into(), transaction) else {
+    let Some(query) = require_key_or_range(scope, parsed.key) else {
         return;
     };
-    queue_transaction_request(scope, transaction, request);
+    let Some((request, transaction, store_name)) = object_store_operation_common(scope, store) else {
+        return;
+    };
     if !object_bool_property(scope, transaction, INDEXED_DB_TRANSACTION_STARTED_SLOT)
         .unwrap_or(false)
     {
@@ -64,7 +40,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_delete_callback
         return;
     }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
+        debug_assert!(false, "started transactions carry a backend handle");
         return;
     };
     execute_object_store_delete_request(scope, request, handle, &store_name, &query);
@@ -77,12 +53,10 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_clear_callback<
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let store = args.this();
-    let Some((request, transaction)) = create_store_request(scope, store) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
+    if !require_store(scope, store, true) {
         return;
-    };
-    let Some(store_name) = indexed_db_object_store_name(scope, store) else {
-        rv.set(request.into());
+    }
+    let Some((request, transaction, store_name)) = object_store_operation_common(scope, store) else {
         return;
     };
     if !object_bool_property(scope, transaction, INDEXED_DB_TRANSACTION_STARTED_SLOT)
@@ -100,7 +74,7 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_object_store_clear_callback<
         return;
     }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
+        debug_assert!(false, "started transactions carry a backend handle");
         return;
     };
     execute_object_store_clear_request(scope, request, handle, &store_name);

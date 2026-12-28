@@ -1,6 +1,6 @@
 //! 同一事务里按名字取到的 `IDBObjectStore`、同一仓库里按名字取到的 `IDBIndex` 始终是同一个对象。
 use super::*;
-use crate::context_bootstrap::indexed_db::slots::INDEXED_DB_CHILD_OBJECTS_SLOT;
+use crate::context_bootstrap::indexed_db::slots::{INDEXED_DB_CHILD_OBJECTS_SLOT, INDEXED_DB_DELETED_SLOT};
 
 /// 取 `parent`（事务或对象仓库）上已建过的同名子对象。
 pub(in crate::context_bootstrap::indexed_db) fn cached_idb_child<'s>(
@@ -55,4 +55,24 @@ pub(in crate::context_bootstrap::indexed_db) fn forget_idb_children(
 ) {
     let undefined = v8::undefined(scope);
     set_indexed_db_slot_value(scope, parent, INDEXED_DB_CHILD_OBJECTS_SLOT, undefined.into());
+}
+
+/// 删除仓库或索引时标记网页手里的旧对象；之后同名重建的是另一个对象。
+pub(in crate::context_bootstrap::indexed_db) fn delete_idb_child<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    parent: v8::Local<'s, v8::Object>,
+    name: &str,
+) {
+    if let Some(child) = cached_idb_child(scope, parent, name) {
+        let deleted = v8::Boolean::new(scope, true);
+        set_indexed_db_slot_value(scope, child, INDEXED_DB_DELETED_SLOT, deleted.into());
+    }
+    forget_idb_child(scope, parent, name);
+}
+
+pub(in crate::context_bootstrap::indexed_db) fn idb_object_is_deleted(
+    scope: &mut v8::PinScope<'_, '_>,
+    object: v8::Local<'_, v8::Object>,
+) -> bool {
+    object_hidden_value(scope, object, INDEXED_DB_DELETED_SLOT).is_some_and(|value| value.is_true())
 }

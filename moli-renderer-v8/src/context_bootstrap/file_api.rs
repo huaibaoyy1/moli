@@ -18,10 +18,12 @@ pub(crate) use data_transfer::{
 pub(crate) use data_transfer::{
     data_transfer_clear_data_callback, data_transfer_get_data_callback,
     data_transfer_item_get_as_file_callback, data_transfer_item_list_add_callback,
-    data_transfer_item_list_clear_callback, data_transfer_item_list_item_callback,
+    data_transfer_item_list_clear_callback,
     data_transfer_item_list_remove_callback, data_transfer_item_webkit_get_as_entry_callback,
     data_transfer_set_data_callback, file_system_directory_entry_create_reader_callback,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use data_transfer::data_transfer_item_list_item_callback;
 pub(crate) use data_transfer_string::{
     DataTransferStringCallbackTask, DataTransferStringCallbackTaskEffect,
     data_transfer_item_get_as_string_callback,

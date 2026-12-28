@@ -699,6 +699,8 @@ struct DocumentCompositePrototypeDeclaration {
     writeln: (),
     #[webapi(accessor_property, getter = document_object_getter, data = crate::util::v8str(scope, "fragmentDirective"))]
     fragment_directive: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(accessor_property = "modelContext", getter = crate::context_bootstrap::document_model_context_getter)]
     model_context: (),
     #[webapi(accessor_property = "onpointerrawupdate", getter = crate::native_bridge::element::document_event_handler_getter_function, setter = crate::native_bridge::element::document_event_handler_setter_function, data = v8str(scope, "onpointerrawupdate"))]

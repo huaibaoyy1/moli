@@ -104,7 +104,8 @@ fn key_path_usage_bytes(key_path: &KeyPath) -> u64 {
 fn key_usage_bytes(key: &Key) -> u64 {
     match key {
         Key::String(value) => string_usage_bytes(value),
-        Key::Integer(_) => I64_STORAGE_BYTES,
+        Key::Integer(_) | Key::Number(_) | Key::Date(_) => I64_STORAGE_BYTES,
+        Key::Binary(bytes) => bytes.len() as u64,
         Key::Array(values) => sum_usage(values.iter().map(key_usage_bytes)),
     }
 }

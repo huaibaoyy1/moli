@@ -5,7 +5,6 @@ use crate::webidl;
 fn window_receiver<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: &v8::FunctionCallbackArguments<'s>,
-    member: &'static str,
 ) -> Option<v8::Local<'s, v8::Object>> {
     let receiver = args.this();
     if context_host_ptr_from_window_object(scope, receiver).is_some() {
@@ -13,7 +12,7 @@ fn window_receiver<'s>(
     }
     webidl::throw_type_error(
         scope,
-        &format!("Window.{member} getter called on incompatible receiver."),
+        "Illegal invocation",
     );
     None
 }
@@ -23,7 +22,7 @@ pub(in crate::context_bootstrap) fn window_history_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(receiver) = window_receiver(scope, &args, "history") else {
+    let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
     match object_window_slot_value(scope, receiver, WINDOW_HISTORY_SLOT)
@@ -39,7 +38,7 @@ pub(in crate::context_bootstrap) fn window_navigation_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(receiver) = window_receiver(scope, &args, "navigation") else {
+    let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
     match object_window_slot_value(scope, receiver, WINDOW_NAVIGATION_SLOT)
@@ -55,7 +54,7 @@ pub(in crate::context_bootstrap) fn window_location_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    let Some(receiver) = window_receiver(scope, &args, "location") else {
+    let Some(receiver) = window_receiver(scope, &args) else {
         return;
     };
     let Some(value) = get_private_value(scope, receiver, WINDOW_LOCATION_SLOT)
@@ -64,7 +63,7 @@ pub(in crate::context_bootstrap) fn window_location_getter<'s>(
     else {
         webidl::throw_type_error(
             scope,
-            "Window.location getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         rv.set_null();
         return;
@@ -83,7 +82,7 @@ pub(in crate::context_bootstrap) fn document_location_getter<'s>(
     {
         webidl::throw_type_error(
             scope,
-            "Document.location getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }
@@ -104,7 +103,7 @@ pub(in crate::context_bootstrap) fn document_location_setter<'s>(
     {
         webidl::throw_type_error(
             scope,
-            "Document.location setter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }

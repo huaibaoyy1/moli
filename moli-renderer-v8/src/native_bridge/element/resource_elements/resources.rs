@@ -158,6 +158,7 @@ fn svg_fetch_priority_setter_function<'s>(
     rv.set_undefined();
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 fn svg_image_fetch_priority_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -166,6 +167,7 @@ fn svg_image_fetch_priority_getter_function<'s>(
     svg_fetch_priority_getter_function(scope, args, rv, "SVGImageElement", "image");
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 fn svg_image_fetch_priority_setter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -174,6 +176,7 @@ fn svg_image_fetch_priority_setter_function<'s>(
     svg_fetch_priority_setter_function(scope, args, rv, "SVGImageElement", "image");
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 fn svg_script_fetch_priority_getter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -182,6 +185,7 @@ fn svg_script_fetch_priority_getter_function<'s>(
     svg_fetch_priority_getter_function(scope, args, rv, "SVGScriptElement", "script");
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 fn svg_script_fetch_priority_setter_function<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

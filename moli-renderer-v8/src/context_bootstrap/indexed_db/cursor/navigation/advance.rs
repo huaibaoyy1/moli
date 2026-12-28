@@ -24,29 +24,31 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_continue_callback<'s>
         return;
     };
     let cursor = args.this();
-    let current = cursor_position(scope, cursor);
-    if current < 0 {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
+    if !require_cursor_transaction(scope, cursor, None) {
         return;
     }
+    let Some(current) = require_cursor_position(scope, cursor) else {
+        return;
+    };
     let key = parsed.key.unwrap_or_else(|| v8::undefined(scope).into());
     let target = match parse_idb_key(scope, key) {
+        _ if key.is_null() => None,
         Ok(key) => key,
         Err(_) => {
-            crate::context_bootstrap::throw_dom_exception_value(scope, "the key is not valid.", "DataError");
+            crate::context_bootstrap::throw_dom_exception_value(scope, "The parameter is not a valid key.", "DataError");
             return;
         }
     };
     let direction = cursor_direction_from_cursor(scope, cursor);
     if let Some(target) = &target
-        && let Some(current_key) = cursor_key_at(scope, cursor, current as usize)
+        && let Some(current_key) = cursor_key_at(scope, cursor, current)
         && compare::cursor_direction_cmp(direction, target, &current_key)
             != std::cmp::Ordering::Greater
     {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "the key is not greater than the cursor position.", "DataError");
+        throw_cursor_key_not_after(scope, direction);
         return;
     }
-    let next = next_cursor_position(scope, cursor, current as usize, target.as_ref(), &direction);
+    let next = next_cursor_position(scope, cursor, current, target.as_ref(), &direction);
     let _ = result::enqueue_cursor_result(scope, cursor, next);
     rv.set_undefined();
 }
@@ -59,21 +61,22 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_advance_callback<'s>(
     let Some(parsed) = webidl::parse_args::<IdbCursorAdvanceArgs>(scope, &args) else {
         return;
     };
-    let cursor = args.this();
-    let current = cursor_position(scope, cursor);
-    if current < 0 {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
-        return;
-    }
     let count = parsed.count;
     if count == 0 {
         throw_type_error(
             scope,
-            "Failed to execute 'advance': count must be greater than zero.",
+            "A count argument with value 0 (zero) was supplied, must be greater than 0.",
         );
         return;
     }
-    let next = current as usize + count as usize;
+    let cursor = args.this();
+    if !require_cursor_transaction(scope, cursor, None) {
+        return;
+    }
+    let Some(current) = require_cursor_position(scope, cursor) else {
+        return;
+    };
+    let next = current + count as usize;
     let next = (next < cursor_entries_len(scope, cursor)).then_some(next);
     let _ = result::enqueue_cursor_result(scope, cursor, next);
     rv.set_undefined();

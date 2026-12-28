@@ -148,7 +148,7 @@ fn lightweight_popup_window_name_getter<'s>(
 ) {
     let window = args.this();
     if lightweight_popup_id_from_window(scope, window).is_none() {
-        throw_type_error(scope, "Window.name getter called on incompatible receiver.");
+        throw_type_error(scope, "Illegal invocation");
         return;
     }
     rv.set(v8::String::empty(scope).into());
@@ -168,7 +168,7 @@ fn lightweight_popup_window_name_setter<'s>(
 ) {
     let window = args.this();
     let Some(popup_id) = lightweight_popup_id_from_window(scope, window) else {
-        throw_type_error(scope, "Window.name setter called on incompatible receiver.");
+        throw_type_error(scope, "Illegal invocation");
         return;
     };
     let Some(next) = args.get(0).to_string(scope) else {
@@ -498,27 +498,6 @@ fn popup_document_final_url_with_request_fragment(mut final_url: Url, request_ur
         final_url.set_fragment(Some(fragment));
     }
     final_url
-}
-
-fn enter_active_lightweight_popup_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    mut rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    let Some(popup_id) = lightweight_popup_id_from_value(scope, args.data()) else {
-        rv.set(v8::undefined(scope).into());
-        return;
-    };
-    let previous = enter_lightweight_popup_event_dispatch(scope, popup_id);
-    rv.set(previous);
-}
-
-fn restore_active_lightweight_popup_callback<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    args: v8::FunctionCallbackArguments<'s>,
-    _rv: v8::ReturnValue<'_, v8::Value>,
-) {
-    restore_lightweight_popup_event_dispatch(scope, args.get(0));
 }
 
 fn lightweight_popup_id_from_value(

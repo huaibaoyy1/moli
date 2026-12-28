@@ -110,7 +110,7 @@ pub(in crate::context_bootstrap) fn readable_stream_get_reader_callback<'s>(
     if !is_readable_stream_object(scope, stream) {
         throw_type_error(
             scope,
-            "ReadableStream.getReader called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -186,7 +186,7 @@ pub(in crate::context_bootstrap) fn readable_stream_cancel_callback<'s>(
             scope,
             v8str(
                 scope,
-                "ReadableStream.cancel called on incompatible receiver",
+                "Illegal invocation",
             ),
         );
         if let Some(promise) = rejected_promise_value(scope, error) {
@@ -227,7 +227,7 @@ pub(in crate::context_bootstrap) fn readable_stream_pipe_through_callback<'s>(
     if !is_readable_stream_object(scope, stream) {
         throw_type_error(
             scope,
-            "ReadableStream.pipeThrough called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -501,7 +501,7 @@ pub(in crate::context_bootstrap) fn readable_stream_tee_callback<'s>(
 ) {
     let stream = args.this();
     if !is_readable_stream_object(scope, stream) {
-        throw_type_error(scope, "ReadableStream.tee called on incompatible receiver");
+        throw_type_error(scope, "Illegal invocation");
         return;
     }
     match tee_readable_stream(scope, stream) {
@@ -542,7 +542,7 @@ pub(in crate::context_bootstrap) fn readable_stream_async_iterator_callback<'s>(
     if !is_readable_stream_object(scope, stream) {
         throw_type_error(
             scope,
-            "ReadableStream.values called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }
@@ -617,7 +617,7 @@ pub(in crate::context_bootstrap) fn readable_stream_locked_getter<'s>(
     if !is_readable_stream_object(scope, args.this()) {
         throw_type_error(
             scope,
-            "ReadableStream.locked called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     }

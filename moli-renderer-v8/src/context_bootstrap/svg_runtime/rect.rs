@@ -72,7 +72,7 @@ pub(super) fn create_svg_rect<'s>(
     if !is_svg_root {
         webidl::throw_type_error(
             scope,
-            "SVGSVGElement.createSVGRect called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }
@@ -89,7 +89,7 @@ fn field_for_receiver<'s>(
     args: &v8::FunctionCallbackArguments<'s>,
 ) -> Option<(&'static str, &'static str)> {
     if get_private_value(scope, args.this(), X).is_none() {
-        webidl::throw_type_error(scope, "SVGRect accessor called on incompatible receiver.");
+        webidl::throw_type_error(scope, "Illegal invocation");
         return None;
     }
     callback_data_item(scope, args, FIELDS, "SVGRect fields")

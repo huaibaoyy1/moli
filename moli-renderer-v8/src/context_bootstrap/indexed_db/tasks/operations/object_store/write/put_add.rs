@@ -1,5 +1,8 @@
 use super::*;
 
+/// 在已开始的事务里执行写入，结果写进 `request`。
+///
+/// `serialized` 是调用方已经算好的序列化结果；写入生成的主键后值会变，此时重新序列化。
 pub(in crate::context_bootstrap::indexed_db) fn execute_object_store_write_request<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     store: v8::Local<'s, v8::Object>,
@@ -8,12 +11,13 @@ pub(in crate::context_bootstrap::indexed_db) fn execute_object_store_write_reque
     store_name: &str,
     value: v8::Local<'s, v8::Value>,
     key_value: v8::Local<'s, v8::Value>,
+    serialized: Option<IndexedDbValue>,
     add_only: bool,
 ) {
     let explicit_key = match parse_idb_key(scope, key_value) {
         Ok(key) => key,
         Err(message) => {
-            let error = dom_exception_value(scope, message, "TypeError");
+            let error = dom_exception_value(scope, message, "DataError");
             store_request_error(scope, request, error);
             return;
         }
@@ -32,13 +36,17 @@ pub(in crate::context_bootstrap::indexed_db) fn execute_object_store_write_reque
                 return;
             }
         };
-    let Some(value_bytes) = serialize_js_value(scope, prepared.value) else {
-        return;
+    let value_bytes = match serialized {
+        Some(bytes) if prepared.value.strict_equals(value) => bytes,
+        _ => match serialize_js_value(scope, prepared.value) {
+            Some(bytes) => bytes,
+            None => return,
+        },
     };
     let Some(primary_key) = prepared.key.clone() else {
         let error = dom_exception_value(
             scope,
-            "Failed to execute the operation: a key is required for stores without autoIncrement.",
+            "The object store uses out-of-line keys and has no key generator and the key parameter was not provided.",
             "DataError",
         );
         store_request_error(scope, request, error);

@@ -19,12 +19,13 @@ use super::{
         event_target_getter_function, event_time_stamp_getter_function, event_type_getter_function,
         focus_event_related_target_getter_function, form_data_event_form_data_getter_function,
         message_event_init_callback, mouse_event_related_target_getter_function,
-        pointer_event_get_predicted_events_callback, submit_event_agent_invoked_getter_function,
-        submit_event_respond_with_callback, submit_event_submitter_getter_function,
+        pointer_event_get_predicted_events_callback, submit_event_submitter_getter_function,
         track_event_track_getter_function, ui_event_pseudo_target_getter_function,
     },
     specs::ConstructorSpec,
 };
+#[cfg(any(test, feature = "test-support"))]
+use super::events::{submit_event_agent_invoked_getter_function, submit_event_respond_with_callback};
 use crate::web_api_interfaces;
 use crate::window_host;
 use moli_webapi_declare::{WebApiFunctionTemplate, WebApiFunctionTemplateDeclaration};
@@ -148,8 +149,12 @@ struct TrackEventTemplateAccessorsDeclaration {
 struct SubmitEventTemplateAccessorsDeclaration {
     #[webapi(enumerable, accessor_property, getter = submit_event_submitter_getter_function)]
     submitter: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(enumerable, accessor_property = "agentInvoked", getter = submit_event_agent_invoked_getter_function)]
     agent_invoked: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(enumerable, method = "respondWith", length = 1, callback = submit_event_respond_with_callback)]
     respond_with: (),
 }

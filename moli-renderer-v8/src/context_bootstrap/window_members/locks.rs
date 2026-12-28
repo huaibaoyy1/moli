@@ -209,8 +209,8 @@ fn read_options<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::V
 
 /// `LockManager.request(name[, options], callback)`；同步抛出的异常由声明层转为被拒绝的 Promise。
 pub(in crate::context_bootstrap) fn request_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
-    if !web_api_interfaces::LockManager::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     if args.length() < 2 { moli_webapi_declare::__private::throw_missing_arguments(scope, 2, args.length()); return; }
+    if !web_api_interfaces::LockManager::is_instance(scope, args.this()) { throw_type_error(scope, "Illegal invocation"); return; }
     let Some(name) = args.get(0).to_string(scope).map(|name| name.to_rust_string_lossy(scope)) else { return; };
     // 重载按实参个数选择：两个实参时第二个是回调，否则依次为选项与回调。
     let callback_index = if args.length() == 2 { 1 } else { 2 };

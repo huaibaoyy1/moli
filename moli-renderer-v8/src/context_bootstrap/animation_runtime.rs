@@ -204,7 +204,7 @@ fn animation_id_getter_callback<'s>(
     if get_private_value(scope, args.this(), ANIMATION_PLAY_STATE_SLOT).is_none() {
         throw_type_error(
             scope,
-            "Animation.id getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }
@@ -225,7 +225,7 @@ fn animation_id_setter_callback<'s>(
     if get_private_value(scope, args.this(), ANIMATION_PLAY_STATE_SLOT).is_none() {
         throw_type_error(
             scope,
-            "Animation.id setter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     }
@@ -374,39 +374,39 @@ fn keyframe_effect_set_keyframes_callback<'s>(
 }
 
 fn animation_playback_rate_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !require_animation_receiver(scope, args.this(), "playbackRate getter") { return; }
+    if !require_animation_receiver(scope, args.this()) { return; }
     rv.set(get_private_value(scope, args.this(), ANIMATION_PLAYBACK_RATE_SLOT).unwrap_or_else(|| v8::Number::new(scope, 1.0).into()));
 }
 
 fn animation_playback_rate_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
-    if !require_animation_receiver(scope, args.this(), "playbackRate setter") { return; }
+    if !require_animation_receiver(scope, args.this()) { return; }
     let value = args.get(0).number_value(scope).unwrap_or(f64::NAN);
     set_private_value(scope, args.this(), ANIMATION_PLAYBACK_RATE_SLOT, v8::Number::new(scope, value).into());
 }
 
-fn keyframe_effect_receiver<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>, member: &str) -> bool {
+fn keyframe_effect_receiver<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8::Local<'s, v8::Object>) -> bool {
     if web_api_interfaces::KeyframeEffect::is_instance(scope, receiver) { return true; }
-    throw_type_error(scope, &format!("KeyframeEffect.{member} called on incompatible receiver."));
+    throw_type_error(scope, "Illegal invocation");
     false
 }
 
 fn keyframe_effect_target_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !keyframe_effect_receiver(scope, args.this(), "target getter") { return; }
+    if !keyframe_effect_receiver(scope, args.this()) { return; }
     rv.set(get_private_value(scope, args.this(), KEYFRAME_EFFECT_TARGET_SLOT).unwrap_or_else(|| v8::null(scope).into()));
 }
 
 fn keyframe_effect_target_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
-    if !keyframe_effect_receiver(scope, args.this(), "target setter") { return; }
+    if !keyframe_effect_receiver(scope, args.this()) { return; }
     set_private_value(scope, args.this(), KEYFRAME_EFFECT_TARGET_SLOT, if args.get(0).is_null_or_undefined() { v8::null(scope).into() } else { args.get(0) });
 }
 
 fn keyframe_effect_composite_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
-    if !keyframe_effect_receiver(scope, args.this(), "composite getter") { return; }
+    if !keyframe_effect_receiver(scope, args.this()) { return; }
     rv.set(get_private_value(scope, args.this(), KEYFRAME_EFFECT_COMPOSITE_SLOT).unwrap_or_else(|| v8str(scope, "replace").into()));
 }
 
 fn keyframe_effect_composite_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'_, v8::Value>) {
-    if !keyframe_effect_receiver(scope, args.this(), "composite setter") { return; }
+    if !keyframe_effect_receiver(scope, args.this()) { return; }
     let value = args.get(0).to_string(scope).map(|s| s.to_rust_string_lossy(scope)).unwrap_or_else(|| "replace".to_owned());
     let string = v8::String::new(scope, &value).unwrap_or_else(|| v8str(scope, "replace"));
     set_private_value(scope, args.this(), KEYFRAME_EFFECT_COMPOSITE_SLOT, string.into());
@@ -436,14 +436,13 @@ fn initialize_animation_object<'s>(
 fn require_animation_receiver<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
-    member: &str,
 ) -> bool {
     if web_api_interfaces::Animation::is_instance(scope, receiver) {
         return true;
     }
     throw_type_error(
         scope,
-        &format!("Animation.{member} called on incompatible receiver."),
+        "Illegal invocation",
     );
     false
 }
@@ -453,7 +452,7 @@ pub(super) fn animation_play_state_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "playState getter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     rv.set(animation_play_state_value(scope, args.this()));
@@ -464,7 +463,7 @@ pub(super) fn animation_pending_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "pending getter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     rv.set(animation_pending_value(scope));
@@ -475,7 +474,7 @@ pub(super) fn animation_ready_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "ready getter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     rv.set(animation_ready_value(scope, args.this()));
@@ -486,7 +485,7 @@ pub(super) fn animation_finished_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "finished getter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     rv.set(animation_finished_value(scope, args.this()));
@@ -497,7 +496,7 @@ pub(super) fn animation_effect_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "effect getter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     rv.set(animation_slot_value(
@@ -512,7 +511,7 @@ pub(super) fn animation_effect_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "effect setter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     set_animation_effect_value(scope, args.this(), args.get(0));
@@ -524,7 +523,7 @@ pub(super) fn animation_timeline_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "timeline getter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     rv.set(animation_slot_value(
@@ -539,7 +538,7 @@ pub(super) fn animation_timeline_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "timeline setter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     set_animation_timeline_value(scope, args.this(), args.get(0));
@@ -551,7 +550,7 @@ pub(super) fn animation_start_time_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "startTime getter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     rv.set(animation_slot_value(
@@ -566,7 +565,7 @@ pub(super) fn animation_start_time_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "startTime setter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     set_animation_start_time_value(scope, args.this(), args.get(0));
@@ -578,7 +577,7 @@ pub(super) fn animation_onfinish_getter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "onfinish getter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     rv.set(animation_slot_value(
@@ -593,7 +592,7 @@ pub(super) fn animation_onfinish_setter<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
-    if !require_animation_receiver(scope, args.this(), "onfinish setter") {
+    if !require_animation_receiver(scope, args.this()) {
         return;
     }
     set_animation_onfinish_value(scope, args.this(), args.get(0));

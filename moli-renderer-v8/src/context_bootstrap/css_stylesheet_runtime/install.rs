@@ -110,6 +110,7 @@ pub(in crate::context_bootstrap) fn install_css_stylesheet_template_bindings<'s>
             CssMediaRulePrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "CSSSupportsRule" => {
+            #[cfg(any(test, feature = "test-support"))]
             CssSupportsRulePrototypeDeclaration::initialize_prototype_template(scope, prototype);
         }
         "CSSContainerRule" => {

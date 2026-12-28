@@ -125,7 +125,7 @@ pub(crate) fn window_get_computed_style_callback<'s>(
     let Some(host_ptr) = context_host_ptr_from_window_object(scope, args.this()) else {
         throw_type_error(
             scope,
-            "Failed to execute 'getComputedStyle' on 'Window': Illegal invocation.",
+            "Illegal invocation",
         );
         return;
     };

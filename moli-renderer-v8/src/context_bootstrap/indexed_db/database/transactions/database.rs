@@ -1,14 +1,41 @@
 use super::*;
 use crate::context_bootstrap::indexed_db::schedule_indexed_db_transaction_deactivation_after_microtask_checkpoint;
 use crate::webidl;
-use moli_indexeddb::parse_regular_transaction_mode;
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "IDBDatabase.transaction")]
 struct IdbDatabaseTransactionArgs<'s> {
     #[webidl(required, name = "storeNames")]
     store_names: v8::Local<'s, v8::Value>,
-    mode: Option<String>,
+    #[webidl(index = 1, converter = "enum", default = IdbTransactionModeWebIdl::Readonly)]
+    mode: IdbTransactionModeWebIdl,
+    #[webidl(index = 2, dictionary)]
+    options: IdbTransactionOptions,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, webidl::WebIdlEnum)]
+#[webidl(name = "IDBTransactionMode")]
+enum IdbTransactionModeWebIdl {
+    Readonly,
+    Readwrite,
+    Versionchange,
+}
+
+/// 持久性提示，由 `IDBTransaction.durability` 原样读回；不影响实际提交方式。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, webidl::WebIdlEnum)]
+#[webidl(name = "IDBTransactionDurability")]
+enum IdbTransactionDurability {
+    #[default]
+    Default,
+    Strict,
+    Relaxed,
+}
+
+#[derive(Default, webidl::WebIdlDictionary)]
+#[webidl(prefix = "IDBTransactionOptions")]
+struct IdbTransactionOptions {
+    #[webidl(converter = "enum", default = IdbTransactionDurability::Default)]
+    durability: IdbTransactionDurability,
 }
 
 pub(in crate::context_bootstrap::indexed_db) fn idb_database_transaction_callback<'s>(
@@ -31,12 +58,47 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_transaction_callbac
             return;
         }
     };
-    let mode = match parse_regular_transaction_mode(parsed.mode.as_deref()) {
-        Ok(mode) => mode,
-        Err(_) => {
-            throw_type_error(scope, "Failed to execute 'transaction': unsupported mode.");
+    let upgrading = object_property_as_object(
+        scope,
+        database,
+        INDEXED_DB_DATABASE_UPGRADE_TRANSACTION_SLOT,
+    )
+    .is_some();
+    let closing =
+        object_bool_property(scope, database, INDEXED_DB_DATABASE_CLOSED_SLOT).unwrap_or(false);
+    let problem = if upgrading {
+        Some(("A version change transaction is running.", "InvalidStateError"))
+    } else if closing {
+        Some(("The database connection is closing.", "InvalidStateError"))
+    } else if store_names.is_empty() {
+        Some(("The storeNames parameter was empty.", "InvalidAccessError"))
+    } else if store_names
+        .iter()
+        .any(|name| object_store_info_from_database_metadata(scope, database, name).is_none())
+    {
+        Some(("One of the specified object stores was not found.", "NotFoundError"))
+    } else {
+        None
+    };
+    if let Some((message, error_name)) = problem {
+        crate::context_bootstrap::throw_dom_exception_value(scope, message, error_name);
+        return;
+    }
+    let mode = match parsed.mode {
+        IdbTransactionModeWebIdl::Readonly => TransactionMode::ReadOnly,
+        IdbTransactionModeWebIdl::Readwrite => TransactionMode::ReadWrite,
+        IdbTransactionModeWebIdl::Versionchange => {
+            throw_type_error(
+                scope,
+                "The mode provided ('versionchange') is not one of 'readonly' or 'readwrite'.",
+            );
             return;
         }
+    };
+    let durability = match parsed.options.durability {
+        IdbTransactionDurability::Default => None,
+        IdbTransactionDurability::Strict => Some("strict"),
+        IdbTransactionDurability::Relaxed => Some("relaxed"),
     };
     if mode == TransactionMode::ReadWrite {
         let db_key = object_string_property(scope, database, INDEXED_DB_DATABASE_KEY_SLOT)
@@ -61,12 +123,10 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_transaction_callbac
                         scope,
                         transaction,
                     );
-                    rv.set(transaction.into());
+                    remember_durability(scope, transaction, durability);
+            rv.set(transaction.into());
                 }
-                Err(error) => {
-                    let error = request_error_object(scope, &error);
-                    scope.throw_exception(error);
-                }
+                Err(error) => throw_backend_error(scope, &error),
             }
             return;
         }
@@ -78,7 +138,8 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_transaction_callbac
         };
         register_readwrite_transaction(scope, transaction);
         schedule_indexed_db_transaction_deactivation_after_microtask_checkpoint(scope, transaction);
-        rv.set(transaction.into());
+        remember_durability(scope, transaction, durability);
+            rv.set(transaction.into());
         return;
     }
     match with_indexed_db_manager(scope, |manager| {
@@ -99,12 +160,20 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_transaction_callbac
                 scope,
                 transaction,
             );
+            remember_durability(scope, transaction, durability);
             rv.set(transaction.into());
         }
-        Err(error) => {
-            let error = request_error_object(scope, &error);
-            scope.throw_exception(error);
-        }
+        Err(error) => throw_backend_error(scope, &error),
+    }
+}
+
+fn remember_durability(
+    scope: &mut v8::PinScope<'_, '_>,
+    transaction: v8::Local<'_, v8::Object>,
+    durability: Option<&'static str>,
+) {
+    if let Some(value) = durability.and_then(|value| v8_string(scope, value)) {
+        set_indexed_db_slot_value(scope, transaction, INDEXED_DB_TRANSACTION_DURABILITY_SLOT, value.into());
     }
 }
 

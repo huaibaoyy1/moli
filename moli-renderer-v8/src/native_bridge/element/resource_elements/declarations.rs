@@ -40,6 +40,8 @@ pub(super) struct HtmlScriptElementPrototypeDeclaration {
 #[derive(WebApiFunctionTemplate)]
 #[webapi(interface = web_api_interfaces::SVGScriptElement)]
 pub(super) struct SvgScriptElementPrototypeDeclaration {
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(
         accessor_property = "fetchPriority",
         getter = svg_script_fetch_priority_getter_function,
@@ -85,6 +87,8 @@ pub(super) struct SvgImageElementPrototypeDeclaration {
     href: (),
     #[webapi(method, enumerable, length = 0, callback = crate::context_bootstrap::bulk_surface::bulk_method_callback, data = v8str(scope, "SVGImageElement"), returns_promise)]
     decode: (),
+    /// Chrome 156 没有该成员，只在测试构建里安装；Chrome 正式提供后去掉条件。
+    #[cfg(any(test, feature = "test-support"))]
     #[webapi(accessor_property = "fetchPriority", getter = svg_image_fetch_priority_getter_function, setter = svg_image_fetch_priority_setter_function)]
     fetch_priority: (),
 }

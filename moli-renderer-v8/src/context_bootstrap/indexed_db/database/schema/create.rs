@@ -1,7 +1,7 @@
 use super::common::version_change_transaction;
 use super::*;
 use crate::webidl;
-use moli_indexeddb::{ObjectStoreOptionsValidationError, validate_object_store_options};
+use moli_indexeddb::validate_object_store_options;
 
 #[derive(webidl::WebIdlArgs)]
 #[webidl(prefix = "IDBDatabase.createObjectStore")]
@@ -32,14 +32,26 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_create_object_store
     let name = parsed.name;
     let key_path = parsed.options.key_path;
     let auto_increment = parsed.options.auto_increment;
-    if let Err(error) = validate_object_store_options(key_path.as_ref(), auto_increment) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, create_object_store_options_error_message(error), "InvalidAccessError");
-        return;
-    }
     let database = args.this();
     let Some(transaction) = version_change_transaction(scope, database) else {
         return;
     };
+    let problem = if key_path.as_ref().is_some_and(|path| !path.is_valid()) {
+        Some(("The keyPath option is not a valid key path.", "SyntaxError"))
+    } else if object_store_info_from_database_metadata(scope, database, &name).is_some() {
+        Some(("An object store with the specified name already exists.", "ConstraintError"))
+    } else if validate_object_store_options(key_path.as_ref(), auto_increment).is_err() {
+        Some((
+            "The autoIncrement option was set but the keyPath option was empty or an array.",
+            "InvalidAccessError",
+        ))
+    } else {
+        None
+    };
+    if let Some((message, error_name)) = problem {
+        crate::context_bootstrap::throw_dom_exception_value(scope, message, error_name);
+        return;
+    }
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
         rv.set_undefined();
         return;
@@ -70,22 +82,6 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_database_create_object_store
                 rv.set_undefined();
             }
         }
-        Err(error) => {
-            let error = request_error_object(scope, &error);
-            scope.throw_exception(error);
-        }
-    }
-}
-
-fn create_object_store_options_error_message(
-    error: ObjectStoreOptionsValidationError,
-) -> &'static str {
-    match error {
-        ObjectStoreOptionsValidationError::AutoIncrementEmptyKeyPath => {
-            "Failed to execute 'createObjectStore': autoIncrement cannot be used with an empty keyPath."
-        }
-        ObjectStoreOptionsValidationError::AutoIncrementSequenceKeyPath => {
-            "Failed to execute 'createObjectStore': autoIncrement cannot be used with a sequence keyPath."
-        }
+        Err(error) => throw_backend_error(scope, &error),
     }
 }

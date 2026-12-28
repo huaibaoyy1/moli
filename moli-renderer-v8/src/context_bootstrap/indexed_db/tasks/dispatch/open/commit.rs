@@ -44,7 +44,7 @@ pub(super) fn commit_upgrade_transaction<'s>(
                 INDEXED_DB_DATABASE_UPGRADE_TRANSACTION_SLOT,
                 v8::null(scope).into(),
             );
-            let _ = dispatch_idb_named_event(scope, transaction, "complete", |_, _| {});
+            let _ = dispatch_idb_named_event(scope, transaction, "complete");
             release_indexed_db_transaction_dispatch_refs(scope, transaction);
             true
         }
@@ -75,9 +75,9 @@ fn finish_failed_upgrade_commit<'s>(
         "readyState",
         done,
     );
-    let _ = dispatch_idb_named_event(scope, transaction, "error", |_, _| {});
+    let _ = dispatch_idb_named_event(scope, transaction, "abort");
     release_indexed_db_transaction_dispatch_refs(scope, transaction);
-    let _ = dispatch_idb_named_event(scope, request, "error", |_, _| {});
+    let _ = dispatch_idb_named_event(scope, request, "error");
     release_request_dispatch_refs(scope, request);
     false
 }

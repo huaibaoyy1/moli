@@ -20,6 +20,7 @@ pub(super) fn try_dispatch_object_store_write_operation<'s>(
                 &operation.store_name,
                 value,
                 key,
+                None,
                 *add_only,
             );
         }

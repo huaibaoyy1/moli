@@ -87,7 +87,7 @@ fn enqueue_iterator_operation<'s>(
 ) {
     let Some(queue) = stream_slot_array(scope, iterator, READABLE_STREAM_ITERATOR_OPERATIONS_SLOT)
     else {
-        reject_iterator_method(scope, rv);
+        reject_iterator_method(scope, rv, kind);
         return;
     };
     let (promise, pending) =
@@ -113,14 +113,13 @@ fn enqueue_iterator_operation<'s>(
 fn reject_iterator_method<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     rv: &mut v8::ReturnValue<'_, v8::Value>,
+    kind: IteratorOperationKind,
 ) {
-    let error = moli_v8_util::type_error(
-        scope,
-        v8str(
-            scope,
-            "ReadableStream async iterator method called on incompatible receiver",
-        ),
-    );
+    let message = match kind {
+        IteratorOperationKind::Next => "Failed to execute 'next' on 'AsyncIterator_ReadableStream': Illegal invocation",
+        IteratorOperationKind::Return => "Failed to execute 'return' on 'AsyncIterator_ReadableStream': Illegal invocation",
+    };
+    let error = moli_v8_util::type_error(scope, v8str(scope, message));
     if let Some(promise) = rejected_promise_value(scope, error) {
         rv.set(promise);
     }

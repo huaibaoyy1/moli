@@ -201,7 +201,7 @@ fn dom_exception_receiver<'s>(
     } else {
         throw_type_error(
             scope,
-            "DOMException getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         None
     }
@@ -214,7 +214,7 @@ fn dom_error_receiver<'s>(
     if web_api_interfaces::DOMError::is_instance(scope, receiver) {
         Some(receiver)
     } else {
-        throw_type_error(scope, "DOMError getter called on incompatible receiver.");
+        throw_type_error(scope, "Illegal invocation");
         None
     }
 }
@@ -375,7 +375,7 @@ fn dom_exception_subclass_receiver<'s>(
     } else {
         throw_type_error(
             scope,
-            &format!("{interface_name} getter called on incompatible receiver."),
+            "Illegal invocation",
         );
         None
     }

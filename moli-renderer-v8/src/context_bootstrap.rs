@@ -1054,6 +1054,7 @@ pub(crate) use selection_surface::document_get_selection_callback;
 pub(crate) use view_transition_runtime::{
     document_active_view_transition_getter, document_start_view_transition_callback,
 };
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use web_mcp::model_context_getter as document_model_context_getter;
 
 pub(crate) use svg_runtime::svg_box_animated_length_getter;

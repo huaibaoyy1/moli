@@ -120,6 +120,12 @@ fn global_attributes(spec: GlobalSpec) -> v8::PropertyAttribute {
 /// 需要用户手势的 Window 方法：脚本调用没有手势，返回以 Chrome 原文拒绝的 Promise；回调数据是方法名。
 fn gesture_gated_method<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let method = args.data().to_rust_string_lossy(scope);
+    if !super::is_window_receiver(scope, args.this()) {
+        let message = crate::util::v8_string(scope, &format!("Failed to execute '{method}' on 'Window': Illegal invocation")).unwrap_or_else(|| v8::String::empty(scope));
+        let error = moli_v8_util::type_error(scope, message);
+        if let Some(promise) = super::stream_adapter::rejected_promise_value(scope, error) { rv.set(promise); }
+        return;
+    }
     let (name, message) = match method.as_str() {
         "queryLocalFonts" => ("SecurityError", "User activation is required.".to_owned()),
         "getScreenDetails" => ("NotAllowedError", "Transient activation is required to request permission.".to_owned()),
@@ -135,6 +141,7 @@ fn global_method<'s>(
     args: v8::FunctionCallbackArguments<'s>,
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
+    if !super::window_receiver::require_window_receiver(scope, args.this()) { return; }
     let required = v8::Local::<v8::Int32>::try_from(args.data()).map_or(0, |count| count.value());
     if args.length() < required {
         moli_webapi_declare::__private::throw_missing_arguments(scope, required, args.length());

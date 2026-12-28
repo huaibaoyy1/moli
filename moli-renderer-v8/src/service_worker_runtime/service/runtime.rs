@@ -363,15 +363,29 @@ fn registration_ready_to_activate_locked(
         && active_version.pending_activation_fetch_events.is_empty()
 }
 
+/// 推送订阅地址，形状与 Chrome 使用的 FCM 地址一致；同一进程内同一注册始终得到同一地址。
+///
+/// shortcut: 没有接入真实推送服务，往该地址发消息收不到；需要真实推送时改为向 FCM 注册。
+fn push_subscription_endpoint(registration_id: ServiceWorkerRegistrationId) -> String {
+    use std::hash::{BuildHasher, RandomState};
+    static SEED: std::sync::OnceLock<RandomState> = std::sync::OnceLock::new();
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let seed = SEED.get_or_init(RandomState::new);
+    let token = |salt: u64, length: u64| {
+        (0..length)
+            .map(|index| seed.hash_one((registration_id.as_u64(), salt, index)))
+            .map(|hash| char::from(ALPHABET[(hash & 63) as usize]))
+            .collect::<String>()
+    };
+    format!("https://fcm.googleapis.com/fcm/send/{}:APA91b{}", token(0, 11), token(1, 134))
+}
+
 fn service_worker_push_subscription_snapshot(
     registration_id: ServiceWorkerRegistrationId,
     user_visible_only: bool,
 ) -> ServiceWorkerPushSubscriptionSnapshot {
     ServiceWorkerPushSubscriptionSnapshot {
-        endpoint: format!(
-            "https://moli.invalid/service-worker/push/{}",
-            registration_id.as_u64()
-        ),
+        endpoint: push_subscription_endpoint(registration_id),
         user_visible_only,
     }
 }

@@ -54,29 +54,33 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_update_callback<'s>(
         return;
     };
     let cursor = args.this();
-    if object_bool_property(scope, cursor, INDEXED_DB_CURSOR_KEY_ONLY_SLOT).unwrap_or(false) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor does not expose values.", "InvalidStateError");
+    if !require_cursor_transaction(
+        scope,
+        cursor,
+        Some("The record may not be updated inside a read-only transaction."),
+    ) {
         return;
     }
-    let Some(position) = cursor_current_position(scope, cursor) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
+    let Some(position) = require_cursor_position(scope, cursor) else {
         return;
     };
-    let Some((request, handle, store_name)) = create_cursor_request(scope, cursor) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
+    if object_bool_property(scope, cursor, INDEXED_DB_CURSOR_KEY_ONLY_SLOT).unwrap_or(false) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is a key cursor.", "InvalidStateError");
         return;
-    };
+    }
     let Some(value_bytes) = serialize_js_value(scope, parsed.value) else {
         return;
     };
     let Some(primary_key) = cursor_primary_key_at(scope, cursor, position) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
         return;
     };
     if !cursor_update_preserves_primary_key(scope, cursor, parsed.value, &primary_key) {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "the value changes the effective key.", "DataError");
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The effective object store of this cursor uses in-line keys and evaluating the key path of the value parameter results in a different value than the cursor's effective key.", "DataError");
         return;
     }
+    let Some((request, handle, store_name)) = create_cursor_request(scope, cursor) else {
+        return;
+    };
     let quota_check = match cursor_store_object(scope, cursor)
         .and_then(|store| storage_bucket_quota_check_for_object_store(scope, store))
     {

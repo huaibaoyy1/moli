@@ -280,7 +280,7 @@ fn processing_instruction_target_getter_callback<'a>(
             else {
                 webidl::throw_type_error(
                     scope,
-                    "ProcessingInstruction.target getter called on incompatible receiver.",
+                    "Illegal invocation",
                 );
                 rv.set_undefined();
                 return;
@@ -293,7 +293,7 @@ fn processing_instruction_target_getter_callback<'a>(
             else {
                 webidl::throw_type_error(
                     scope,
-                    "ProcessingInstruction.target getter called on incompatible receiver.",
+                    "Illegal invocation",
                 );
                 rv.set_undefined();
                 return;

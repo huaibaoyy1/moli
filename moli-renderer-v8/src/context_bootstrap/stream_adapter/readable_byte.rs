@@ -1571,7 +1571,7 @@ pub(in crate::context_bootstrap) fn readable_stream_byob_request_view_getter<'s>
     else {
         throw_type_error(
             scope,
-            "ReadableStreamBYOBRequest.view called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };

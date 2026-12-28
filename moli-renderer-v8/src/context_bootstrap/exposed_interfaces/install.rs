@@ -153,6 +153,7 @@ pub(crate) fn filter_window_exposed_interfaces(
                 })?;
         }
     }
+    #[cfg(any(test, feature = "test-support"))]
     crate::context_bootstrap::web_mcp::filter_exposure(scope, secure_context)?;
     Ok(())
 }

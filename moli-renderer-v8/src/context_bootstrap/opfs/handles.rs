@@ -159,6 +159,7 @@ fn file_system_handle_is_same_entry_callback<'s>(
     );
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 fn file_system_handle_get_unique_id_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,
@@ -258,6 +259,7 @@ fn file_system_file_move_callback<'s>(
     file_system_handle_move_callback(scope, args, rv, EntryKind::File);
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 fn file_system_directory_move_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

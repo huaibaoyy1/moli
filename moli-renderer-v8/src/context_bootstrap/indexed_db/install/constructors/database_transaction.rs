@@ -6,7 +6,7 @@ use crate::context_bootstrap::indexed_db::slots::{
     INDEXED_DB_DATABASE_ON_ABORT_SLOT, INDEXED_DB_DATABASE_ON_CLOSE_SLOT,
     INDEXED_DB_DATABASE_ON_ERROR_SLOT, INDEXED_DB_DATABASE_ON_VERSION_CHANGE_SLOT,
     INDEXED_DB_DATABASE_VERSION_SLOT, INDEXED_DB_TRANSACTION_DATABASE_SLOT,
-    INDEXED_DB_TRANSACTION_ERROR_SLOT, INDEXED_DB_TRANSACTION_MODE_SLOT,
+    INDEXED_DB_TRANSACTION_DURABILITY_SLOT, INDEXED_DB_TRANSACTION_ERROR_SLOT, INDEXED_DB_TRANSACTION_MODE_SLOT,
     INDEXED_DB_TRANSACTION_OBJECT_STORE_NAMES_SLOT, INDEXED_DB_TRANSACTION_ON_ABORT_SLOT,
     INDEXED_DB_TRANSACTION_ON_COMPLETE_SLOT, INDEXED_DB_TRANSACTION_ON_ERROR_SLOT,
 };
@@ -45,7 +45,7 @@ struct IdbTransactionPrototypeDeclaration {
     object_store_names: (),
     #[webapi(accessor_property, getter = idb_transaction_attribute_getter, data = crate::util::callback_data_index_value(scope, 1))]
     mode: (),
-    #[webapi(accessor_property, getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "IDBTransaction"))]
+    #[webapi(accessor_property, getter = idb_transaction_durability_getter)]
     durability: (),
     #[webapi(accessor_property, getter = idb_transaction_attribute_getter, data = crate::util::callback_data_index_value(scope, 2))]
     db: (),
@@ -92,6 +92,11 @@ fn idb_transaction_attribute_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: 
     if !web_api_interfaces::IDBTransaction::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
     let Some(slot) = crate::util::callback_data_item(scope, &args, IDB_TRANSACTION_ATTRIBUTE_SLOTS, "IDBTransaction attribute") else { rv.set_undefined(); return; };
     rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), slot).unwrap_or_else(|| v8::undefined(scope).into()));
+}
+
+fn idb_transaction_durability_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    if !web_api_interfaces::IDBTransaction::is_instance(scope, args.this()) { crate::webidl::throw_type_error(scope, "Illegal invocation"); return; }
+    rv.set(crate::context_bootstrap::indexed_db::object_hidden_value(scope, args.this(), INDEXED_DB_TRANSACTION_DURABILITY_SLOT).unwrap_or_else(|| crate::util::v8str(scope, "default").into()));
 }
 
 fn idb_database_handler_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {

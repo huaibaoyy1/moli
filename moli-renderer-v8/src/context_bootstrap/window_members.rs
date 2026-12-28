@@ -5,7 +5,7 @@ use anyhow::{Result, anyhow};
 use moli_webapi_declare::{WebApiObject, v8};
 
 use super::shared::{SIMPLE_EVENT_TARGET_ORDERED_HANDLERS_SLOT, SIMPLE_EVENT_TARGET_SLOT, throw_error};
-use super::window_receiver::is_window_receiver;
+use super::window_receiver::require_window_receiver;
 use crate::util::{get_private_value, set_private_value, throw_type_error, v8_string, v8str};
 use crate::web_api_interfaces;
 
@@ -47,7 +47,7 @@ struct StyleMediaPrototypeDeclaration {
 /// 读取成员；data 为属性名，非 Window receiver 抛 TypeError，对象在 Window 自己的 Realm 中创建。
 pub(super) fn member_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let window = args.this();
-    if !is_window_receiver(scope, window) { throw_type_error(scope, "Illegal invocation"); return; }
+    if !require_window_receiver(scope, window) { return; }
     let name = args.data().to_rust_string_lossy(scope);
     match name.as_str() {
         "originAgentCluster" | "offscreenBuffering" => { rv.set_bool(true); return; }
@@ -66,6 +66,7 @@ pub(super) fn member_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Func
 
 /// 可替换成员的 setter：以普通数据属性覆盖访问器，保留原来的可枚举性。
 pub(super) fn member_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, _rv: v8::ReturnValue<'s, v8::Value>) {
+    if !require_window_receiver(scope, args.this()) { return; }
     let name = args.data().to_rust_string_lossy(scope);
     let Some(key) = v8_string(scope, &name) else { return; };
     let attributes = if name == "offscreenBuffering" { v8::PropertyAttribute::DONT_ENUM } else { v8::PropertyAttribute::NONE };

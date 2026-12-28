@@ -125,5 +125,5 @@ pub(crate) fn idb_event_target_dispatch_event_callback<'s>(
         return;
     }
     let dispatched = dispatch_idb_event_object(scope, target, event);
-    rv.set(v8::Boolean::new(scope, dispatched).into());
+    rv.set_bool(!dispatched.canceled);
 }

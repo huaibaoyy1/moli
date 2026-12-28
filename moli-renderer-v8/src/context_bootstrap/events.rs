@@ -35,6 +35,7 @@ const SUBMIT_EVENT_SUBMITTER_SLOT: &str = "__moliSubmitEventSubmitter";
 const SUBMIT_EVENT_AGENT_INVOKED_SLOT: &str = "__moliSubmitEventAgentInvoked";
 const SUBMIT_EVENT_RESPONSE_SLOT: &str = "__moliSubmitEventResponse";
 pub(crate) use submit::{mark_agent_submit_event, take_submit_event_response};
+#[cfg(any(test, feature = "test-support"))]
 pub(super) use submit::{
     submit_event_agent_invoked_getter_function, submit_event_respond_with_callback,
 };
@@ -471,7 +472,7 @@ pub(super) use base::{
     event_composed_getter_function, event_constructor_callback,
     event_current_target_getter_function, event_default_prevented_getter_function,
     event_event_phase_getter_function, event_src_element_getter_function,
-    event_target_getter_function, event_type_getter_function, set_event_dispatch_fields,
+    event_target_getter_function, event_type_getter_function, set_event_current_target, set_event_dispatch_fields,
     set_event_initialized,
 };
 pub(in crate::context_bootstrap) use init::parse_event_init;

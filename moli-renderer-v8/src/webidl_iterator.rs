@@ -562,7 +562,7 @@ fn snapshot_webidl_iterator_next_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "WebIDL iterator next called on an incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -605,7 +605,7 @@ fn native_collection_webidl_iterator_next_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "WebIDL collection iterator next called on an incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };

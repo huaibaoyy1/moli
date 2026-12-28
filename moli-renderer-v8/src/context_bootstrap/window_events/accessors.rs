@@ -15,7 +15,7 @@ fn require_window_receiver<'s>(
     }
     webidl::throw_type_error(
         scope,
-        "Window event handler called on incompatible receiver.",
+        "Illegal invocation",
     );
     false
 }

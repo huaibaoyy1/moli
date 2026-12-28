@@ -130,7 +130,7 @@ pub(super) fn window_receiver<'s>(
     if super::super::window_receiver::is_window_receiver(scope, receiver) {
         return Some(receiver);
     }
-    webidl::throw_type_error(scope, "Window getter called on incompatible receiver.");
+    webidl::throw_type_error(scope, "Illegal invocation");
     None
 }
 

@@ -1393,13 +1393,27 @@ fn unsigned_long_long(value: f64) -> u64 {
     }
 }
 
+/// 按原值挑选错误种类，依次为越界、`NaN`、无穷大；三者在 Chrome 里文字不同。
+fn enforce_range_kind(value: f64, [outside, nan, infinite]: [&'static str; 3]) -> &'static str {
+    if value.is_nan() {
+        nan
+    } else if value.is_infinite() {
+        infinite
+    } else {
+        outside
+    }
+}
+
 fn enforce_range_unsigned_long_long(value: f64, context: Context) -> Result<u64, WebIdlError> {
     // ConvertToInt uses the exact JavaScript integer range for 64-bit types.
     let value = value.trunc();
     if !value.is_finite() || !(0.0..=9_007_199_254_740_991.0).contains(&value) {
         return Err(WebIdlError::new(
             context,
-            WebIdlErrorKind::CannotConvert("[EnforceRange] unsigned long long"),
+            WebIdlErrorKind::CannotConvert(enforce_range_kind(
+                value,
+                ["[EnforceRange] unsigned long long", "[EnforceRange NaN] unsigned long long", "[EnforceRange Infinite] unsigned long long"],
+            )),
         ));
     }
     Ok(value as u64)
@@ -1410,7 +1424,10 @@ fn enforce_range_unsigned_long(value: f64, context: Context) -> Result<u32, WebI
     if !value.is_finite() || value < 0.0 || value >= 2f64.powi(32) {
         return Err(WebIdlError::new(
             context,
-            WebIdlErrorKind::CannotConvert("[EnforceRange] unsigned long"),
+            WebIdlErrorKind::CannotConvert(enforce_range_kind(
+                value,
+                ["[EnforceRange] unsigned long", "[EnforceRange NaN] unsigned long", "[EnforceRange Infinite] unsigned long"],
+            )),
         ));
     }
     Ok(value as u32)
@@ -1421,7 +1438,10 @@ fn enforce_range_long(value: f64, context: Context) -> Result<i32, WebIdlError> 
     if !value.is_finite() || value < -(2f64.powi(31)) || value >= 2f64.powi(31) {
         return Err(WebIdlError::new(
             context,
-            WebIdlErrorKind::CannotConvert("[EnforceRange] long"),
+            WebIdlErrorKind::CannotConvert(enforce_range_kind(
+                value,
+                ["[EnforceRange] long", "[EnforceRange NaN] long", "[EnforceRange Infinite] long"],
+            )),
         ));
     }
     Ok(value as i32)

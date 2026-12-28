@@ -23,6 +23,13 @@ pub(in crate::context_bootstrap::indexed_db) fn flush_transaction_commit_task<'s
         return;
     }
 
+    if let Some(request) = upgrade_open_request(scope, transaction)
+        && let Some(database) = object_property_as_object(scope, transaction, "db")
+    {
+        open::finish_upgrade(scope, request, database, transaction);
+        return;
+    }
+
     let Some(handle) = transaction_handle_from_value(scope, transaction.into()) else {
         return;
     };
@@ -63,7 +70,7 @@ fn finish_committed_transaction<'s>(
     if let Some(db) = object_property_as_object(scope, transaction, "db") {
         let _ = refresh_database_surface(scope, db);
     }
-    let _ = dispatch_idb_named_event(scope, transaction, "complete", |_, _| {});
+    let _ = dispatch_idb_named_event(scope, transaction, "complete");
     release_indexed_db_transaction_dispatch_refs(scope, transaction);
 }
 
@@ -72,7 +79,7 @@ fn finish_failed_commit<'s>(
     transaction: v8::Local<'s, v8::Object>,
 ) {
     finish_transaction(scope, transaction);
-    let _ = dispatch_idb_named_event(scope, transaction, "error", |_, _| {});
+    let _ = dispatch_idb_named_event(scope, transaction, "abort");
     release_indexed_db_transaction_dispatch_refs(scope, transaction);
 }
 

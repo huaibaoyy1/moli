@@ -129,7 +129,7 @@ fn text_metrics_width_getter<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let Some(width) = get_private_value(scope, args.this(), TEXT_METRICS_WIDTH_SLOT) else {
-        throw_type_error(scope, "TextMetrics.width called on incompatible receiver.");
+        throw_type_error(scope, "Illegal invocation");
         return;
     };
     rv.set(width);
@@ -443,7 +443,7 @@ struct CanvasContextEllipseArgs {
 fn require_canvas_context_receiver<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
-    member: &str,
+    _member: &str,
 ) -> bool {
     if web_api_interfaces::CanvasRenderingContext2D::is_instance(scope, receiver)
         || web_api_interfaces::OffscreenCanvasRenderingContext2D::is_instance(scope, receiver)
@@ -452,7 +452,7 @@ fn require_canvas_context_receiver<'s>(
     }
     throw_type_error(
         scope,
-        &format!("CanvasRenderingContext2D.{member} called on incompatible receiver."),
+        "Illegal invocation",
     );
     false
 }

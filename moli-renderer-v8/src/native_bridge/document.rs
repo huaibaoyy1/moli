@@ -825,6 +825,10 @@ fn document_current_script_getter_function<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let receiver = args.this();
+    if let Some(script) = crate::util::get_private_value(scope, receiver, crate::native_bridge::context_host::LIGHTWEIGHT_POPUP_CURRENT_SCRIPT_SLOT) {
+        rv.set(script);
+        return;
+    }
     let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, receiver) else {
         rv.set_null();
         return;
@@ -1040,7 +1044,7 @@ fn document_html_collection_getter<'s>(
     let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, receiver) else {
         throw_type_error(
             scope,
-            "Document collection getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };

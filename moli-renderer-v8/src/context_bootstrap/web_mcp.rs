@@ -18,7 +18,9 @@ mod registry;
 mod state;
 mod tasks;
 
-pub(in crate::context_bootstrap) use bindings::{filter_exposure, install_template_bindings};
+pub(in crate::context_bootstrap) use bindings::install_template_bindings;
+#[cfg(any(test, feature = "test-support"))]
+pub(in crate::context_bootstrap) use bindings::filter_exposure;
 pub(crate) use declarative::invocation::{
     begin_form_submit, cancel_form_execution, finish_form_navigation, finish_form_submit,
     form_submission_failed,
@@ -33,6 +35,7 @@ pub(crate) use navigation::{
 };
 pub(crate) use state::ModelContextStore;
 
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use bindings::model_context_getter;
 
 #[cfg(feature = "devtools-protocol")]

@@ -60,7 +60,7 @@ fn extract_key_from_string_key_path<'s>(
         .and_then(|value| parse_idb_key(scope, value).ok().flatten())
 }
 
-fn value_at_string_key_path<'s>(
+pub(super) fn value_at_string_key_path<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     value: v8::Local<'s, v8::Value>,
     key_path: &str,

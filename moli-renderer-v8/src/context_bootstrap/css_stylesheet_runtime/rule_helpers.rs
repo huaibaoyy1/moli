@@ -381,6 +381,7 @@ pub(crate) fn keyframes_name_candidate_matches(name: &str, serialized_name: &str
         .is_some_and(|parsed_name| parsed_name == name)
 }
 
+#[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
 pub(crate) fn css_supports_rule_matches_getter_callback<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     args: v8::FunctionCallbackArguments<'s>,

@@ -4,7 +4,7 @@ use moli_webapi_declare::WebApiObject;
 #[derive(WebApiObject)]
 #[webapi(plain)]
 struct InterfacePrototypeTagDeclaration<'tag> {
-    #[webapi(to_string_tag)]
+    #[webapi(to_string_tag, readonly)]
     tag: &'tag str,
 }
 

@@ -1,5 +1,5 @@
 use super::{
-    CursorDirection, CursorSnapshotEntry, DatabaseInfo,
+    IdbEventOutcome, REQUEST_ABORTED, abort_idb_transaction, CursorDirection, CursorSnapshotEntry, DatabaseInfo,
     INDEXED_DB_DATABASE_UPGRADE_TRANSACTION_SLOT, INDEXED_DB_PENDING_CURSOR_POSITION_SLOT,
     INDEXED_DB_PENDING_CURSOR_SLOT, INDEXED_DB_PENDING_ERROR_SLOT, INDEXED_DB_PENDING_RESULT_SLOT,
     INDEXED_DB_REQUEST_BLOCKED_DISPATCHED_SLOT, INDEXED_DB_REQUEST_ERROR_SLOT,
@@ -11,7 +11,7 @@ use super::{
     INDEXED_DB_TRANSACTION_START_SCHEDULED_SLOT, INDEXED_DB_TRANSACTION_STARTED_SLOT,
     IdbKeyRangeQuery, IndexInfo, IndexedDbCursorOpenOperation, IndexedDbCursorSource,
     IndexedDbError, IndexedDbPendingTransactionOperation, IndexedDbRuntimeArray,
-    IndexedDbStorageScope, IndexedDbTransactionOperation, OpenOptions,
+    IndexedDbStorageScope, IndexedDbTransactionOperation, IndexedDbValue, OpenOptions,
     PreparedObjectStoreWriteError, TransactionHandle, TransactionMode,
     apply_index_collection_direction, apply_object_store_collection_direction,
     close_indexed_db_database_connection, create_database_object, create_transaction_object,

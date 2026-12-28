@@ -6,16 +6,24 @@ pub(in crate::context_bootstrap::indexed_db) fn idb_cursor_delete_callback<'s>(
     mut rv: v8::ReturnValue<'s, v8::Value>,
 ) {
     let cursor = args.this();
-    let Some(position) = cursor_current_position(scope, cursor) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
+    if !require_cursor_transaction(
+        scope,
+        cursor,
+        Some("The record may not be deleted inside a read-only transaction."),
+    ) {
+        return;
+    }
+    let Some(position) = require_cursor_position(scope, cursor) else {
+        return;
+    };
+    if object_bool_property(scope, cursor, INDEXED_DB_CURSOR_KEY_ONLY_SLOT).unwrap_or(false) {
+        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is a key cursor.", "InvalidStateError");
+        return;
+    }
+    let Some(primary_key) = cursor_primary_key_at(scope, cursor, position) else {
         return;
     };
     let Some((request, handle, store_name)) = create_cursor_request(scope, cursor) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The transaction is not active.", "TransactionInactiveError");
-        return;
-    };
-    let Some(primary_key) = cursor_primary_key_at(scope, cursor, position) else {
-        crate::context_bootstrap::throw_dom_exception_value(scope, "The cursor is exhausted.", "InvalidStateError");
         return;
     };
     match with_indexed_db_manager(scope, |manager| {

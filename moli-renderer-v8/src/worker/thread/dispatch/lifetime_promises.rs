@@ -126,6 +126,14 @@ fn service_worker_respond_with_callback<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let event = args.this();
+    if !web_api_interfaces::FetchEvent::is_instance(scope, event) {
+        throw_type_error(scope, "Illegal invocation");
+        return;
+    }
+    if args.length() == 0 {
+        moli_webapi_declare::__private::throw_missing_arguments(scope, 1, 0);
+        return;
+    }
     let Some(event_id) = service_worker_fetch_event_id(scope, event) else {
         throw_service_worker_wait_until_invalid_state(scope);
         return;

@@ -118,7 +118,7 @@ fn readable_stream_controller_enqueue_callback<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "Readable stream controller called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -171,7 +171,7 @@ fn readable_byte_stream_controller_byob_request_getter<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "ReadableByteStreamController.byobRequest called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -190,7 +190,7 @@ fn readable_stream_controller_close_callback<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "Readable stream controller called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -219,7 +219,7 @@ fn readable_stream_controller_error_callback<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "Readable stream controller called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -236,7 +236,7 @@ fn transform_stream_controller_error_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "TransformStreamDefaultController called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -260,7 +260,7 @@ fn transform_stream_controller_terminate_callback<'s>(
     else {
         throw_type_error(
             scope,
-            "TransformStreamDefaultController called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -283,7 +283,7 @@ fn writable_stream_controller_error_callback<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "WritableStreamDefaultController called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };
@@ -300,7 +300,7 @@ fn writable_stream_controller_signal_getter<'s>(
         Some(signal) => rv.set(signal.into()),
         None => throw_type_error(
             scope,
-            "WritableStreamDefaultController.signal called on incompatible receiver",
+            "Illegal invocation",
         ),
     }
 }
@@ -313,7 +313,7 @@ fn readable_stream_controller_desired_size_getter<'s>(
     let Some(stream) = stream_slot_object(scope, args.this(), STREAM_CONTROLLER_STREAM_SLOT) else {
         throw_type_error(
             scope,
-            "Readable stream controller called on incompatible receiver",
+            "Illegal invocation",
         );
         return;
     };

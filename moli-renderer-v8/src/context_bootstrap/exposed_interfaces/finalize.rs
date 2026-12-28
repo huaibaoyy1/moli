@@ -70,7 +70,7 @@ const REALM_DEPENDENT_FINALIZER_ALLOWLIST: &[(&str, RealmDependentFinalizer)] = 
 ];
 
 /// Chrome 在接口建好后才补装部分成员，因此它们排在 `constructor` 之后；值为第一个这样的成员。
-const MEMBERS_AFTER_CONSTRUCTOR: &[(&str, &str)] = &[("Document", "fragmentDirective"), ("Navigator", "cpuPerformance"), ("Screen", "onchange"), ("WorkerNavigator", "hid")];
+const MEMBERS_AFTER_CONSTRUCTOR: &[(&str, &str)] = &[("Document", "fragmentDirective"), ("FileSystemFileHandle", "createSyncAccessHandle"), ("Navigator", "cpuPerformance"), ("Screen", "onchange"), ("WorkerNavigator", "hid")];
 
 /// 同上，但这些成员在 Moli 的声明里不相邻，逐个按此顺序移到 `constructor` 之后。取自 Chrome 156。
 const LATE_MEMBERS: &[(&str, &[&str])] = &[

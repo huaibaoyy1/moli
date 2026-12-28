@@ -151,7 +151,7 @@ fn window_location_getter<'s>(
     let Some(value) = window_location_slot_value(scope, receiver) else {
         webidl::throw_type_error(
             scope,
-            "Window.location getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -169,7 +169,7 @@ pub(in crate::context_bootstrap) fn window_location_setter<'s>(
     else {
         webidl::throw_type_error(
             scope,
-            "Window.location setter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -210,7 +210,7 @@ fn window_history_getter<'s>(
     let Some(value) = window_runtime_slot_value(scope, receiver, WINDOW_HISTORY_SLOT) else {
         webidl::throw_type_error(
             scope,
-            "Window.history getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -226,7 +226,7 @@ fn window_navigation_getter<'s>(
     let Some(value) = window_runtime_slot_value(scope, receiver, WINDOW_NAVIGATION_SLOT) else {
         webidl::throw_type_error(
             scope,
-            "Window.navigation getter called on incompatible receiver.",
+            "Illegal invocation",
         );
         return;
     };
@@ -239,6 +239,9 @@ pub(in crate::context_bootstrap) fn window_navigation_setter<'s>(
     _rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     let receiver = args.this();
+    if !crate::context_bootstrap::window_receiver::require_window_receiver(scope, receiver) {
+        return;
+    }
     let value = args.get(0);
     let _ = receiver.define_own_property(
         scope,

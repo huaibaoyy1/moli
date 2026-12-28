@@ -8,6 +8,9 @@ pub(in crate::context_bootstrap::indexed_db) fn parse_idb_key(
     parse_idb_key_with_depth(scope, value, 0)
 }
 
+/// 不合法主键的统一报错。
+const INVALID_KEY: &str = "The parameter is not a valid key.";
+
 fn parse_idb_key_with_depth(
     scope: &mut v8::PinScope<'_, '_>,
     value: v8::Local<'_, v8::Value>,
@@ -16,83 +19,36 @@ fn parse_idb_key_with_depth(
     if value.is_undefined() {
         return Ok(None);
     }
+    // 自引用数组也由层数上限拦下。
     if depth > 64 {
-        return Err("IndexedDB array keys are too deeply nested.");
+        return Err(INVALID_KEY);
     }
     if value.is_string() {
-        if let Some(text) = value
-            .to_string(scope)
-            .map(|value| value.to_rust_string_lossy(scope))
-        {
-            return Ok(Some(Key::String(text)));
-        }
-        return Err("IndexedDB string key conversion failed.");
+        return Ok(Some(Key::String(value.to_rust_string_lossy(scope))));
     }
-    if value.is_string_object() {
-        if let Some(text) = value
-            .to_string(scope)
-            .map(|value| value.to_rust_string_lossy(scope))
-        {
-            return Ok(Some(Key::String(text)));
-        }
-        return Err("IndexedDB string object key conversion failed.");
+    if value.is_number() {
+        let number = value.number_value(scope).ok_or(INVALID_KEY)?;
+        return Key::from_number(number).map(Some).ok_or(INVALID_KEY);
     }
-    if value_has_array_buffer_view_tag(value)
-        || v8::Local::<v8::ArrayBufferView>::try_from(value).is_ok()
-        || v8::Local::<v8::ArrayBuffer>::try_from(value).is_ok()
-    {
-        return Err(
-            "Only string, number, date, and array keys are supported in this IndexedDB MVP.",
-        );
+    if let Ok(date) = v8::Local::<v8::Date>::try_from(value) {
+        return Key::from_date(date.value_of()).map(Some).ok_or(INVALID_KEY);
+    }
+    if v8::Local::<v8::ArrayBuffer>::try_from(value).is_ok_and(|buffer| buffer.was_detached()) {
+        return Err(INVALID_KEY);
+    }
+    if let Some(bytes) = crate::blob::buffer_source_bytes_from_value(scope, value) {
+        return Ok(Some(Key::Binary(bytes)));
     }
     if let Ok(array) = v8::Local::<v8::Array>::try_from(value) {
-        let mut keys = Vec::with_capacity(array.length() as usize);
+        let mut keys = Vec::with_capacity((array.length() as usize).min(1024));
         for index in 0..array.length() {
-            let Some(entry) = array.get_index(scope, index) else {
-                return Err("IndexedDB array keys must not contain missing entries.");
-            };
-            let Some(key) = parse_idb_key_with_depth(scope, entry, depth + 1)? else {
-                return Err("IndexedDB array keys must not contain undefined entries.");
-            };
+            let entry = array.get_index(scope, index).ok_or(INVALID_KEY)?;
+            let key = parse_idb_key_with_depth(scope, entry, depth + 1)?.ok_or(INVALID_KEY)?;
             keys.push(key);
         }
         return Ok(Some(Key::Array(keys)));
     }
-    if value.is_number() || value.is_number_object() {
-        let number = value
-            .number_value(scope)
-            .ok_or("IndexedDB number key conversion failed.")?;
-        return number_to_idb_key(number);
-    }
-    if let Ok(date) = v8::Local::<v8::Date>::try_from(value) {
-        return number_to_idb_key(date.value_of());
-    }
-    Err("Only string and integer keys are supported in this IndexedDB MVP.")
-}
-
-fn value_has_array_buffer_view_tag(value: v8::Local<'_, v8::Value>) -> bool {
-    value.is_int8_array()
-        || value.is_uint8_array()
-        || value.is_uint8_clamped_array()
-        || value.is_int16_array()
-        || value.is_uint16_array()
-        || value.is_int32_array()
-        || value.is_uint32_array()
-        || value.is_big_int64_array()
-        || value.is_big_uint64_array()
-        || value.is_float32_array()
-        || value.is_float64_array()
-        || value.is_data_view()
-}
-
-fn number_to_idb_key(number: f64) -> std::result::Result<Option<Key>, &'static str> {
-    if !number.is_finite() || number.fract() != 0.0 {
-        return Err("Only string and integer keys are supported in this IndexedDB MVP.");
-    }
-    if number < -(MAX_SAFE_INTEGER as f64) || number > MAX_SAFE_INTEGER as f64 {
-        return Err("Only string keys and safe integer keys are supported in this IndexedDB MVP.");
-    }
-    Ok(Some(Key::Integer(number as i64)))
+    Err(INVALID_KEY)
 }
 
 pub(in crate::context_bootstrap::indexed_db) fn compare_idb_keys(left: &Key, right: &Key) -> i32 {
@@ -112,6 +68,14 @@ pub(in crate::context_bootstrap::indexed_db) fn key_to_js_value<'s>(
             .map(Into::into)
             .unwrap_or_else(|| v8::undefined(scope).into()),
         Key::Integer(value) => v8::Number::new(scope, *value as f64).into(),
+        Key::Number(bits) => v8::Number::new(scope, f64::from_bits(*bits)).into(),
+        Key::Date(bits) => v8::Date::new(scope, f64::from_bits(*bits))
+            .map(Into::into)
+            .unwrap_or_else(|| v8::undefined(scope).into()),
+        Key::Binary(bytes) => {
+            let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes.clone()).make_shared();
+            v8::ArrayBuffer::with_backing_store(scope, &store).into()
+        }
         Key::Array(values) => {
             let values = values
                 .iter()
