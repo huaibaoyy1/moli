@@ -477,6 +477,16 @@ fn parse_transfer_values<'s>(
                     entries.push(WireTransfer::TransformStream(object));
                     continue;
                 }
+                Some("OffscreenCanvas") => {
+                    seen.push(object.into());
+                    entries.push(WireTransfer::OffscreenCanvas(object));
+                    continue;
+                }
+                Some("ImageBitmap") => {
+                    seen.push(object.into());
+                    entries.push(WireTransfer::ImageBitmap(object));
+                    continue;
+                }
                 _ => {}
             }
         }

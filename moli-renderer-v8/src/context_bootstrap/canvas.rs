@@ -242,7 +242,8 @@ pub(crate) use context2d::{
     canvas_2d_attribute_getter, canvas_2d_attribute_setter, canvas_2d_method_callback,
     canvas_gradient_add_color_stop_callback, initialize_2d_context_attributes, path_2d_constructor_callback, path_2d_method_callback,
 };
-pub(crate) use image_bitmap::window_create_image_bitmap_callback;
+pub(crate) use image_bitmap::{build_image_bitmap_object, detach_image_bitmap, image_bitmap_clone_payload, window_create_image_bitmap_callback};
+pub(crate) use offscreen::{build_transferred_offscreen_canvas, detach_offscreen_canvas, offscreen_canvas_transfer_size, OffscreenCanvasTransferError};
 pub(crate) use objects::{
     build_canvas_rendering_context_2d_object, build_offscreen_canvas_object,
     build_webgl_context_object, build_webgl2_context_object,

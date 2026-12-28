@@ -103,7 +103,7 @@ fn construct_event_subclass<'s>(
                 .map(message::MessageEventInit::event_flags)
         })
         .map_or_else(|| super::super::init::parse_event_init(scope, init), Ok)
-        .map_err(|error| webidl::throw_error(scope, &error)) else { return };
+        .map_err(|error| crate::webidl::throw_error(scope, &error)) else { return };
     let Some(init) = members::normalize(scope, kind, init) else { return };
 
     initialize_event_object_with_type(scope, event, event_type, bubbles, cancelable);
