@@ -64,6 +64,10 @@ struct WheelEventDeltaInitDeclaration {
     delta_y: f64,
     delta_z: f64,
     delta_mode: f64,
+    wheel_delta_x: f64,
+    wheel_delta_y: f64,
+    wheel_delta: f64,
+    momentum: bool,
 }
 
 #[derive(WebApiObject)]
@@ -79,6 +83,7 @@ struct PointerEventNumberInitDeclaration {
     azimuth_angle: f64,
     altitude_angle: f64,
     twist: f64,
+    persistent_device_id: f64,
 }
 
 #[derive(WebApiObject)]
@@ -445,11 +450,22 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_wheel_event<'
     else {
         return false;
     };
+    // 两组位移只给了一组时互相推算：旧属性取整数，方向按 Chrome 156 实测。
+    let mut axis = |delta: &'static str, wheel: &'static str| {
+        let (value, legacy) = (init_number_property(scope, init, delta, 0.0), init_number_property(scope, init, wheel, 0.0).trunc());
+        (if value == 0.0 && legacy != 0.0 { -legacy } else { value }, if legacy == 0.0 { value.trunc() } else { legacy })
+    };
+    let (delta_x, wheel_delta_x) = axis("deltaX", "wheelDeltaX");
+    let (delta_y, wheel_delta_y) = axis("deltaY", "wheelDeltaY");
     WheelEventDeltaInitDeclaration::new(
-        init_number_property(scope, init, "deltaX", 0.0),
-        init_number_property(scope, init, "deltaY", 0.0),
+        delta_x,
+        delta_y,
         init_number_property(scope, init, "deltaZ", 0.0),
         init_number_property(scope, init, "deltaMode", 0.0),
+        wheel_delta_x,
+        wheel_delta_y,
+        if wheel_delta_y == 0.0 { wheel_delta_x } else { wheel_delta_y },
+        init_bool_property(scope, init, "momentum", false),
     )
     .initialize(scope, event)
     .expect("WheelEvent delta init declaration should initialize");
@@ -497,6 +513,7 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_pointer_event
         angles.azimuth_angle,
         angles.altitude_angle,
         init_number_property(scope, init, "twist", 0.0),
+        init_number_property(scope, init, "persistentDeviceId", 0.0).trunc(),
     )
     .initialize(scope, event)
     .expect("PointerEvent number init declaration should initialize");

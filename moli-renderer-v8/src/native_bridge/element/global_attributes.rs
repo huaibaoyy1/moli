@@ -1745,10 +1745,10 @@ pub(in crate::native_bridge) fn unsigned_long_reflection_setter_function<'s>(
 pub(in crate::native_bridge) fn canonical_preload_value(raw: &str) -> &'static str {
     if raw.eq_ignore_ascii_case("none") {
         "none"
-    } else if raw.eq_ignore_ascii_case("metadata") {
-        "metadata"
-    } else {
+    } else if raw.is_empty() || raw.eq_ignore_ascii_case("auto") {
         "auto"
+    } else {
+        "metadata"
     }
 }
 
@@ -2189,10 +2189,15 @@ pub(in crate::native_bridge) fn node_spellcheck_getter_function<'s>(
         rv.set_bool(true);
         return;
     }
-    rv.set_bool(
-        !element_attribute(unsafe { &*runtime_ptr }, handle, "spellcheck")
-            .is_some_and(|value| value.eq_ignore_ascii_case("false")),
-    );
+    let runtime = unsafe { &*runtime_ptr };
+    let value = element_attribute(runtime, handle, "spellcheck");
+    // 密码框默认不检查拼写，除非写了 `spellcheck=true`。
+    let password = runtime.dom_host().node(handle).and_then(Node::as_element).is_some_and(|element| element.is_html_input() && element.input_type() == InputType::Password);
+    rv.set_bool(match value.as_deref() {
+        Some(value) if value.eq_ignore_ascii_case("false") => false,
+        Some(value) if value.is_empty() || value.eq_ignore_ascii_case("true") => true,
+        _ => !password,
+    });
 }
 
 pub(in crate::native_bridge) fn node_spellcheck_setter_function<'s>(
@@ -2504,7 +2509,7 @@ fn default_tab_index_for(runtime: &JsContextHost, handle: DomHandle) -> i32 {
     match (element.namespace(), element.local_name()) {
         (
             XHTML_NS,
-            "a" | "area" | "button" | "frame" | "iframe" | "input" | "object" | "select"
+            "a" | "area" | "audio" | "button" | "frame" | "iframe" | "input" | "object" | "select" | "video"
             | "textarea",
         )
         | (SVG_NS | MATHML_NS, "a") => 0,

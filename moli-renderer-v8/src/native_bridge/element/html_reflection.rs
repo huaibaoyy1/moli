@@ -43,6 +43,7 @@ const LOADING_AUTO: Kind = Kind::Enum { values: &["lazy", "eager", "auto"], miss
 const LOADING_EAGER: Kind = Kind::Enum { values: &["lazy", "eager"], missing: "eager", invalid: "eager" };
 
 const ENTRIES: &[Entry] = &[
+    entry("Element", "elementTiming", "elementtiming", Kind::Text),
     entry("HTMLElement", "virtualKeyboardPolicy", "virtualkeyboardpolicy", Kind::Enum { values: &["auto", "manual"], missing: "", invalid: "" }),
     entry("HTMLElement", "focusGroup", "focusgroup", Kind::Tokens(DomTokenListKind::FocusGroup)),
     entry("SVGElement", "focusGroup", "focusgroup", Kind::Tokens(DomTokenListKind::FocusGroup)),

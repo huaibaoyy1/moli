@@ -552,6 +552,7 @@ pub(super) use query::{
     node_get_elements_by_tag_name_ns_callback, node_matches_callback,
     node_query_selector_all_callback, node_query_selector_callback,
 };
+pub(in crate::native_bridge) use reflection::set_reflected_attribute;
 use reflection::{
     reflected_element_attribute_handle, resolved_reflected_element_attribute_handle,
     CrossOriginReflection, DomStringReflection, ElementReflectionInterface,
@@ -563,7 +564,7 @@ use reflection::{
     remove_reflected_attribute, set_attribute_property_on_object_or_detached,
     set_boolean_attribute_property_on_object_or_detached,
     set_dom_string_attribute_property_on_object,
-    set_nullable_dom_string_attribute_property_on_object, set_reflected_attribute,
+    set_nullable_dom_string_attribute_property_on_object,
     set_reflected_boolean_attribute, set_reflected_style_attribute_with_inline_base_url,
     set_usv_string_attribute_property_on_object,
 };
@@ -1461,11 +1462,8 @@ fn aria_element_reference_attribute_getter_callback<'s>(
         rv.set(value);
         return;
     }
-    if aria_element_reference_is_singular(&attribute) {
-        rv.set_null();
-    } else {
-        rv.set(v8::Array::new(scope, 0).into());
-    }
+    // 没有设置过引用时，单个与多个引用都是 null。
+    rv.set_null();
 }
 
 fn aria_element_reference_attribute_setter_callback<'s>(

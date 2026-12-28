@@ -4,7 +4,7 @@ use super::subtle::{
     crypto_subtle_decrypt_callback, crypto_subtle_derive_bits_callback,
     crypto_subtle_derive_key_callback, crypto_subtle_digest_callback,
     crypto_subtle_encrypt_callback, crypto_subtle_export_key_callback,
-    crypto_subtle_generate_key_callback, crypto_subtle_get_public_key_callback,
+    crypto_subtle_generate_key_callback, crypto_subtle_get_public_key_callback, crypto_subtle_supports_callback,
     crypto_subtle_import_key_callback, crypto_subtle_sign_callback,
     crypto_subtle_unwrap_key_callback,
     crypto_subtle_verify_callback, crypto_subtle_wrap_key_callback,

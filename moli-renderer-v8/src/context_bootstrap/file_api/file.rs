@@ -44,7 +44,7 @@ struct FilePrototypeAccessorsDeclaration {
         enumerable
     )]
     last_modified: (),
-    #[webapi(accessor_property = "lastModifiedDate", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "File"), enumerable)]
+    #[webapi(accessor_property = "lastModifiedDate", getter = file_last_modified_date_getter_callback, enumerable)]
     last_modified_date: (),
     #[webapi(accessor_property = "webkitRelativePath", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, data = crate::util::v8str(scope, "File"), enumerable)]
     webkit_relative_path: (),
@@ -125,6 +125,12 @@ fn file_last_modified_attribute_getter_callback<'s>(
         .and_then(|value| value.number_value(scope))
         .unwrap_or_else(unix_epoch_millis);
     rv.set(v8::Number::new(scope, last_modified).into());
+}
+
+/// 旧属性 `lastModifiedDate`：每次读取都返回新的 Date。
+fn file_last_modified_date_getter_callback<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'_, v8::Value>) {
+    let Some(time) = get_private_value(scope, args.this(), FILE_LAST_MODIFIED_SLOT).and_then(|value| value.number_value(scope)) else { throw_type_error(scope, "Illegal invocation"); return };
+    if let Some(date) = v8::Date::new(scope, time) { rv.set(date.into()); }
 }
 
 fn private_string_value<'s>(

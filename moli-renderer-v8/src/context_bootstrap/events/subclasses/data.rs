@@ -235,6 +235,7 @@ struct InputEventInitDeclaration<'scope> {
     data: v8::Local<'scope, v8::Value>,
     input_type: v8::Local<'scope, v8::String>,
     is_composing: bool,
+    data_transfer: v8::Local<'scope, v8::Value>,
 }
 
 #[derive(WebApiObject)]
@@ -534,7 +535,8 @@ pub(in crate::context_bootstrap::events::subclasses) fn initialize_input_event<'
     let input_type = init_string_property(scope, init, "inputType", "");
     let input_type_value = v8_string(scope, &input_type).expect("input event inputType");
     let is_composing = init_bool_property(scope, init, "isComposing", false);
-    InputEventInitDeclaration::new(data, input_type_value, is_composing)
+    let data_transfer = init_value_property(scope, init, "dataTransfer").unwrap_or_else(|| v8::null(scope).into());
+    InputEventInitDeclaration::new(data, input_type_value, is_composing, data_transfer)
         .initialize(scope, event)
         .expect("InputEvent init declaration should initialize");
 }

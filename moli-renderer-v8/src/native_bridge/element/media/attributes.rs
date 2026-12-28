@@ -134,8 +134,8 @@ pub(in crate::native_bridge) fn media_preload_getter_function<'s>(
         rv.set_empty_string();
         return;
     };
-    let value = media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "preload").unwrap_or_default();
-    if let Some(value) = v8_string(scope, canonical_preload_value(&value)) {
+    let value = media_reflected_attribute(unsafe { &*runtime_ptr }, handle, "preload");
+    if let Some(value) = v8_string(scope, value.as_deref().map_or("metadata", canonical_preload_value)) {
         rv.set(value.into());
     } else {
         rv.set_empty_string();

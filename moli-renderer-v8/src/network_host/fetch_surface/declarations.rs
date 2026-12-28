@@ -493,7 +493,7 @@ fn request_target_address_space_getter_callback<'s>(
     mut rv: v8::ReturnValue<'_, v8::Value>,
 ) {
     if require_request_receiver(scope, args.this()).is_some() {
-        rv.set(v8::undefined(scope).into());
+        rv.set(crate::util::v8str(scope, "unknown").into());
     }
 }
 

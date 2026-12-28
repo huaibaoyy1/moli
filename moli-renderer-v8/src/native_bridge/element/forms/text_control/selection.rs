@@ -442,7 +442,9 @@ pub(in crate::native_bridge) fn text_control_selection_direction_getter_function
         .node(handle)
         .and_then(Node::as_element)
         .map(Element::selection_direction)
-        .unwrap_or("none");
+        // Mac 以外的 Chrome 没有“无方向”的选区。
+        .filter(|direction| *direction == "backward")
+        .unwrap_or("forward");
     rv.set(v8str(scope, direction).into());
 }
 

@@ -14,6 +14,7 @@ mod origin;
 mod platform;
 mod rtc;
 mod sanitizer;
+mod signatures;
 pub(crate) use sanitizer::from_options as html_sanitizer_from_options;
 mod timeline;
 mod xr;
@@ -93,6 +94,7 @@ pub(super) fn construct<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::Functio
         return true;
     }
     if crate::context_bootstrap::css_runtime::typed_om::math::construct_css_math_value(scope, args, interface) { return true; }
+    if signatures::construct(scope, args, interface).is_some() { return true; }
     let this = args.this();
     // `None` 表示已经抛出异常，由 V8 继续传播。
     let _ = match interface {

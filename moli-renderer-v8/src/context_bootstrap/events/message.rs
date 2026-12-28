@@ -41,6 +41,8 @@ pub(super) struct MessageEventInit<'s> {
     ports: Vec<v8::Local<'s, v8::Object>>,
     #[webidl(nullable, interface = MessageEventSource)]
     source: Option<v8::Local<'s, v8::Object>>,
+    #[webidl(name = "userActivation", nullable, interface = crate::web_api_interfaces::UserActivation)]
+    user_activation: Option<v8::Local<'s, v8::Object>>,
 }
 
 impl MessageEventInit<'_> {
@@ -133,6 +135,9 @@ pub(super) fn initialize_message_event<'s>(
         source,
         &ports,
     );
+    if let Some(activation) = init.user_activation {
+        super::define_event_property(scope, event_backing(scope, event), "userActivation", activation.into());
+    }
 }
 
 fn initialize_message_event_state<'s>(

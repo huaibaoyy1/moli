@@ -50,5 +50,5 @@ pub(in crate::context_bootstrap) fn unsupported_constructor_callback<'s>(scope: 
     if moli_webapi_declare::required_constructor_arguments(&interface).is_none() { return illegal_constructor_callback(scope, args, rv); }
     if moli_webapi_declare::throw_constructor_misuse(scope, &args, &interface) { return; }
     if super::data_objects::construct(scope, &args, &mut rv, &interface) { return; }
-    crate::context_bootstrap::throw_dom_exception_value(scope, "This constructor is not implemented yet.", "NotSupportedError");
+    crate::context_bootstrap::throw_dom_exception_value(scope, "The operation is not supported.", "NotSupportedError");
 }

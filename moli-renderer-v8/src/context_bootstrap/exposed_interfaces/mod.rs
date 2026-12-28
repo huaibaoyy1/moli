@@ -7,6 +7,7 @@ mod template_registry;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use finalize::settle_member_order;
 pub(crate) use install::capture_eager_intrinsic_interfaces;
 pub(super) use install::{
     filter_window_exposed_interfaces, initialize_realm_interface_registry,

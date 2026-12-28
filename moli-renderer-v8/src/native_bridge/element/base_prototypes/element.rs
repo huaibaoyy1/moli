@@ -75,7 +75,7 @@ pub(super) struct ElementCompositePrototypeDeclaration {
     onbeforepaste: (),
     #[webapi(accessor_property = "onsearch", getter = crate::native_bridge::element::event_handlers::node_event_handler_getter_function, setter = crate::native_bridge::element::event_handlers::node_event_handler_setter_function, data = v8str(scope, "onsearch"))]
     onsearch: (),
-    #[webapi(accessor_property = "elementTiming", getter = crate::context_bootstrap::bulk_surface::bulk_getter_callback, setter = crate::context_bootstrap::bulk_surface::bulk_setter_callback, data = v8str(scope, "Element"))]
+    #[webapi(accessor_property = "elementTiming", getter = crate::native_bridge::element::html_reflection::getter, setter = crate::native_bridge::element::html_reflection::setter, data = crate::native_bridge::element::html_reflection::data(scope, "Element.elementTiming"))]
     element_timing: (),
     #[webapi(accessor_property = "customElementRegistry", getter = crate::native_bridge::element::element_custom_element_registry_getter_function)]
     custom_element_registry: (),

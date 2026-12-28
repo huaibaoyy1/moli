@@ -1147,7 +1147,7 @@ impl_reflection_callback_data!(CrossOriginReflection);
 
 /// 为 `handle` 写入 `name` 对应的空命名空间内容属性，避免同名外来属性被覆盖。
 /// `runtime_ptr` 必须拥有该节点。属性通知沿用当前脚本的自定义元素反应队列。
-pub(super) fn set_reflected_attribute(
+pub(in crate::native_bridge) fn set_reflected_attribute(
     scope: &mut v8::PinScope<'_, '_>,
     runtime_ptr: *mut super::super::JsContextHost,
     handle: DomHandle,

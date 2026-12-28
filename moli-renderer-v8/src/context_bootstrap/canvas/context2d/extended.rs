@@ -43,7 +43,7 @@ const ATTRIBUTES: &[Attribute] = &[
     attribute!("lang", "inherit", Rule::Text),
     attribute!("textAlign", "start", Rule::Keywords(&["start", "end", "left", "right", "center"])),
     attribute!("textBaseline", "alphabetic", Rule::Keywords(&["top", "hanging", "middle", "alphabetic", "ideographic", "bottom"])),
-    attribute!("direction", "ltr", Rule::Keywords(&["ltr", "rtl", "inherit"])),
+    attribute!("direction", "inherit", Rule::Keywords(&["ltr", "rtl", "inherit"])),
     attribute!("fontKerning", "auto", Rule::Keywords(&["auto", "normal", "none"])),
     attribute!("fontStretch", "normal", Rule::Keywords(&["ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "normal", "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"])),
     attribute!("fontVariantCaps", "normal", Rule::Keywords(&["normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps"])),
@@ -105,8 +105,6 @@ pub(crate) fn canvas_2d_attribute_setter<'s>(scope: &mut v8::PinScope<'s, '_>, a
 /// 校验文本类属性，返回应保存的文本；不接受时返回 None。
 fn accepted_text(rule: Rule, text: &str) -> Option<String> {
     match rule {
-        // Chrome 154 读 `direction` 时返回解析后的方向，未挂载样式时为 ltr。
-        Rule::Keywords(_) if text == "inherit" => Some("ltr".to_owned()).filter(|_| matches!(rule, Rule::Keywords(list) if list.contains(&"inherit"))),
         Rule::Keywords(list) => list.contains(&text).then(|| text.to_owned()),
         Rule::Length => css_length(text),
         Rule::Color => moli_css_parse::parse_canvas_color(text).map(|color| color.0),
@@ -491,12 +489,12 @@ pub(super) fn clear_style_object<'s>(scope: &mut v8::PinScope<'s, '_>, context: 
 mod tests {
     use super::*;
 
-    /// 期望值来自真 Chrome 154；None 表示赋值被忽略。
+    /// 期望值来自真 Chrome 156；None 表示赋值被忽略。
     #[test]
     fn attribute_values_match_chrome() {
         let rule = |name: &str| ATTRIBUTES.iter().find(|attribute| attribute.name == name).unwrap().rule;
         for (name, value, expected) in [
-            ("textAlign", "center", Some("center")), ("textAlign", "END", None), ("direction", "inherit", Some("ltr")), ("textRendering", "optimizespeed", None),
+            ("textAlign", "center", Some("center")), ("textAlign", "END", None), ("direction", "inherit", Some("inherit")), ("textRendering", "optimizespeed", None),
             ("letterSpacing", ".5px", Some("0.5px")), ("letterSpacing", "5", None), ("letterSpacing", "1em", Some("1em")), ("wordSpacing", "1.50px", Some("1.5px")), ("wordSpacing", "bad", None),
             ("shadowColor", "red", Some("#ff0000")), ("shadowColor", "bad", None), ("filter", "BLUR( 3px )", Some("BLUR( 3px )")), ("filter", "bad", None), ("filter", "", None), ("lang", "", Some("")),
         ] {

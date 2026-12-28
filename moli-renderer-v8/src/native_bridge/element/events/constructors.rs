@@ -74,6 +74,8 @@ struct WheelEventInitDeclaration {
     client_y: f64,
     delta_x: f64,
     delta_y: f64,
+    wheel_delta_x: f64,
+    wheel_delta_y: f64,
     button: i32,
     buttons: i32,
     alt_key: bool,
@@ -651,6 +653,9 @@ pub(crate) fn construct_wheel_event<'s>(
         y,
         delta_x,
         delta_y,
+        // 真实滚轮一格是 100 像素位移、旧属性 -120。
+        -delta_x * 1.2,
+        -delta_y * 1.2,
         button,
         buttons,
         modifier_keys.alt,
