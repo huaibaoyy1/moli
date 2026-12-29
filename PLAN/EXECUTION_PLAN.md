@@ -1292,7 +1292,7 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 未做：`scripts/audio-ownership-probe.js`、`scripts/webrtc-gathering-regression.mjs`、本阶段最终代码的开发版 exe、部分新接口的回归单测。
 - 剩余差异见 [DEBT.md](DEBT.md)。
 
-## S397 Windows 开发版接入函数与逐步日志（开发版已发布，SDK 修复待发布，2026-12-28 用户要求）
+## S397 Windows 开发版接入函数与逐步日志（已完成，随 `sdk-0.1.3` 发布，2026-12-28 用户要求）
 
 - 原因：`sdk-0.1.2` 的 Windows 开发版链接官方 V8，只有原生调用日志，没有函数进出和逐步记录。
 - 已完成：`build-v8-trace.yml` 新增 `win32-x64`；`build-core.yml` 新增 `platforms=win32-x64-dev`，只编 Windows 开发版并链接带日志 V8；`scripts/step-trace-regression.mjs` 在真实页面上核对每一档日志，arm64 开发版已通过。
@@ -1302,5 +1302,5 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 含修正的 arm64 开发版 run 52419679584、arm64 SDK run 52421535333（`5a741663af`）已验收：7 种未捕获报错与 Chrome 156 逐字相同；与 0.1.2 对照约 4.5 万项无差异；10 套回归脚本通过；SDK 内无日志字样。
 - 单测 run 52421539430：渲染核心 9123 条、存储 42 条全部通过。
 - 还原复现：重度混淆脚本还原 154 步、缺失 0 步，原脚本与还原脚本在 Chrome 156 中画布、文字宽度、SHA-256 相同。
-- 恢复条件：用户同意后 `gh workflow run build-core.yml --ref claude/webidl-template-leak -f platforms=all`，通过后合并进 `main` 并发布 `sdk-0.1.3`。
+- `sdk-0.1.3`：构建自 `54d63707e3`（run 52593385568）。linux-arm64 重跑验收通过：7 种未捕获报错与 Chrome 156 逐字相同，与 0.1.2 对照约 3.4 万项无差异，10 套回归脚本通过。linux-x64 与 Windows SDK 通过冒烟测试，Windows 开发版三档日志检查通过。
 - 注意：带日志 V8 的产物只保留 90 天，过期后开发版构建会报错并提示重编；正式包不依赖它。

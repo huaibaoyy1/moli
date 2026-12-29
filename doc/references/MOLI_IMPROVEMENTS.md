@@ -19,9 +19,9 @@
 
 **验收**：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S397。
 
-**发布**：新的 Windows 开发版已换进 `sdk-0.1.2`。`DOMException` 的修复还没有发布，三个平台的 `sdk-0.1.2` SDK 仍有这个问题。
+**发布**：`sdk-0.1.3`。Windows 开发版此前已先换进 `sdk-0.1.2`。
 
-**未验证**：Windows 开发版只跑过三档日志检查，没有跑接口完整性与大日志；linux-x64 与 Windows 的 SDK 没有重新编译。
+**未验证**：linux-x64 与 Windows 的 SDK 只过冒烟测试；Windows 开发版只跑过三档日志检查，没有跑接口完整性与大日志。
 
 ## 2026-12-28 / S395～S396 清除内部残留、标准接口改用 Rust、WebRTC 应答方（arm64 SDK 已验收）
 
