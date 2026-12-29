@@ -34,6 +34,8 @@ constexpr int kLongString = 200;
 constexpr int kLongStringPrefix = 120;
 constexpr size_t kMaxHashedBytes = 1 << 20;
 constexpr uint32_t kMaxSnapshotItems = 1 << 16;
+// Longer results, such as data URLs, are left with their length and hash.
+constexpr size_t kMaxResultSize = 4096;
 constexpr int kMaxSnapshotDepth = 4;
 constexpr size_t kMaxPendingPromises = 1024;
 
@@ -70,6 +72,8 @@ std::string* step_filter = nullptr;
 std::atomic<int> next_file{1};
 // Nonzero while the embedder runs one of its own scripts on this thread.
 thread_local int paused = 0;
+// Call sites of the native calls in progress on this thread.
+thread_local std::vector<std::string>* running = nullptr;
 
 // One table per thread. States are leaked on purpose: the process is a
 // debugging tool and the files are flushed whenever the stack unwinds.
@@ -91,7 +95,8 @@ State* StateOf(v8::Isolate* isolate) {
 }
 
 void AppendEscaped(const std::string& text, std::string* out) {
-  for (unsigned char c : text) {
+  for (size_t i = 0; i < text.size(); i++) {
+    unsigned char c = text[i];
     switch (c) {
       case '"': *out += "\\\""; break;
       case '\\': *out += "\\\\"; break;
@@ -99,7 +104,16 @@ void AppendEscaped(const std::string& text, std::string* out) {
       case '\r': *out += "\\r"; break;
       case '\t': *out += "\\t"; break;
       default:
-        if (c < 0x20) {
+        // An unpaired surrogate, see ToUtf8().
+        if (c == 0xed && i + 2 < text.size() &&
+            static_cast<unsigned char>(text[i + 1]) >= 0xa0) {
+          char code[8];
+          std::snprintf(code, sizeof(code), "\\ud%x%02x",
+                        (text[i + 1] >> 2) & 0xf,
+                        ((text[i + 1] & 3) << 6) | (text[i + 2] & 0x3f));
+          *out += code;
+          i += 2;
+        } else if (c < 0x20) {
           char code[8];
           std::snprintf(code, sizeof(code), "\\u%04x", c);
           *out += code;
@@ -123,9 +137,41 @@ void AppendField(const char* name, const std::string& text, std::string* out) {
   AppendJsonString(text, out);
 }
 
+// Unlike V8's own conversion this keeps unpaired surrogates, encoded as three
+// bytes. Obfuscated scripts store data in such strings.
 std::string ToUtf8(v8::Isolate* isolate, v8::Local<v8::Value> value) {
-  v8::String::Utf8Value text(isolate, value);
-  return *text == nullptr ? std::string() : std::string(*text, text.length());
+  v8::Local<v8::String> string;
+  v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  if (value.IsEmpty() || !value->ToString(context).ToLocal(&string)) {
+    return std::string();
+  }
+  std::vector<uint16_t> units(string->Length());
+  string->WriteV2(isolate, 0, string->Length(), units.data());
+  std::string text;
+  text.reserve(units.size());
+  for (size_t i = 0; i < units.size(); i++) {
+    uint32_t c = units[i];
+    if ((c & 0xfc00) == 0xd800 && i + 1 < units.size() &&
+        (units[i + 1] & 0xfc00) == 0xdc00) {
+      c = 0x10000 + ((c & 0x3ff) << 10) + (units[++i] & 0x3ff);
+    }
+    if (c < 0x80) {
+      text += static_cast<char>(c);
+    } else if (c < 0x800) {
+      text += static_cast<char>(0xc0 | (c >> 6));
+      text += static_cast<char>(0x80 | (c & 0x3f));
+    } else if (c < 0x10000) {
+      text += static_cast<char>(0xe0 | (c >> 12));
+      text += static_cast<char>(0x80 | ((c >> 6) & 0x3f));
+      text += static_cast<char>(0x80 | (c & 0x3f));
+    } else {
+      text += static_cast<char>(0xf0 | (c >> 18));
+      text += static_cast<char>(0x80 | ((c >> 12) & 0x3f));
+      text += static_cast<char>(0x80 | ((c >> 6) & 0x3f));
+      text += static_cast<char>(0x80 | (c & 0x3f));
+    }
+  }
+  return text;
 }
 
 std::string HexHash(const uint8_t* bytes, size_t length) {
@@ -227,8 +273,9 @@ std::string DescribeObject(v8::Isolate* isolate, State* state,
       '@' + std::to_string(ObjectNumber(isolate, state, context, object)) + ' ';
   if (object->IsProxy()) return text + "Proxy";
   if (object->IsFunction()) {
+    v8::Local<v8::Value> name = object.As<v8::Function>()->GetDebugName();
     return text + "function " +
-           ToUtf8(isolate, object.As<v8::Function>()->GetDebugName());
+           (name->IsString() ? ToUtf8(isolate, name) : std::string());
   }
   text += ToUtf8(isolate, object->GetConstructorName());
   if (object->IsArray()) {
@@ -330,10 +377,11 @@ void WriteData(State* state, int realm, const std::string& fields) {
 // marked and proxies are left out.
 void Snapshot(v8::Isolate* isolate, State* state,
               v8::Local<v8::Context> context, v8::Local<v8::Value> value,
-              int realm, int depth) {
+              int realm, size_t limit, int depth = 0) {
   if (value.IsEmpty() || depth > kMaxSnapshotDepth) return;
   if (value->IsString()) {
-    if (value.As<v8::String>()->Length() <= kLongString) return;
+    size_t length = value.As<v8::String>()->Length();
+    if (length <= kLongString || length > limit) return;
     std::string label = Describe(isolate, state, context, value);
     if (!state->known_bytes.insert(label).second) return;
     std::string fields;
@@ -374,6 +422,7 @@ void Snapshot(v8::Isolate* isolate, State* state,
   }
   if (object->IsArrayBuffer() || object->IsArrayBufferView()) {
     Bytes bytes = BytesOf(object);
+    if (bytes.size > limit) return;
     if (!state->known_bytes.insert(bytes.label).second) return;
     std::string fields;
     AppendField("ref", bytes.label, &fields);
@@ -434,7 +483,7 @@ void Snapshot(v8::Isolate* isolate, State* state,
     AppendJsonString(text, &items);
   }
   for (v8::Local<v8::Value> child : children) {
-    Snapshot(isolate, state, context, child, realm, depth + 1);
+    Snapshot(isolate, state, context, child, realm, limit, depth + 1);
   }
   std::string& known =
       state->known_objects[ObjectNumber(isolate, state, context, object)];
@@ -667,6 +716,85 @@ void moli_step_trace_configure(const char* prefix, const char* filter) {
 // Nested calls add up; `delta` is 1 or -1.
 void moli_step_trace_pause(int delta) { paused += delta; }
 
+// A null `source` leaves the innermost native call.
+void moli_step_trace_nest(const char* source, size_t length) {
+  if (running == nullptr) running = new std::vector<std::string>();
+  if (source != nullptr) {
+    running->emplace_back(source, length);
+  } else if (!running->empty()) {
+    running->pop_back();
+  }
+}
+
+// Appends a property access that an interceptor handled. `name` is null for
+// indexed properties.
+void moli_step_trace_property(const char* access, const v8::Object* holder,
+                              const v8::Name* name, uint32_t index,
+                              const v8::Value* value) {
+  v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
+  if (isolate == nullptr || output_prefix == nullptr || paused > 0) return;
+  v8::HandleScope scope(isolate);
+  v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  if (context.IsEmpty() || isolate->HasPendingException()) return;
+  v8::TryCatch try_catch(isolate);
+  v8::Isolate::DisallowJavascriptExecutionScope no_script(
+      isolate, v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE);
+  State* state = StateOf(isolate);
+  int realm = RealmNumber(isolate, state, context, nullptr);
+  std::string source;
+  v8::Local<v8::StackTrace> stack =
+      v8::StackTrace::CurrentStackTrace(isolate, 1);
+  if (stack->GetFrameCount() > 0) {
+    v8::Local<v8::StackFrame> frame = stack->GetFrame(isolate, 0);
+    v8::Local<v8::String> function = frame->GetFunctionName();
+    v8::Local<v8::String> script = frame->GetScriptNameOrSourceURL();
+    if (!function.IsEmpty()) source = ToUtf8(isolate, function);
+    source += '@';
+    source += script.IsEmpty() || script->Length() == 0
+                  ? "eval#" + std::to_string(frame->GetScriptId())
+                  : ToUtf8(isolate, script);
+    source += ':' + std::to_string(frame->GetLineNumber()) + ':' +
+              std::to_string(frame->GetColumn());
+  }
+  // With --trace_stack full the callers follow after a bar.
+  bool internal = running != nullptr && !running->empty() &&
+                  !source.empty() &&
+                  running->back().compare(0, source.size(), source) == 0 &&
+                  (running->back().size() == source.size() ||
+                   running->back()[source.size()] == '|');
+  bool is_set = *access == 's';
+  v8::Local<v8::Object> object = support::ptr_to_local(holder);
+  v8::Local<v8::Value> content = support::ptr_to_local(value);
+  std::string content_text = Describe(isolate, state, context, content);
+  Snapshot(isolate, state, context, content, realm,
+           is_set ? kMaxHashedBytes : kMaxResultSize);
+  std::string line;
+  BeginLine(state, "native", realm, &line);
+  AppendField("event", "call", &line);
+  AppendField("operation", ToUtf8(isolate, object->GetConstructorName()) + "[]",
+              &line);
+  AppendField("access", access, &line);
+  AppendField("internal", internal ? "1" : "", &line);
+  AppendField("by", "native", &line);
+  AppendField("status", "returned", &line);
+  AppendField("result", is_set ? "undefined" : content_text, &line);
+  AppendField("receiver", Describe(isolate, state, context, object), &line);
+  AppendField("source", source, &line);
+  line += ",\"args\":[";
+  AppendJsonString(name == nullptr
+                       ? std::to_string(index)
+                       : Describe(isolate, state, context,
+                                  support::ptr_to_local(name)),
+                   &line);
+  if (is_set) {
+    line += ',';
+    AppendJsonString(content_text, &line);
+  }
+  line += "]}\n";
+  Write(state, line);
+  if (state->stack.empty() && state->file != nullptr) std::fflush(state->file);
+}
+
 // Appends a native call reported by the Rust bindings. `fields` holds already
 // encoded JSON members.
 void moli_step_trace_native(const char* fields, size_t length) {
@@ -688,7 +816,9 @@ void moli_step_trace_native(const char* fields, size_t length) {
 }
 
 // Describes `value` like the step log does. The caller releases the result with
-// moli_step_trace_free. `full` also writes what the description leaves out.
+// moli_step_trace_free. The text is escaped for
+// JSON. What it abbreviates is written separately, long contents only when
+// `full` is set.
 char* moli_step_trace_describe(const v8::Value* value, bool full) {
   v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
   std::string text = "<internal>";
@@ -703,20 +833,23 @@ char* moli_step_trace_describe(const v8::Value* value, bool full) {
       State* state = StateOf(isolate);
       v8::Local<v8::Value> local = support::ptr_to_local(value);
       text = Describe(isolate, state, context, local);
-      if (full && paused == 0) {
+      if (paused == 0) {
         int realm = RealmNumber(isolate, state, context, nullptr);
         if (local->IsPromise()) {
           if (state->promises.size() < kMaxPendingPromises) {
             state->promises.emplace_back(isolate, local.As<v8::Promise>());
           }
         } else {
-          Snapshot(isolate, state, context, local, realm, 0);
+          Snapshot(isolate, state, context, local, realm,
+                   full ? kMaxHashedBytes : kMaxResultSize);
         }
       }
     }
   }
-  char* copy = static_cast<char*>(std::malloc(text.size() + 1));
-  if (copy != nullptr) std::copy_n(text.c_str(), text.size() + 1, copy);
+  std::string escaped;
+  AppendEscaped(text, &escaped);
+  char* copy = static_cast<char*>(std::malloc(escaped.size() + 1));
+  if (copy != nullptr) std::copy_n(escaped.c_str(), escaped.size() + 1, copy);
   return copy;
 }
 

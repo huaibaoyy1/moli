@@ -1,4 +1,4 @@
-//! 开发版原生接口日志：整个模块只编译进 debug 构建，描述值时不执行网页代码。
+//! 开发版原生接口日志：整个模块只编译进 debug 构建，描述值时不执行网页代码。描述出的文字都已按 JSON 转义。
 
 use crate::v8;
 
@@ -35,10 +35,15 @@ pub fn invoke_created_function<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::F
     if scope.has_caught() { scope.rethrow(); }
 }
 
-/// 描述一个值，`full` 为真时另存完整内容。逐步日志已打开时与其共用对象编号；否则只写基础值和对象类型，不读属性，避免触发 getter 或代理。
+/// 描述一个值，`full` 为真时特别长的内容也完整保存。逐步日志已打开时与其共用对象编号；否则只写基础值和对象类型，不读属性，避免触发 getter 或代理。
 fn describe<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>, full: bool) -> String {
     // 句柄在本次调用内有效，描述函数只在调用期间读取它。
     if let Some(text) = moli_trace::describe_value((&raw const *value).cast(), full) { return text; }
+    moli_trace::escape_json(&describe_plain(scope, value))
+}
+
+/// 没有打开逐步日志时的描述，未转义。
+fn describe_plain<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> String {
     if value.is_string() {
         let text = value.to_rust_string_lossy(scope);
         let short: String = text.chars().take(256).collect();
@@ -54,7 +59,7 @@ fn describe<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value
 /// 描述已捕获的异常，形如 `TypeError: …`；由 V8 生成，不调用网页的 `toString`。
 fn describe_error<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> String {
     let text = v8::Exception::create_message(scope, value).get(scope).to_rust_string_lossy(scope);
-    text.strip_prefix("Uncaught ").map(str::to_owned).unwrap_or(text)
+    moli_trace::escape_json(text.strip_prefix("Uncaught ").unwrap_or(&text))
 }
 
 /// 当前执行环境：全局对象类型加 V8 身份哈希，同一 iframe 或 Worker 内不变。
@@ -88,6 +93,7 @@ pub fn capture<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallback
         running.push(source.clone());
         internal
     });
+    moli_trace::webidl_trace_nest(Some(&source));
     Some(Context { operation, access, internal, callback: callback.to_owned(), by: "native", realm: realm(scope), receiver, args, source })
 }
 
@@ -95,12 +101,9 @@ pub fn capture<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallback
 pub fn finish<'s>(scope: &mut v8::PinScope<'s, '_>, context: Option<Context>, status: &str, value: v8::Local<'s, v8::Value>) {
     let Some(context) = context else { return; };
     RUNNING.with_borrow_mut(Vec::pop);
+    moli_trace::webidl_trace_nest(None);
     let failed = matches!(status, "threw" | "illegal_receiver");
-    let text = if failed { describe_error(scope, value) } else {
-        // 返回的 Promise 要登记，之后才能写出它的结果；其他返回值不另存内容。
-        let promise = value.is_promise();
-        describe(scope, value, promise)
-    };
+    let text = if failed { describe_error(scope, value) } else { describe(scope, value, false) };
     moli_trace::webidl_trace_call(&moli_trace::WebidlCall {
         operation: &context.operation, access: context.access, internal: context.internal, callback: &context.callback, by: context.by, realm: &context.realm, receiver: &context.receiver,
         args: &context.args, source: &context.source, status, value: &text, failed,

@@ -579,7 +579,14 @@ where
       let key = unsafe { scope.unseal(key) };
       let args = PropertyCallbackArguments::from_property_callback_info(info);
       let rv = ReturnValue::from_property_callback_info(info);
-      (F::get())(scope, key, args, rv)
+      #[cfg(feature = "step_trace")]
+      let holder = args.holder();
+      let intercepted = (F::get())(scope, key, args, rv);
+      #[cfg(feature = "step_trace")]
+      if intercepted == Intercepted::kYes {
+        crate::step_trace::property("get", holder, Ok(key), rv.get(scope));
+      }
+      intercepted
     };
     f.to_c_fn()
   }
@@ -674,7 +681,14 @@ where
       let value = unsafe { scope.unseal(value) };
       let args = PropertyCallbackArguments::from_property_callback_info(info);
       let rv = ReturnValue::from_property_callback_info(info);
-      (F::get())(scope, key, value, args, rv)
+      #[cfg(feature = "step_trace")]
+      let holder = args.holder();
+      let intercepted = (F::get())(scope, key, value, args, rv);
+      #[cfg(feature = "step_trace")]
+      if intercepted == Intercepted::kYes {
+        crate::step_trace::property("set", holder, Ok(key), value);
+      }
+      intercepted
     };
     f.to_c_fn()
   }
@@ -761,7 +775,14 @@ where
       let key = unsafe { scope.unseal(key) };
       let args = PropertyCallbackArguments::from_property_callback_info(info);
       let rv = ReturnValue::from_property_callback_info(info);
-      (F::get())(scope, key, args, rv)
+      #[cfg(feature = "step_trace")]
+      let holder = args.holder();
+      let intercepted = (F::get())(scope, key, args, rv);
+      #[cfg(feature = "step_trace")]
+      if intercepted == Intercepted::kYes {
+        crate::step_trace::property("delete", holder, Ok(key), rv.get(scope).into());
+      }
+      intercepted
     };
     f.to_c_fn()
   }
@@ -786,7 +807,14 @@ where
       callback_scope!(unsafe scope, info);
       let args = PropertyCallbackArguments::from_property_callback_info(info);
       let rv = ReturnValue::from_property_callback_info(info);
-      (F::get())(scope, index, args, rv)
+      #[cfg(feature = "step_trace")]
+      let holder = args.holder();
+      let intercepted = (F::get())(scope, index, args, rv);
+      #[cfg(feature = "step_trace")]
+      if intercepted == Intercepted::kYes {
+        crate::step_trace::property("get", holder, Err(index), rv.get(scope));
+      }
+      intercepted
     };
     f.to_c_fn()
   }
@@ -845,7 +873,14 @@ where
       let value = unsafe { scope.unseal(value) };
       let args = PropertyCallbackArguments::from_property_callback_info(info);
       let rv = ReturnValue::from_property_callback_info(info);
-      (F::get())(scope, index, value, args, rv)
+      #[cfg(feature = "step_trace")]
+      let holder = args.holder();
+      let intercepted = (F::get())(scope, index, value, args, rv);
+      #[cfg(feature = "step_trace")]
+      if intercepted == Intercepted::kYes {
+        crate::step_trace::property("set", holder, Err(index), value);
+      }
+      intercepted
     };
     f.to_c_fn()
   }

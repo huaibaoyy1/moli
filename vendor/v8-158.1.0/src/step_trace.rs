@@ -4,7 +4,7 @@
 
 use std::ffi::{CStr, CString, c_char};
 
-use crate::Value;
+use crate::{Local, Name, Object, Value};
 
 unsafe extern "C" {
   fn moli_step_trace_configure(prefix: *const c_char, filter: *const c_char);
@@ -12,6 +12,14 @@ unsafe extern "C" {
   fn moli_step_trace_describe(value: *const Value, full: bool) -> *mut c_char;
   fn moli_step_trace_free(text: *mut c_char);
   fn moli_step_trace_pause(delta: i32);
+  fn moli_step_trace_nest(source: *const c_char, length: usize);
+  fn moli_step_trace_property(
+    access: *const c_char,
+    holder: *const Object,
+    name: *const Name,
+    index: u32,
+    value: *const Value,
+  );
 }
 
 /// 打开函数进出日志；`filter` 非空时另外记录匹配函数内的每一步。
@@ -42,8 +50,46 @@ pub fn pause(on: bool) {
   unsafe { moli_step_trace_pause(if on { 1 } else { -1 }) };
 }
 
+/// 登记正在执行的原生调用；`Some(来源位置)` 进入，`None` 离开，必须成对。
+///
+/// 用来认出 Moli 内部顺带读写的属性，它们不是网页写的操作。
+pub fn nest(source: Option<&str>) {
+  let (text, length) =
+    source.map_or((std::ptr::null(), 0), |text| (text.as_ptr(), text.len()));
+  unsafe { moli_step_trace_nest(text.cast(), length) };
+}
+
+/// 记录由属性拦截器处理的读写，例如 `style.color`、`dataset.x`、`list[0]`，它们不经过普通的接口函数。
+/// `key` 为 `Ok(属性名)` 或 `Err(下标)`；`value` 是读到或写入的值。
+pub(crate) fn property(
+  access: &'static str,
+  holder: Local<'_, Object>,
+  key: Result<Local<'_, Name>, u32>,
+  value: Local<'_, Value>,
+) {
+  let access = match access {
+    "get" => c"get",
+    "set" => c"set",
+    _ => c"delete",
+  };
+  let (name, index) = match &key {
+    Ok(name) => (&raw const **name, 0),
+    Err(index) => (std::ptr::null(), *index),
+  };
+  unsafe {
+    moli_step_trace_property(
+      access.as_ptr(),
+      &raw const *holder,
+      name,
+      index,
+      &raw const *value,
+    )
+  };
+}
+
 /// 用逐步日志的格式描述一个值，同一对象编号相同。`value` 是当前 isolate 中仍有效的句柄地址；
-/// `full` 为真时，长文字、数组、普通对象与像素的完整内容另写一条 `data` 记录。
+/// 描述里省略的长文字、数组、普通对象与像素另写一条 `data` 记录；超过 4096 字或字节的只在 `full` 为真时写。
+/// 返回的文字已按 JSON 字符串转义，因此不会丢掉空字符和不成对的代理字符。
 pub fn describe(value: *const (), full: bool) -> String {
   unsafe {
     let text = moli_step_trace_describe(value.cast(), full);
