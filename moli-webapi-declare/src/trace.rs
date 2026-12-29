@@ -56,8 +56,17 @@ fn describe_plain<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8:
     value.to_rust_string_lossy(scope)
 }
 
+/// 把平台异常写成文字；不认识的异常返回 None。不得执行网页代码。
+pub type ErrorText = for<'a, 's, 'i> fn(&'a mut v8::PinScope<'s, 'i>, v8::Local<'s, v8::Value>) -> Option<String>;
+
+static ERROR_TEXT: std::sync::OnceLock<ErrorText> = std::sync::OnceLock::new();
+
+/// 登记平台异常的写法。V8 不认识 `DOMException`，自己只能写出空文字。重复登记保留第一次。
+pub fn set_error_text(text: ErrorText) { let _ = ERROR_TEXT.set(text); }
+
 /// 描述已捕获的异常，形如 `TypeError: …`；由 V8 生成，不调用网页的 `toString`。
 fn describe_error<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, v8::Value>) -> String {
+    if let Some(text) = ERROR_TEXT.get().and_then(|text| text(scope, value)) { return moli_trace::escape_json(&text); }
     let text = v8::Exception::create_message(scope, value).get(scope).to_rust_string_lossy(scope);
     moli_trace::escape_json(text.strip_prefix("Uncaught ").unwrap_or(&text))
 }

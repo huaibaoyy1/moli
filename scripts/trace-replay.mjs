@@ -43,7 +43,7 @@ const quote = text => JSON.stringify(text).replace(/\u2028/g, '\\u2028').replace
 /** 把日志记录逐条变成代码。先喂完所有记录，再调用 finish 取结果。 */
 export class Replay {
   constructor(options = {}) {
-    this.options = options; this.ops = []; this.names = new Map(); this.counters = {}; this.data = new Map(); this.bytes = new Map(); this.origins = new Map(); this.functions = new Map(); this.places = new Map(); this.waiting = new Map(); this.contents = new Map(); this.singles = new Set(); this.missing = [];
+    this.options = options; this.ops = []; this.names = new Map(); this.counters = {}; this.data = new Map(); this.bytes = new Map(); this.origins = new Map(); this.functions = new Map(); this.places = new Map(); this.waiting = new Map(); this.contents = new Map(); this.singles = new Set(); this.missing = []; this.last = '';
   }
 
   name(type) { let base = NICK[type] ?? (type.replace(/^(HTML|SVG)(?=\w+Element$)/, '').replace(/Element$/, '') || type); base = base.replace(/^[A-Z]+(?=[A-Z][a-z]|$|\d)/, text => text.toLowerCase()).replace(/^[A-Z]/, text => text.toLowerCase()).replace(/[^\w$]/g, ''); base ||= 'object'; const count = this.counters[base] = (this.counters[base] ?? 0) + 1; return base + count; }
@@ -114,9 +114,15 @@ export class Replay {
   add(row) {
     switch (row.k) {
       case 'data':
-        if (row.at) this.functions.set(Number(row.ref.slice(1)), row.at); else if (row.hex !== undefined) this.bytes.set(row.ref, row.hex); else if (row.text !== undefined) this.data.set(row.ref, row.text); else if (row.props) this.data.set(row.ref, row);
+        if (row.filled) { // 接口把结果写进了网页传入的数组，例如 readPixels；随机数每次都不同，不核对
+          const id = Number(row.ref.slice(1)), name = this.names.get(id); this.contents.set(id, row.filled);
+          if (name && !/getRandomValues$/.test(this.last)) this.ops.push({code: `check(${quote(`${name}（${this.last} 写入后）`)}, () => ${name}, ${quote(row.filled)});`, uses: new Set([id]), changes: id, about: this.last});
+        } else if (row.at) this.functions.set(Number(row.ref.slice(1)), row.at); else if (row.hex !== undefined) this.bytes.set(row.ref, row.hex); else if (row.text !== undefined) this.data.set(row.ref, row.text); else if (row.props) this.data.set(row.ref, row);
         return;
-      case 'settled': { const id = Number(row.ref.slice(1)); if (row.value) this.origin(row.value, uses => { const name = this.names.get(id); if (!name) throw new Missing('产生它的 Promise 没有还原'); uses.add(id); return `await ${name}`; }); return; }
+      case 'settled': { const id = Number(row.ref.slice(1)), name = this.names.get(id), value = objectOf(row.value);
+        // 结果是对象时，等网页真的用到它再还原；其余直接核对。
+        if (name && (row.error !== undefined || !value || value.bytes)) this.ops.push({code: `check(${quote(`await ${name}`)}, await settle(${name}), ${quote(row.error !== undefined ? /^@\d+ (\w+: [^]*)$/.exec(row.error)?.[1] ?? row.error : value?.bytes ?? row.value)});`, uses: new Set([id]), about: 'Promise'});
+        if (row.value) this.origin(row.value, uses => { const name = this.names.get(id); if (!name) throw new Missing('产生它的 Promise 没有还原'); uses.add(id); return `await ${name}`; }); return; }
       case 'enter': {
         const callback = this.places.get(row.at); if (!callback) return; const call = callback.calls++;
         (row.args ?? []).forEach((arg, index) => this.origin(arg, uses => { uses.add(callback.id); return `(await ${callback.name}.call_(${call}))[${index}]`; }));
@@ -135,8 +141,10 @@ export class Replay {
       return;
     }
     if (!row.source || row.event !== 'call' || this.options.script && !row.source.includes(this.options.script)) return;
-    const dot = row.operation.indexOf('.'), type = dot < 0 ? '' : row.operation.slice(0, dot), key = row.operation.slice(dot + 1), access = row.access || (/_setter/.test(row.callback) ? 'set' : /_getter/.test(row.callback) ? 'get' : 'call');
+    this.last = row.operation; const dot = row.operation.indexOf('.'), type = dot < 0 ? '' : row.operation.slice(0, dot), key = row.operation.slice(dot + 1), access = row.access || (/_setter/.test(row.callback) ? 'set' : /_getter/.test(row.callback) ? 'get' : 'call');
     const uses = new Set(), op = {uses, about: row.operation, type}, receiver = objectOf(row.receiver), result = objectOf(row.result);
+    // 报错文字在抛出它的那一步已经核对过。
+    if (receiver?.type === 'DOMException' && !this.names.has(receiver.id) && !this.origins.has(receiver.id)) return;
     try {
       let code; const args = () => row.args.map(arg => this.value(arg, uses)).join(', ');
       if (access === 'construct') { const named = /(image|audio|option)_constructor/.exec(row.callback ?? '')?.[1]; code = `new ${named ? named[0].toUpperCase() + named.slice(1) : type}(${args()})`; if (!row.receiver.startsWith('@')) code = code.slice(4); }
@@ -150,18 +158,19 @@ export class Replay {
         else { op.changes = receiver.id; code = `${property}(${args()})`; }
       }
       if (LEAVES.test(row.operation) && access !== 'get') { this.ops.push({...op, code: `// 会离开当前页面，未执行：${code}`}); return; }
-      if (row.error) op.code = `check(${quote(code)}, () => ${code}, ${quote(row.error)});`;
+      if (row.error !== undefined) op.code = `check(${quote(code)}, () => ${code}, ${quote(row.error)});`;
       else if (result && access !== 'set') {
         if (this.names.has(result.id)) { if (access === 'get' || access === 'construct') return; op.code = `${code};`; }
         else if (['Array', 'Object'].includes(result.type) || result.type.startsWith('function')) { op.code = `${code};`; if (!result.type.startsWith('function')) { op.makes = result.id; const name = this.name(result.type === 'Array' ? 'list' : 'info'); this.names.set(result.id, name); op.code = `const ${name} = ${code};`; const items = this.data.get('@' + result.id); if (items?.props && Object.values(items.props).every(item => item[0] !== '@' && item[0] !== '<')) op.after = `check(${quote(code)}, () => ${name}, ${quote(this.flat(items))});`; } }
-        else { const single = access === 'get' && SINGLE[result.type]; if (single && !this.singles.has(result.type)) { this.singles.add(result.type); this.names.set(result.id, single); return; } op.makes = result.id; const name = this.name(result.type); this.names.set(result.id, name); this.origins.delete(result.id); op.code = `const ${name} = ${code};`; if (result.bytes) this.contents.set(result.id, result.bytes); }
+        else { const single = access === 'get' && SINGLE[result.type]; if (single && !this.singles.has(result.type)) { this.singles.add(result.type); this.names.set(result.id, single); return; } op.makes = result.id; const name = this.name(result.type); this.names.set(result.id, name); this.origins.delete(result.id); op.code = `const ${name} = ${code};`; if (result.bytes) { this.contents.set(result.id, result.bytes); op.after = `check(${quote(code)}, () => ${name}, ${quote(result.bytes)});`; } const pixels = result.type === 'ImageData' && objectOf(this.data.get('@' + result.id)?.props.data)?.bytes; if (pixels) { this.contents.set(result.id, pixels); op.after = `check(${quote(code)}, () => ${name}.data, ${quote(pixels)});`; } }
       } else if (row.result === 'undefined' && access !== 'get') op.code = `${code};`;
       else if (access === 'set') op.code = `${code};`;
       else op.code = `check(${quote(code)}, () => ${code}, ${quote(row.result ?? 'undefined')});`;
     } catch (error) { if (!(error instanceof Missing)) throw error; op.code = `// 缺失：${row.operation}(${row.args.join(', ').replace(/\s+/g, ' ').slice(0, 160)}) —— ${error.message}`; op.lost = true; this.missing.push(row.operation); }
     // 循环里重复读同一个值，写一次就够；中间有别的操作时可能变化，照写。
     if (access === 'get' && this.ops.at(-1)?.code === op.code) return;
-    this.ops.push(op); if (op.after) this.ops.push({...op, code: op.after, makes: undefined, uses: new Set([...uses, result.id])});
+    this.ops.push(op);
+    if (op.after) this.ops.push({...op, code: op.after, makes: undefined, uses: new Set([...uses, result.id])});
   }
 
   flat(items) { return items.type === 'Array' ? `[${Object.values(items.props).join(', ')}]` : `{${Object.entries(items.props).map(([key, item]) => `${key}: ${item}`).join(', ')}}`; }
@@ -196,11 +205,13 @@ const describe = value => {
   if (typeof value === 'string') { if (value.length <= 200) return '"' + value + '"'; const bytes = new TextEncoder().encode(value); return '"' + new TextDecoder().decode(bytes.slice(0, 120)).replace(/\\ufffd$/, '') + '…" (' + value.length + ' chars ' + hash(bytes) + ')'; }
   if (typeof value === 'bigint') return value + 'n';
   if (Object.is(value, -0)) return '-0';
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) { const bytes = value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength); return '(' + bytes.length + ' bytes ' + hash(bytes) + ')'; }
   if (Array.isArray(value)) return '[' + value.map(describe).join(', ') + ']';
   if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) return '{' + Object.entries(value).map(([key, item]) => key + ': ' + describe(item)).join(', ') + '}';
   return value !== null && ['object', 'function'].includes(typeof value) ? Object.prototype.toString.call(value) : String(value);
 };
 const check = (what, read, moli) => { let here; try { here = describe(read()); } catch (error) { here = error?.name + ': ' + error?.message; } results.push({操作: what, 这里: here, Moli: moli, 一致: here === moli}); };
+const settle = promise => promise.then(value => () => value, error => () => { throw error; });
 const makeCallback = () => { const calls = [], waiting = []; const callback = (...args) => { calls.push(args); waiting.splice(0).forEach(wake => wake()); }; callback.call_ = async index => { const end = Date.now() + 10000; while (calls.length <= index) { if (Date.now() > end) throw Error('回调等了 10 秒没有触发'); await new Promise(wake => { waiting.push(wake); setTimeout(wake, 200); }); } return calls[index]; }; return callback; };
 const finish = () => { const different = results.filter(item => !item.一致); console.log('核对 ' + results.length + ' 个值，不一致 ' + different.length + ' 个'); if (different.length) console.table(different, ['操作', '这里', 'Moli']); return results; };
 `;

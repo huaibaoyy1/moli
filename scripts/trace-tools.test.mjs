@@ -86,7 +86,7 @@ test('还原：选项、数组、内部调用、读到的值', () => {
   assert.equal(result.lost, 1);
 });
 
-test('还原：异步结果、回调参数和被改过的二进制内容', () => {
+test('还原：异步结果、回调参数、二进制内容及其写回', () => {
   const bytes = '(8 bytes #11111111)';
   const lines = body(restore([
     call('OfflineAudioContext.constructor', 'construct', '@1 OfflineAudioContext', ['1', '5000', '44100'], '@1 OfflineAudioContext'),
@@ -99,6 +99,9 @@ test('还原：异步结果、回调参数和被改过的二进制内容', () =>
     call('Event.type', 'get', '@5 Event', [], '"complete"'),
     {k: 'data', ref: bytes, hex: '0000803f000000c0'},
     call('AudioBuffer.copyToChannel', 'call', '@3 AudioBuffer', [`@6 Float32Array${bytes}`, '0'], 'undefined'),
+    call('AudioBuffer.copyFromChannel', 'call', '@3 AudioBuffer', [`@6 Float32Array${bytes}`, '0'], 'undefined'),
+    {k: 'data', ref: '@6', filled: '(8 bytes #22222222)'},
+    call('DOMException.message', 'get', '@77 DOMException', [], '"已在抛出时核对"'),
   ]));
   assert.deepEqual(lines, [
     'const audio1 = new OfflineAudioContext(1, 5000, 44100);',
@@ -111,6 +114,8 @@ test('还原：异步结果、回调参数和被改过的二进制内容', () =>
     'check("event1.type", () => event1.type, "\\"complete\\"");',
     'const float32Array1 = new Float32Array([1, -2]);',
     'audioBuffer1.copyToChannel(float32Array1, 0);',
+    'audioBuffer1.copyFromChannel(float32Array1, 0);',
+    'check("float32Array1（AudioBuffer.copyFromChannel 写入后）", () => float32Array1, "(8 bytes #22222222)");',
   ]);
 });
 

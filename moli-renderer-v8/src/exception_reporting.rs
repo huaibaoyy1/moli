@@ -50,12 +50,15 @@ fn local_value_to_string<'s>(
 
 /// 异常的诊断文字。不得执行网页代码：平台异常读内部槽，其余用 V8 无副作用的转换，不碰 `toString`、`name`、`message` 或代理。
 fn exception_text<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Value>) -> Option<String> {
-    if let Ok(object) = v8::Local::<v8::Object>::try_from(exception)
-        && let Some((name, message)) = crate::context_bootstrap::dom_exception_clone_fields(scope, object)
-    {
-        return Some(if message.is_empty() { name } else { format!("{name}: {message}") });
-    }
+    if let Some(text) = dom_exception_text(scope, exception) { return Some(text); }
     exception.to_detail_string(scope).map(|text| text.to_rust_string_lossy(scope))
+}
+
+/// `DOMException` 的“名字: 文字”，读内部槽；不是 `DOMException` 时返回 None。
+pub(super) fn dom_exception_text<'s>(scope: &mut v8::PinScope<'s, '_>, exception: v8::Local<'s, v8::Value>) -> Option<String> {
+    let object = v8::Local::<v8::Object>::try_from(exception).ok()?;
+    let (message, name) = crate::context_bootstrap::dom_exception_clone_fields(scope, object)?;
+    Some(if message.is_empty() { name } else { format!("{name}: {message}") })
 }
 
 /// 宿主执行的脚本抛错时附带的堆栈。只读引擎自己的数据属性；网页设置过 `Error.prepareStackTrace` 或改写了 `stack` 时不读。

@@ -64,6 +64,7 @@ struct State {
   // Contents that are already in the file, so that each is written once.
   std::set<std::string> known_bytes;
   std::map<int, std::string> known_objects;  // Hash of the last contents.
+  std::map<int, std::string> views;  // Last described bytes of each view.
   // Promises returned by native calls whose outcome is not in the file yet.
   std::vector<v8::Global<v8::Promise>> promises;
 };
@@ -281,8 +282,8 @@ Bytes BytesOf(v8::Local<v8::Object> object) {
 std::string DescribeObject(v8::Isolate* isolate, State* state,
                            v8::Local<v8::Context> context,
                            v8::Local<v8::Object> object) {
-  std::string text =
-      '@' + std::to_string(ObjectNumber(isolate, state, context, object)) + ' ';
+  int number = ObjectNumber(isolate, state, context, object);
+  std::string text = '@' + std::to_string(number) + ' ';
   if (object->IsProxy()) return text + "Proxy";
   if (object->IsFunction()) {
     v8::Local<v8::Value> name = object.As<v8::Function>()->GetDebugName();
@@ -293,7 +294,9 @@ std::string DescribeObject(v8::Isolate* isolate, State* state,
   if (object->IsArray()) {
     text += '(' + std::to_string(object.As<v8::Array>()->Length()) + ')';
   } else if (object->IsArrayBufferView()) {
-    text += BytesOf(object).label;
+    std::string label = BytesOf(object).label;
+    state->views[number] = label;
+    text += label;
   } else if (object->IsArrayBuffer()) {
     text += BytesOf(object).label;
   } else if (object->IsNativeError()) {
@@ -778,6 +781,29 @@ void WriteNative(State* state, int realm, const NativeCall& call) {
   if (state->stack.empty() && state->file != nullptr) std::fflush(state->file);
 }
 
+// Reports arrays that a native call has filled, such as the output of
+// readPixels(). Must run after the call itself has been written.
+void ReportFilled(v8::Isolate* isolate, State* state,
+                  v8::Local<v8::Context> context,
+                  const v8::FunctionCallbackInfo<v8::Value>& info) {
+  for (int i = 0; i < info.Length(); i++) {
+    if (!info[i]->IsArrayBufferView()) continue;
+    auto view = info[i].As<v8::Object>();
+    int number = ObjectNumber(isolate, state, context, view);
+    auto known = state->views.find(number);
+    if (known == state->views.end()) continue;
+    Bytes bytes = BytesOf(view);
+    if (bytes.label == known->second) continue;
+    known->second = bytes.label;
+    int realm = RealmNumber(isolate, state, context, nullptr);
+    Snapshot(isolate, state, context, view, realm, kMaxResultSize);
+    std::string fields;
+    AppendField("ref", '@' + std::to_string(number), &fields);
+    AppendField("filled", bytes.label, &fields);
+    WriteData(state, realm, fields);
+  }
+}
+
 // Whether the innermost native call was made by another native call. Moli's
 // implementation then runs under the same call site.
 bool IsInternalCall() {
@@ -830,8 +856,8 @@ void moli_step_trace_leave(const char* callback, size_t length,
   running->pop_back();
   v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
   // Calls without a source are made by the engine, not by the page.
-  if (call.claimed || call.source.empty() || isolate == nullptr ||
-      output_prefix == nullptr || paused > 0) {
+  if (call.source.empty() || isolate == nullptr || output_prefix == nullptr ||
+      paused > 0) {
     return;
   }
   v8::HandleScope scope(isolate);
@@ -839,6 +865,12 @@ void moli_step_trace_leave(const char* callback, size_t length,
   if (context.IsEmpty()) return;
   v8::TryCatch try_catch(isolate);
   Quiet quiet;
+  if (call.claimed) {
+    if (exception == nullptr) {
+      ReportFilled(isolate, StateOf(isolate), context, *info);
+    }
+    return;
+  }
 
   // The slot before the receiver holds the function template being called.
   v8::Local<v8::Object> receiver = info->This();
@@ -904,6 +936,7 @@ void moli_step_trace_leave(const char* callback, size_t length,
   record.internal = internal;
   record.source = std::move(call.source);
   WriteNative(state, realm, record);
+  if (!record.failed) ReportFilled(isolate, state, context, *info);
 }
 
 // Appends a property access that an interceptor or a native data property
