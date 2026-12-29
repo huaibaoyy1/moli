@@ -3,8 +3,9 @@
 //! 开发版 exe 的逐步日志入口。需要用 `build-v8-trace.yml` 编译的 V8 静态库，正式构建不启用。
 
 use std::ffi::{CStr, CString, c_char};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::{Local, Name, Object, Value};
+use crate::{FunctionCallbackInfo, Local, Name, Object, Value};
 
 unsafe extern "C" {
   fn moli_step_trace_configure(prefix: *const c_char, filter: *const c_char);
@@ -12,7 +13,14 @@ unsafe extern "C" {
   fn moli_step_trace_describe(value: *const Value, full: bool) -> *mut c_char;
   fn moli_step_trace_free(text: *mut c_char);
   fn moli_step_trace_pause(delta: i32);
-  fn moli_step_trace_nest(source: *const c_char, length: usize);
+  fn moli_step_trace_enter();
+  fn moli_step_trace_claim() -> bool;
+  fn moli_step_trace_leave(
+    callback: *const c_char,
+    length: usize,
+    info: *const FunctionCallbackInfo,
+    exception: *const Value,
+  );
   fn moli_step_trace_property(
     access: *const c_char,
     holder: *const Object,
@@ -50,16 +58,48 @@ pub fn pause(on: bool) {
   unsafe { moli_step_trace_pause(if on { 1 } else { -1 }) };
 }
 
-/// 登记正在执行的原生调用；`Some(来源位置)` 进入，`None` 离开，必须成对。
-///
-/// 用来认出 Moli 内部顺带读写的属性，它们不是网页写的操作。
-pub fn nest(source: Option<&str>) {
-  let (text, length) =
-    source.map_or((std::ptr::null(), 0), |text| (text.as_ptr(), text.len()));
-  unsafe { moli_step_trace_nest(text.cast(), length) };
+static WATCHES_FUNCTIONS: AtomicBool = AtomicBool::new(false);
+
+/// 让每个原生函数都经过日志：上层没有记录的，由本模块补记。必须在 V8 初始化之前调用。
+pub fn watch_functions() {
+  WATCHES_FUNCTIONS.store(true, Ordering::Relaxed);
 }
 
-/// 记录由属性拦截器处理的读写，例如 `style.color`、`dataset.x`、`list[0]`，它们不经过普通的接口函数。
+#[inline(always)]
+pub(crate) fn watches_functions() -> bool {
+  WATCHES_FUNCTIONS.load(Ordering::Relaxed)
+}
+
+/// 原生函数开始执行；必须与 [`leave_function`] 成对。
+pub(crate) fn enter_function() {
+  unsafe { moli_step_trace_enter() };
+}
+
+/// 由上层声明“这次调用我来记录”。返回它是否由另一次原生调用在内部顺带发起，而不是网页写的操作。
+pub fn claim_function() -> bool {
+  unsafe { moli_step_trace_claim() }
+}
+
+/// 原生函数执行完毕；没有被上层声明过的调用在这里记录。`callback` 是 Rust 函数名，只在取不到 JS 函数名时使用。
+pub(crate) fn leave_function(
+  callback: &'static str,
+  info: &FunctionCallbackInfo,
+  exception: Option<Local<'_, Value>>,
+) {
+  let callback = callback.rsplit("::").next().unwrap_or(callback);
+  let exception =
+    exception.map_or(std::ptr::null(), |value| &raw const *value);
+  unsafe {
+    moli_step_trace_leave(
+      callback.as_ptr().cast(),
+      callback.len(),
+      info,
+      exception,
+    )
+  };
+}
+
+/// 记录由属性拦截器或原生数据属性处理的读写，例如 `style.color`、`dataset.x`、`list[0]`，它们不经过普通的接口函数。
 /// `key` 为 `Ok(属性名)` 或 `Err(下标)`；`value` 是读到或写入的值。
 pub(crate) fn property(
   access: &'static str,

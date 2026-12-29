@@ -28,7 +28,7 @@ mod enabled {
     static SINK: OnceLock<fn(&str)> = OnceLock::new();
     static DESCRIBER: OnceLock<fn(*const (), bool) -> String> = OnceLock::new();
     static PAUSE: OnceLock<fn(bool)> = OnceLock::new();
-    static NEST: OnceLock<fn(Option<&str>)> = OnceLock::new();
+    static CLAIM: OnceLock<fn() -> bool> = OnceLock::new();
 
     /// 在 V8 启动前登记日志去向；参数收到的是一条记录的 JSON 成员，不含外层花括号。重复设置保留第一次。
     pub fn set_webidl_sink(sink: fn(&str)) { let _ = SINK.set(sink); }
@@ -39,11 +39,11 @@ mod enabled {
     /// 登记暂停函数；`true` 暂停，`false` 恢复。
     pub fn set_pause_hook(pause: fn(bool)) { let _ = PAUSE.set(pause); }
 
-    /// 登记嵌套通知；原生调用开始时收到来源位置，结束时收到 `None`。
-    pub fn set_nesting_hook(nest: fn(Option<&str>)) { let _ = NEST.set(nest); }
+    /// 登记“这次原生调用由上层记录”的通知；返回值表示它是否由另一次原生调用在内部发起。
+    pub fn set_claim_hook(claim: fn() -> bool) { let _ = CLAIM.set(claim); }
 
-    /// 通知一次原生调用开始（`Some(来源位置)`）或结束（`None`），必须成对。
-    pub fn nest(source: Option<&str>) { if let Some(hook) = NEST.get() { hook(source); } }
+    /// 声明当前原生调用由调用方记录，底层不再补记。返回它是否为内部调用；没有打开逐步日志时返回 None。
+    pub fn claim() -> Option<bool> { CLAIM.get().map(|claim| claim()) }
 
     /// 执行 Moli 自己的内部脚本，期间不写逐步日志，免得淹没网页的记录。
     pub fn internal_script<R>(run: impl FnOnce() -> R) -> R {
@@ -143,7 +143,7 @@ mod enabled {
 }
 
 #[cfg(debug_assertions)]
-pub use enabled::{begin, call, describe_value, end, escape, internal_script, nest, set_nesting_hook, set_pause_hook, set_value_describer, set_webidl_sink};
+pub use enabled::{begin, call, describe_value, end, escape, claim, internal_script, set_claim_hook, set_pause_hook, set_value_describer, set_webidl_sink};
 
 /// 发布构建直接执行。
 #[cfg(not(debug_assertions))]

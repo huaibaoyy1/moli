@@ -15,7 +15,7 @@ pub use promise_hook::{
 };
 pub use webidl_trace::{WebidlCall, begin as webidl_trace_begin, call as webidl_trace_call, describe_value, end as webidl_trace_end, internal_script};
 #[cfg(debug_assertions)]
-pub use webidl_trace::{escape as escape_json, nest as webidl_trace_nest, set_nesting_hook, set_pause_hook, set_value_describer, set_webidl_sink};
+pub use webidl_trace::{escape as escape_json, claim as webidl_trace_claim, set_claim_hook, set_pause_hook, set_value_describer, set_webidl_sink};
 
 #[cfg(test)]
 mod tests;

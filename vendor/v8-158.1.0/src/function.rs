@@ -523,6 +523,22 @@ where
       let mut scope = scope.init();
       let args = FunctionCallbackArguments::from_function_callback_info(info);
       let rv = ReturnValue::from_function_callback_info(info);
+      #[cfg(feature = "step_trace")]
+      if crate::step_trace::watches_functions() {
+        let scope: &mut PinScope<'_, '_> = &mut scope;
+        crate::step_trace::enter_function();
+        crate::tc_scope!(let scope, scope);
+        (F::get())(scope, args, rv);
+        crate::step_trace::leave_function(
+          std::any::type_name::<F>(),
+          info,
+          scope.exception(),
+        );
+        if scope.has_caught() {
+          scope.rethrow();
+        }
+        return;
+      }
       (F::get())(&mut scope, args, rv);
     };
     f.to_c_fn()
@@ -550,7 +566,11 @@ where
       let key = unsafe { scope.unseal(key) };
       let args = PropertyCallbackArguments::from_property_callback_info(info);
       let rv = ReturnValue::from_property_callback_info(info);
+      #[cfg(feature = "step_trace")]
+      let holder = args.holder();
       (F::get())(scope, key, args, rv);
+      #[cfg(feature = "step_trace")]
+      crate::step_trace::property("get", holder, Ok(key), rv.get(scope));
     };
     f.to_c_fn()
   }
@@ -648,7 +668,11 @@ where
       let value = unsafe { scope.unseal(value) };
       let args = PropertyCallbackArguments::from_property_callback_info(info);
       let rv = ReturnValue::from_property_callback_info(info);
+      #[cfg(feature = "step_trace")]
+      let holder = args.holder();
       (F::get())(scope, key, value, args, rv);
+      #[cfg(feature = "step_trace")]
+      crate::step_trace::property("set", holder, Ok(key), value);
     };
     f.to_c_fn()
   }

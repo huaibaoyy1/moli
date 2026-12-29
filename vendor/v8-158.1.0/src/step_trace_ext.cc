@@ -26,6 +26,7 @@
 #include "v8-message.h"
 #include "v8-object.h"
 #include "v8-primitive.h"
+#include "v8-template.h"
 #include "v8-typed-array.h"
 
 namespace {
@@ -72,8 +73,19 @@ std::string* step_filter = nullptr;
 std::atomic<int> next_file{1};
 // Nonzero while the embedder runs one of its own scripts on this thread.
 thread_local int paused = 0;
-// Call sites of the native calls in progress on this thread.
-thread_local std::vector<std::string>* running = nullptr;
+
+struct Call {
+  std::string source;    // Call site in the page, empty for engine calls.
+  bool claimed = false;  // The Rust bindings report this call themselves.
+};
+// Native calls in progress on this thread, innermost last.
+thread_local std::vector<Call>* running = nullptr;
+
+// Reading contents may reach native data properties. Those reads are ours.
+struct Quiet {
+  Quiet() { paused++; }
+  ~Quiet() { paused--; }
+};
 
 // One table per thread. States are leaked on purpose: the process is a
 // debugging tool and the files are flushed whenever the stack unwinds.
@@ -701,6 +713,79 @@ int WantsSteps(const char* script, const char* function, int32_t line,
   return std::string(script).find(filter) != std::string::npos;
 }
 
+// The page code that is calling into native code, as `function@script:l:c`.
+std::string CallSite(v8::Isolate* isolate) {
+  v8::Local<v8::StackTrace> stack =
+      v8::StackTrace::CurrentStackTrace(isolate, 1);
+  if (stack->GetFrameCount() == 0) return std::string();
+  v8::Local<v8::StackFrame> frame = stack->GetFrame(isolate, 0);
+  v8::Local<v8::String> function = frame->GetFunctionName();
+  v8::Local<v8::String> script = frame->GetScriptNameOrSourceURL();
+  std::string source;
+  if (!function.IsEmpty()) source = ToUtf8(isolate, function);
+  source += '@';
+  source += script.IsEmpty() || script->Length() == 0
+                ? "eval#" + std::to_string(frame->GetScriptId())
+                : ToUtf8(isolate, script);
+  return source + ':' + std::to_string(frame->GetLineNumber()) + ':' +
+         std::to_string(frame->GetColumn());
+}
+
+// Describes `value` and writes what the description abbreviates. Promises are
+// remembered until they settle.
+std::string DescribeFully(v8::Isolate* isolate, State* state,
+                          v8::Local<v8::Context> context,
+                          v8::Local<v8::Value> value, int realm,
+                          size_t limit) {
+  std::string text = Describe(isolate, state, context, value);
+  if (value->IsPromise()) {
+    if (limit > 0 && state->promises.size() < kMaxPendingPromises) {
+      state->promises.emplace_back(isolate, value.As<v8::Promise>());
+    }
+  } else {
+    Snapshot(isolate, state, context, value, realm, limit);
+  }
+  return text;
+}
+
+struct NativeCall {
+  std::string operation, access, callback, receiver, source, value;
+  std::vector<std::string> args;
+  bool internal = false;
+  bool failed = false;  // `value` is an error message.
+};
+
+// Same layout as the records of the Rust bindings.
+void WriteNative(State* state, int realm, const NativeCall& call) {
+  std::string line;
+  BeginLine(state, "native", realm, &line);
+  AppendField("event", "call", &line);
+  AppendField("operation", call.operation, &line);
+  AppendField("access", call.access, &line);
+  AppendField("internal", call.internal ? "1" : "", &line);
+  AppendField("by", "native", &line);
+  AppendField("status", call.failed ? "threw" : "returned", &line);
+  AppendField("source", call.source, &line);
+  AppendField("callback", call.callback, &line);
+  AppendField(call.failed ? "error" : "result", call.value, &line);
+  AppendField("receiver", call.receiver, &line);
+  line += ",\"args\":[";
+  for (size_t i = 0; i < call.args.size(); i++) {
+    if (i > 0) line += ',';
+    AppendJsonString(call.args[i], &line);
+  }
+  Write(state, line + "]}\n");
+  if (state->stack.empty() && state->file != nullptr) std::fflush(state->file);
+}
+
+// Whether the innermost native call was made by another native call. Moli's
+// implementation then runs under the same call site.
+bool IsInternalCall() {
+  size_t size = running == nullptr ? 0 : running->size();
+  return size > 1 && !running->back().source.empty() &&
+         (*running)[size - 2].source == running->back().source;
+}
+
 }  // namespace
 
 extern "C" {
@@ -716,83 +801,151 @@ void moli_step_trace_configure(const char* prefix, const char* filter) {
 // Nested calls add up; `delta` is 1 or -1.
 void moli_step_trace_pause(int delta) { paused += delta; }
 
-// A null `source` leaves the innermost native call.
-void moli_step_trace_nest(const char* source, size_t length) {
-  if (running == nullptr) running = new std::vector<std::string>();
-  if (source != nullptr) {
-    running->emplace_back(source, length);
-  } else if (!running->empty()) {
-    running->pop_back();
+// Every native function runs between moli_step_trace_enter and
+// moli_step_trace_leave once functions are watched.
+void moli_step_trace_enter() {
+  if (running == nullptr) running = new std::vector<Call>();
+  Call call;
+  v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
+  if (isolate != nullptr && paused == 0) {
+    v8::HandleScope scope(isolate);
+    call.source = CallSite(isolate);
   }
+  running->push_back(std::move(call));
 }
 
-// Appends a property access that an interceptor handled. `name` is null for
-// indexed properties.
+// The caller reports the innermost call itself. Returns whether that call was
+// made by the implementation of another native function.
+bool moli_step_trace_claim() {
+  if (running == nullptr || running->empty()) return false;
+  running->back().claimed = true;
+  return IsInternalCall();
+}
+
+void moli_step_trace_leave(const char* callback, size_t length,
+                           const v8::FunctionCallbackInfo<v8::Value>* info,
+                           const v8::Value* exception) {
+  bool internal = IsInternalCall();
+  Call call = std::move(running->back());
+  running->pop_back();
+  v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
+  // Calls without a source are made by the engine, not by the page.
+  if (call.claimed || call.source.empty() || isolate == nullptr ||
+      output_prefix == nullptr || paused > 0) {
+    return;
+  }
+  v8::HandleScope scope(isolate);
+  v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  if (context.IsEmpty()) return;
+  v8::TryCatch try_catch(isolate);
+  Quiet quiet;
+
+  // The slot before the receiver holds the function template being called.
+  v8::Local<v8::Object> receiver = info->This();
+  auto slot = *reinterpret_cast<v8::internal::Address**>(&receiver);
+  auto target = *reinterpret_cast<v8::Local<v8::Data>*>(&--slot);
+  std::string name;
+  v8::Local<v8::Function> function;
+  if (target->IsFunctionTemplate()) {
+    (void)target.As<v8::FunctionTemplate>()->GetFunction(context).ToLocal(
+        &function);
+  } else if (target->IsValue() && target.As<v8::Value>()->IsFunction()) {
+    function = target.As<v8::Value>().As<v8::Function>();
+  }
+  if (!function.IsEmpty()) name = ToUtf8(isolate, function->GetName());
+  NativeCall record;
+  record.callback.assign(callback, length);
+  record.access = "call";
+  if (name.empty()) {
+    name = '(' + record.callback + ')';
+  } else if (name.compare(0, 4, "get ") == 0 ||
+             name.compare(0, 4, "set ") == 0) {
+    record.access = name.substr(0, 3);
+    name = name.substr(4);
+  }
+  if (info->IsConstructCall() ||
+      record.callback.find("constructor") != std::string::npos) {
+    record.access = "construct";
+    record.operation = name + ".constructor";
+    record.receiver = "<called without new>";
+  } else {
+    record.operation =
+        ToUtf8(isolate, receiver->GetConstructorName()) + '.' + name;
+  }
+  State* state = StateOf(isolate);
+  int realm = RealmNumber(isolate, state, context, nullptr);
+  // Objects cannot be numbered while an exception is on its way.
+  bool pending = isolate->HasPendingException();
+  auto describe = [&](v8::Local<v8::Value> value, size_t limit) {
+    if (pending && value->IsObject()) return std::string("<object>");
+    v8::Isolate::DisallowJavascriptExecutionScope no_script(
+        isolate,
+        v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE);
+    return DescribeFully(isolate, state, context, value, realm, limit);
+  };
+  if (record.receiver.empty() || info->IsConstructCall()) {
+    record.receiver = describe(receiver, 0);
+  }
+  for (int i = 0; i < info->Length(); i++) {
+    record.args.push_back(describe((*info)[i], kMaxHashedBytes));
+  }
+  record.failed = exception != nullptr;
+  if (record.failed) {
+    record.value = ToUtf8(
+        isolate, v8::Exception::CreateMessage(
+                     isolate, support::ptr_to_local(exception))
+                     ->Get());
+    if (record.value.compare(0, 9, "Uncaught ") == 0) record.value.erase(0, 9);
+  } else {
+    v8::Local<v8::Value> result = info->GetReturnValue().Get();
+    if (info->IsConstructCall() && !result->IsObject()) result = receiver;
+    record.value = describe(result, kMaxResultSize);
+  }
+  record.internal = internal;
+  record.source = std::move(call.source);
+  WriteNative(state, realm, record);
+}
+
+// Appends a property access that an interceptor or a native data property
+// handled. `name` is null for indexed properties.
 void moli_step_trace_property(const char* access, const v8::Object* holder,
                               const v8::Name* name, uint32_t index,
                               const v8::Value* value) {
   v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
-  if (isolate == nullptr || output_prefix == nullptr || paused > 0) return;
+  if (isolate == nullptr || output_prefix == nullptr || paused > 0 ||
+      running == nullptr) {
+    return;
+  }
   v8::HandleScope scope(isolate);
   v8::Local<v8::Context> context = isolate->GetCurrentContext();
   if (context.IsEmpty() || isolate->HasPendingException()) return;
   v8::TryCatch try_catch(isolate);
   v8::Isolate::DisallowJavascriptExecutionScope no_script(
       isolate, v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE);
+  Quiet quiet;
+  NativeCall record;
+  record.source = CallSite(isolate);
+  record.internal = running != nullptr && !running->empty() &&
+                    !record.source.empty() &&
+                    running->back().source == record.source;
   State* state = StateOf(isolate);
   int realm = RealmNumber(isolate, state, context, nullptr);
-  std::string source;
-  v8::Local<v8::StackTrace> stack =
-      v8::StackTrace::CurrentStackTrace(isolate, 1);
-  if (stack->GetFrameCount() > 0) {
-    v8::Local<v8::StackFrame> frame = stack->GetFrame(isolate, 0);
-    v8::Local<v8::String> function = frame->GetFunctionName();
-    v8::Local<v8::String> script = frame->GetScriptNameOrSourceURL();
-    if (!function.IsEmpty()) source = ToUtf8(isolate, function);
-    source += '@';
-    source += script.IsEmpty() || script->Length() == 0
-                  ? "eval#" + std::to_string(frame->GetScriptId())
-                  : ToUtf8(isolate, script);
-    source += ':' + std::to_string(frame->GetLineNumber()) + ':' +
-              std::to_string(frame->GetColumn());
-  }
-  // With --trace_stack full the callers follow after a bar.
-  bool internal = running != nullptr && !running->empty() &&
-                  !source.empty() &&
-                  running->back().compare(0, source.size(), source) == 0 &&
-                  (running->back().size() == source.size() ||
-                   running->back()[source.size()] == '|');
   bool is_set = *access == 's';
   v8::Local<v8::Object> object = support::ptr_to_local(holder);
-  v8::Local<v8::Value> content = support::ptr_to_local(value);
-  std::string content_text = Describe(isolate, state, context, content);
-  Snapshot(isolate, state, context, content, realm,
-           is_set ? kMaxHashedBytes : kMaxResultSize);
-  std::string line;
-  BeginLine(state, "native", realm, &line);
-  AppendField("event", "call", &line);
-  AppendField("operation", ToUtf8(isolate, object->GetConstructorName()) + "[]",
-              &line);
-  AppendField("access", access, &line);
-  AppendField("internal", internal ? "1" : "", &line);
-  AppendField("by", "native", &line);
-  AppendField("status", "returned", &line);
-  AppendField("result", is_set ? "undefined" : content_text, &line);
-  AppendField("receiver", Describe(isolate, state, context, object), &line);
-  AppendField("source", source, &line);
-  line += ",\"args\":[";
-  AppendJsonString(name == nullptr
-                       ? std::to_string(index)
-                       : Describe(isolate, state, context,
-                                  support::ptr_to_local(name)),
-                   &line);
-  if (is_set) {
-    line += ',';
-    AppendJsonString(content_text, &line);
-  }
-  line += "]}\n";
-  Write(state, line);
-  if (state->stack.empty() && state->file != nullptr) std::fflush(state->file);
+  std::string content =
+      DescribeFully(isolate, state, context, support::ptr_to_local(value),
+                    realm, is_set ? kMaxHashedBytes : kMaxResultSize);
+  record.access = access;
+  record.operation = ToUtf8(isolate, object->GetConstructorName()) + "[]";
+  record.callback = "property";
+  record.receiver = Describe(isolate, state, context, object);
+  record.args.push_back(name == nullptr
+                            ? std::to_string(index)
+                            : Describe(isolate, state, context,
+                                       support::ptr_to_local(name)));
+  if (is_set) record.args.push_back(content);
+  record.value = is_set ? "undefined" : content;
+  WriteNative(state, realm, record);
 }
 
 // Appends a native call reported by the Rust bindings. `fields` holds already
@@ -832,18 +985,10 @@ char* moli_step_trace_describe(const v8::Value* value, bool full) {
     if (!context.IsEmpty()) {
       State* state = StateOf(isolate);
       v8::Local<v8::Value> local = support::ptr_to_local(value);
-      text = Describe(isolate, state, context, local);
-      if (paused == 0) {
-        int realm = RealmNumber(isolate, state, context, nullptr);
-        if (local->IsPromise()) {
-          if (state->promises.size() < kMaxPendingPromises) {
-            state->promises.emplace_back(isolate, local.As<v8::Promise>());
-          }
-        } else {
-          Snapshot(isolate, state, context, local, realm,
-                   full ? kMaxHashedBytes : kMaxResultSize);
-        }
-      }
+      Quiet quiet;
+      text = DescribeFully(isolate, state, context, local,
+                           RealmNumber(isolate, state, context, nullptr),
+                           full ? kMaxHashedBytes : kMaxResultSize);
     }
   }
   std::string escaped;

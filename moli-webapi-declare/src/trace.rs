@@ -88,12 +88,12 @@ pub fn capture<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallback
     let args = (0..args.length()).map(|index| describe(scope, args.get(index), true)).collect();
     let source = call_source(scope);
     // shortcut: 同一位置再次调用就算内部发起；虚拟机式混淆里，同步触发的回调会被误算，需要时改为比较调用深度。
-    let internal = RUNNING.with_borrow_mut(|running| {
+    let repeated = RUNNING.with_borrow_mut(|running| {
         let internal = !source.is_empty() && running.last() == Some(&source);
         running.push(source.clone());
         internal
     });
-    moli_trace::webidl_trace_nest(Some(&source));
+    let internal = moli_trace::webidl_trace_claim().unwrap_or(repeated);
     Some(Context { operation, access, internal, callback: callback.to_owned(), by: "native", realm: realm(scope), receiver, args, source })
 }
 
@@ -101,7 +101,6 @@ pub fn capture<'s>(scope: &mut v8::PinScope<'s, '_>, args: &v8::FunctionCallback
 pub fn finish<'s>(scope: &mut v8::PinScope<'s, '_>, context: Option<Context>, status: &str, value: v8::Local<'s, v8::Value>) {
     let Some(context) = context else { return; };
     RUNNING.with_borrow_mut(Vec::pop);
-    moli_trace::webidl_trace_nest(None);
     let failed = matches!(status, "threw" | "illegal_receiver");
     let text = if failed { describe_error(scope, value) } else { describe(scope, value, false) };
     moli_trace::webidl_trace_call(&moli_trace::WebidlCall {
