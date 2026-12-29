@@ -1,6 +1,6 @@
 {
   "name": "@huaibao/node",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Huaibao Rust Core 的 Node-API 包装",
   "main": "index.js",
