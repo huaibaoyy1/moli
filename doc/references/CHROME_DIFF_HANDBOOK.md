@@ -13,7 +13,7 @@
 
 **不改网页的 JS。** 不给网页代码插记录，也不注入脚本替换网页函数，这会让网页变慢、报错文字变化，还可能被网页发现。
 
-**Moli 的日志能看到一切，但只有 Moli 这一侧。** 日志能说清 Moli 里每一步得到了什么，判断“Chrome 是不是这样”仍要用小测试在两边比（第 2 步）。Chrome 一侧的同类日志还没做，进展见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S394。
+**两边都有日志。** Moli 开发版记录 JS 执行和浏览器接口调用；正式版 Chrome 用 V8 自带的 `--trace` 记录每个 JS 函数的参数和返回值，不改网页。两份日志可以直接比，再把网页做过的操作还原成 JS 放到 Chrome 里跑，见[和 Chrome 的日志直接比](#和-chrome-的日志直接比)。
 
 顶替后差异还在，说明找错了原因，撤掉 hook 重新找，不登记。
 
@@ -21,7 +21,14 @@
 
 只有开发版 exe 有，正式的 DLL、Node 包里没有这些代码。网页原样运行，不改它的 JS。
 
-**拿到开发版**：Linux arm64 用 `gh workflow run build-core.yml -f platforms=linux-arm64 -f dev_exe=true` 编译，产物是 `moli-dev-linux-arm64`。Windows 的开发版 `win32-x64-dev-exe` 随全平台构建产出，目前只有第一档日志，另外三档要先编一份 Windows 的带日志 V8。
+**拿到开发版**：四档日志 Windows 和 Linux arm64 都有。
+
+| 平台 | 编译命令 | 产物 |
+| --- | --- | --- |
+| Windows x64 | `gh workflow run build-core.yml -f platforms=win32-x64-dev` | `huaibao-dev-win32-x64` |
+| Linux arm64 | `gh workflow run build-core.yml -f platforms=linux-arm64 -f dev_exe=true` | `moli-dev-linux-arm64` |
+
+两者都要链接带日志的 V8，它由 `build-v8-trace.yml` 编出，产物只保留 90 天。构建报“没有可用的带日志 V8”时，先跑 `gh workflow run build-v8-trace.yml -f platforms=win32-x64`（或 `linux-arm64`）。
 
 ### 四档日志，按需要选
 
@@ -43,6 +50,22 @@
 
 日志在启动目录：只开第一档时是 `moli-webidl-<时间戳>-001.log`，其余是 `moli-steps-<时间戳>-NNN.jsonl`。页面和每个 Worker 各一份。每行一条 JSON。
 
+**只要开了 `--trace_steps`，没选中的脚本也会变慢。** V8 的优化对整个进程关闭：20 万次计算从 2 ms 变成约 600 ms，全部记录时约 5 秒。网页有超时判断时，先只用前三档。
+
+### 日志里有什么
+
+| `k` | 含义 |
+| --- | --- |
+| `native` | 一次浏览器接口调用。`access` 是 `get`/`set`/`call`/`static`/`construct`；`args`、`result` 或 `error`、`receiver`、`source` 是参数、结果、报错、调用对象、网页位置 |
+| `enter` / `exit` / `unwind` | JS 函数进入、返回、因报错退出 |
+| `step` | 函数里的一步 |
+| `settled` | 原生 `Promise` 的最终结果 |
+| `data` | `@编号` 对应的完整内容：长文字 `text`、二进制 `hex`、普通对象 `props`；`filled` 表示接口把结果写进了网页传入的数组，如 `readPixels` |
+
+- `internal` 为 `1` 的是 Moli 执行另一个接口时顺带调用的，不是网页写的。
+- 参数完整记录，最多 1 MB。返回值超过 4096 字或字节时只记长度和指纹，例如 `toDataURL()`。指纹相同即内容相同。
+- 没走 Moli 统一绑定入口的原生函数由 V8 绑定层补记，网页能调到的都有记录。改了绑定方式后用 `node scripts/trace-coverage.mjs <开发版 moli>` 检查有没有漏。
+
 ### 怎么查日志
 
 ```bash
@@ -52,6 +75,7 @@ node scripts/trace-view.mjs <日志文件> --op CanvasRenderingContext2D   # 某
 node scripts/trace-view.mjs <日志文件> --object 7                  # 只跟踪 @7 这一个对象
 node scripts/trace-view.mjs <日志文件> --hook                      # 只看被 hook 接管过的调用
 node scripts/trace-view.mjs <日志文件> --stats                     # 各函数的条数，用来找该排除谁
+node scripts/trace-view.mjs <日志文件> --unique                    # 相同的记录合并成一条，几千万条时先看它
 ```
 
 混淆脚本解码字符串、再判断的过程，看起来是这样：
@@ -90,6 +114,68 @@ node scripts/trace-view.mjs <日志文件> --stats                     # 各函�
 - 10 个 canvas 交叉画图，其中一个少画一笔，按对象编号统计就能看出是哪个、缺哪一轮。
 
 这是 Moli 与“埋了差异的 Moli”相比的结果，不是与 Chrome 相比。
+
+### 和 Chrome 的日志直接比
+
+不针对某一类接口，混淆与否都一样。先锁定同一份网页 JS、同一组启动参数，网页里的随机种子也要固定。
+
+```bash
+# 1 Moli：只开前三档，打开网页后取启动目录下的 moli-steps-*.jsonl
+./moli serve --host 127.0.0.1 --port 8767 --trace 1 --trace_calls 1
+
+# 2 Chrome：正式版即可，仅 Linux。每个网页进程一个文件
+node scripts/chrome-trace.cjs <chrome> <网址> <输出目录> --wait 10000
+
+# 3 比较：列出从哪个函数开始不一样，同类差异合并
+node scripts/trace-diff.mjs <Moli 日志> <Chrome 输出目录> --script app.js
+
+# 4 还原：网页实际做过的浏览器操作，写成可读的 JS
+node scripts/trace-replay.mjs <Moli 日志> --script app.js -o replay.js
+
+# 5 在真 Chrome 里跑，列出与 Moli 不一致的值
+node scripts/chrome-diff/replay.cjs chrome <chrome> replay.js
+```
+
+第 3 步回答“从哪里开始不一样”，第 4、5 步回答“是哪个接口给错了值”。改完 Moli 后把第 5 步换成 `replay.cjs moli <SDK 目录> replay.js` 复查。`replay.js` 也能直接粘贴到 Chrome 控制台。
+
+还原出来的代码长这样，混淆过程全部消失，只剩传给浏览器的最终值：
+
+```js
+const canvas1 = document.createElement("canvas");
+canvas1.width = 240;
+const ctx1 = canvas1.getContext("2d", {willReadFrequently: true});
+ctx1.fillStyle = "#f60";
+ctx1.fillRect(125, 1, 62, 20);
+check("canvas1.toDataURL()", () => canvas1.toDataURL(), "…");   // 第三个参数是 Moli 当时的结果
+```
+
+- 日志里没有的内容写成 `// 缺失：…` 并跳过，不猜。文件头写明缺了几步，**有缺失时不能说“完整还原”**。
+- 不一致不等于缺陷：`userAgent`、显卡、屏幕等本来就由指纹配置决定，先排除再登记。
+- 画布和音频默认不真实计算：没有配置指纹时 `toDataURL()` 返回 `data:,`、`measureText` 宽度为 0、音频采样全 0，这是[配置输出模式](../../Huaibao/HUAIBAO_PROFILE_RENDERING.md)的设计，不登记为缺陷。
+- 服务器没有显卡，要比 WebGL 时，`chrome-trace.cjs` 加 `--chrome-arg --enable-unsafe-swiftshader`，`replay.cjs` 直接加 `--enable-unsafe-swiftshader`。
+- 有随机数、时间的网页，同一边多跑一遍，用 `trace-diff.mjs --noise <第二遍的日志>` 去掉自己都不稳定的地方。
+
+**Chrome 日志的限制**：只有 JS 函数，没有浏览器接口记录；小数只有 6 位有效数字；超过 1024 字的文字只有长度；页面与 Worker 混在同一文件。这些差异第 3 步看不出，由第 5 步查。
+
+**实测（2026-12-29）**：脚本用了 2D、WebGL、音频、加密、事件、iframe、存储和异步，做控制流平坦化、死代码、rc4 字符串混淆后，还原出 150 步操作，缺失 0 步。原脚本和还原脚本都放进 Chrome 156，画布图片（11614 字）、文字宽度、SHA-256、图片字节数都相同。
+
+### 几千万条日志怎么处理
+
+能写完也能处理，网页不会崩。一份 1760 万条、2.5 GB 的日志实测（2026-12-29，arm64 服务器）：
+
+| 操作 | 用时 | 工具占用内存 |
+| --- | --- | --- |
+| 网页跑完并写出日志 | 62 秒 | 约 100 MB |
+| 两份都是 1760 万条，用 `trace-diff.mjs` 找出唯一一处不同 | 4 分 51 秒 | 280 MB |
+| `trace-view.mjs --unique` | 2 分 42 秒 | 350 MB |
+| `trace-replay.mjs` 还原 | 56 秒 | 120 MB |
+| `zstd` 压缩到 211 MB | 4 秒 | |
+
+`--unique` 最多合并 50 万种，超出部分只给条数，要先加 `--at`、`--fn` 等筛选。
+
+- 先用 `--stats` 找出条数最多的函数，再用 `--trace_steps 'app.js!函数名'` 排除，通常能少几百倍。
+- 前三档就能定位到函数，逐步日志只对那一个函数开。
+- 日志不会自动删除，也没有大小上限，**磁盘写满前要自己停**。用完在启动目录删 `moli-steps-*.jsonl`、`moli-webidl-*.log`；要留证据就先压缩。
 
 ### 日志看不到的
 

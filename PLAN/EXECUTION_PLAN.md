@@ -1296,6 +1296,8 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 
 - 原因：`sdk-0.1.2` 的 Windows 开发版链接官方 V8，只有原生调用日志，没有函数进出和逐步记录。
 - 已完成：`build-v8-trace.yml` 新增 `win32-x64`；`build-core.yml` 新增 `platforms=win32-x64-dev`，只编 Windows 开发版并链接带日志 V8；`scripts/step-trace-regression.mjs` 在真实页面上核对每一档日志，arm64 开发版已通过。
-- 进行中：带日志 V8 的 Windows 编译 run 52408159589。
+- 已完成：原生函数兜底记录（`function.rs` 的 `FunctionCallback` 适配处）、Chrome 日志采集与比对、还原工具。提交 7eea7bdd0a 的 arm64 开发版已验：回归脚本通过，9171 个接口成员漏记 0，开关日志网页结果一致，1760 万条日志可处理。
+- 发现并修正：未捕获 `DOMException` 的报错文字写反（d40880e1da），**`sdk-0.1.2` 正式包受影响**，需随新版发布。
+- 进行中：带日志 V8 的 Windows 编译 run 52408159589；含上述修正的 arm64 开发版 run 52419679584。
 - 恢复条件：V8 编成 → `gh workflow run build-core.yml -f platforms=win32-x64-dev`，日志检查通过 → 更新 `CHROME_DIFF_HANDBOOK.md`、`MOLI_CONFIGURATION.md`、`MOLI_IMPROVEMENTS.md` → 替换 Release 里的 Windows 开发版。
 - 注意：带日志 V8 的产物只保留 90 天，过期后开发版构建会报错并提示重编；正式包不依赖它。

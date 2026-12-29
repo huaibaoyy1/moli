@@ -439,13 +439,13 @@ moli serve --port 9223 --trace 1 --trace_calls 1 --trace_steps app.js    # 再�
 | `--trace_calls 1` | 记录 JS 函数的参数、`this`、返回值 |
 | `--trace_steps` | 记录每一步的范围：`脚本名片段[:起始行[-结束行]][@函数名][!排除的函数,…]`，`*` 表示全部 |
 
-后两项要用带日志的 V8 编译，目前只有 Linux arm64 的 `moli-dev-linux-arm64`。
+后两项要用带日志的 V8 编译，Windows 的 `huaibao-dev-win32-x64` 和 Linux arm64 的 `moli-dev-linux-arm64` 都支持。只要开了 `--trace_steps`，没选中的脚本也会变慢。
 
 日志写在启动目录，每行一条 JSON。只开第一档时文件名是 `moli-webidl-<时间戳>-001.log`，每 200000 行换一个文件；开了后两项时是 `moli-steps-<时间戳>-NNN.jsonl`，页面和每个 Worker 各一份。
 
-原生调用的主要字段：`operation`、`args`、`result` 或 `error`、`status`、`receiver`、`realm`、`source`、`by`。`by` 说明结果是谁给的：`native` 是 Moli 自己，`huaibao-hook` 是被 `huaibao.webidl` 接管后由 hook 给出，`huaibao-original` 是 hook 里调回的 Moli 原实现。
+原生调用的主要字段：`operation`、`access`、`args`、`result` 或 `error`、`status`、`receiver`、`realm`、`source`、`internal`、`by`。`access` 是 `get`、`set`、`call`、`static` 或 `construct`；`internal` 为 `1` 表示 Moli 执行别的接口时顺带调用。开了 `--trace_calls` 后还有 `settled`（异步结果）和 `data`（长文字、二进制、对象的完整内容）。`by` 说明结果是谁给的：`native` 是 Moli 自己，`huaibao-hook` 是被 `huaibao.webidl` 接管后由 hook 给出，`huaibao-original` 是 hook 里调回的 Moli 原实现。
 
-日志含字符串内容，可能有 Cookie、令牌，不要外发。字段含义、查看工具和排查步骤见[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)。
+日志含字符串内容，可能有 Cookie、令牌，不要外发。字段含义、查看工具，以及怎样与 Chrome 的日志比较、把网页操作还原成 JS 在 Chrome 里复现，见[对照手册](../doc/references/CHROME_DIFF_HANDBOOK.md)。
 
 release构建通过编译期debug边界移除日志实现、栈采集、文件writer和环境读取；默认关闭也不改变页面API、属性描述符、函数引用、返回值或调度时序。
 
