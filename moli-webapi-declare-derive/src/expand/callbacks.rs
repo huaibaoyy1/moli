@@ -169,6 +169,12 @@ fn expand_callback(
     };
     let is_getter = matches!(attrs.kind, FieldKind::AccessorProperty);
     let wraps_result = !attrs.raw_promise;
+    let access = match attrs.kind {
+        _ if is_setter => "set",
+        FieldKind::AccessorProperty | FieldKind::NativeDataProperty => "get",
+        FieldKind::StaticMethod => "static",
+        _ => "call",
+    };
     let adapter = if returns_promise {
         quote! {
             fn __webapi_promise_callback<'s>(
@@ -194,7 +200,7 @@ fn expand_callback(
             ::moli_webapi_declare::v8::tc_scope!(let scope, scope);
             #[cfg(debug_assertions)]
             #[allow(unused_mut)]
-            let mut __webidl_trace = ::moli_webapi_declare::__private::webidl_trace_capture(scope, &args, #interface, #operation, #callback_name);
+            let mut __webidl_trace = ::moli_webapi_declare::__private::webidl_trace_capture(scope, &args, #interface, #operation, #callback_name, #access);
             #receiver_check
             #argument_check
             #call_body

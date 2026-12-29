@@ -27,7 +27,7 @@ pub fn invoke_web_api_constructor<'s>(
     let construct = args.is_construct_call();
     v8::tc_scope!(let scope, scope);
     #[cfg(debug_assertions)]
-    let trace = crate::trace::capture(scope, &args, interface.name(), "constructor", _callback_name);
+    let trace = crate::trace::capture(scope, &args, interface.name(), "constructor", _callback_name, "construct");
     // 用错构造器时直接抛错，不进入回调；放在记录开始之后，网页的这类试探才会出现在日志里。
     let misused = crate::throw_constructor_misuse(scope, &args, name);
     if !misused { callback(scope, args, rv); }
@@ -64,7 +64,7 @@ pub fn invoke_traced_web_api_callback<'s>(
     callback: impl for<'i> FnOnce(&mut v8::PinScope<'s, 'i>, v8::FunctionCallbackArguments<'s>, v8::ReturnValue<'s>),
 ) {
     #[cfg(debug_assertions)]
-    if let Some(trace) = crate::trace::capture(scope, &args, _interface, _operation, _callback_name) {
+    if let Some(trace) = crate::trace::capture(scope, &args, _interface, _operation, _callback_name, if _operation == "constructor" { "construct" } else { "" }) {
         let construct_receiver = args.is_construct_call().then(|| args.this());
         v8::tc_scope!(let scope, scope);
         callback(scope, args, rv);

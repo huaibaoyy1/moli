@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,8 @@ namespace {
 constexpr int kLongString = 200;
 constexpr int kLongStringPrefix = 120;
 constexpr size_t kMaxHashedBytes = 1 << 20;
+constexpr uint32_t kMaxSnapshotItems = 1 << 16;
+constexpr int kMaxSnapshotDepth = 4;
 
 struct Frame {
   uintptr_t address = 0;
@@ -54,6 +57,9 @@ struct State {
   int next_realm = 1;
   int message_type = 0;  // Instance type of V8's internal message objects.
   std::vector<Frame> stack;
+  // Contents that are already in the file, so that each is written once.
+  std::set<std::string> known_bytes;
+  std::map<int, std::string> known_objects;  // Hash of the last contents.
 };
 
 std::string* output_prefix = nullptr;
@@ -183,6 +189,34 @@ std::string OwnErrorMessage(v8::Isolate* isolate,
   return ToUtf8(isolate, message);
 }
 
+struct Bytes {
+  std::vector<uint8_t> content;  // At most kMaxHashedBytes.
+  size_t size = 0;
+  std::string label;  // "(<size> bytes #<hash>)"
+};
+
+// `object` must be an ArrayBuffer or a view.
+Bytes BytesOf(v8::Local<v8::Object> object) {
+  Bytes bytes;
+  if (object->IsArrayBuffer()) {
+    auto buffer = object.As<v8::ArrayBuffer>();
+    bytes.size = buffer->ByteLength();
+    auto data = static_cast<const uint8_t*>(buffer->Data());
+    if (data != nullptr) {
+      bytes.content.assign(data, data + std::min(bytes.size, kMaxHashedBytes));
+    }
+  } else {
+    auto view = object.As<v8::ArrayBufferView>();
+    bytes.size = view->ByteLength();
+    bytes.content.resize(std::min(bytes.size, kMaxHashedBytes));
+    bytes.content.resize(
+        view->CopyContents(bytes.content.data(), bytes.content.size()));
+  }
+  bytes.label = '(' + std::to_string(bytes.size) + " bytes " +
+                HexHash(bytes.content.data(), bytes.content.size()) + ')';
+  return bytes;
+}
+
 std::string DescribeObject(v8::Isolate* isolate, State* state,
                            v8::Local<v8::Context> context,
                            v8::Local<v8::Object> object) {
@@ -197,11 +231,9 @@ std::string DescribeObject(v8::Isolate* isolate, State* state,
   if (object->IsArray()) {
     text += '(' + std::to_string(object.As<v8::Array>()->Length()) + ')';
   } else if (object->IsArrayBufferView()) {
-    auto view = object.As<v8::ArrayBufferView>();
-    std::vector<uint8_t> bytes(std::min(view->ByteLength(), kMaxHashedBytes));
-    size_t copied = view->CopyContents(bytes.data(), bytes.size());
-    text += '(' + std::to_string(view->ByteLength()) + " bytes " +
-            HexHash(bytes.data(), copied) + ')';
+    text += BytesOf(object).label;
+  } else if (object->IsArrayBuffer()) {
+    text += BytesOf(object).label;
   } else if (object->IsNativeError()) {
     text += ": " + OwnErrorMessage(isolate, context, object);
   }
@@ -282,6 +314,113 @@ void BeginLine(State* state, const char* kind, int realm, std::string* out) {
 void Write(State* state, const std::string& line) {
   if (state->file == nullptr) return;
   std::fwrite(line.data(), 1, line.size(), state->file);
+}
+
+void WriteData(State* state, int realm, const std::string& fields) {
+  std::string line;
+  BeginLine(state, "data", realm, &line);
+  Write(state, line + fields + "}\n");
+}
+
+// Writes the contents that Describe() abbreviates, so that a call can be
+// repeated elsewhere from the log alone. Runs no page code: accessors are
+// marked and proxies are left out.
+void Snapshot(v8::Isolate* isolate, State* state,
+              v8::Local<v8::Context> context, v8::Local<v8::Value> value,
+              int realm, int depth) {
+  if (value.IsEmpty() || depth > kMaxSnapshotDepth) return;
+  if (value->IsString()) {
+    if (value.As<v8::String>()->Length() <= kLongString) return;
+    std::string label = Describe(isolate, state, context, value);
+    if (!state->known_bytes.insert(label).second) return;
+    std::string fields;
+    AppendField("ref", label, &fields);
+    AppendField("text", ToUtf8(isolate, value), &fields);
+    WriteData(state, realm, fields);
+    return;
+  }
+  if (!value->IsObject() || value->IsProxy() || value->IsFunction() ||
+      IsInternalObject(isolate, state, value)) {
+    return;
+  }
+  auto object = value.As<v8::Object>();
+  if (object->IsArrayBuffer() || object->IsArrayBufferView()) {
+    Bytes bytes = BytesOf(object);
+    if (!state->known_bytes.insert(bytes.label).second) return;
+    std::string fields;
+    AppendField("ref", bytes.label, &fields);
+    if (bytes.content.size() < bytes.size) {
+      fields += ",\"truncated\":true";
+    } else {
+      static const char kDigits[] = "0123456789abcdef";
+      std::string hex;
+      hex.reserve(bytes.size * 2);
+      for (uint8_t byte : bytes.content) {
+        hex += kDigits[byte >> 4];
+        hex += kDigits[byte & 15];
+      }
+      AppendField("hex", hex, &fields);
+    }
+    WriteData(state, realm, fields);
+    return;
+  }
+  bool is_array = object->IsArray();
+  std::string type = ToUtf8(isolate, object->GetConstructorName());
+  if (!is_array && type != "Object" && type != "ImageData") return;
+
+  v8::Local<v8::Array> keys;
+  if (!object
+           ->GetOwnPropertyNames(
+               context,
+               static_cast<v8::PropertyFilter>(v8::ONLY_ENUMERABLE |
+                                               v8::SKIP_SYMBOLS),
+               v8::KeyConversionMode::kConvertToString)
+           .ToLocal(&keys)) {
+    return;
+  }
+  auto value_key = v8::String::NewFromUtf8Literal(isolate, "value");
+  uint32_t count = std::min(keys->Length(), kMaxSnapshotItems);
+  std::string items;
+  std::vector<v8::Local<v8::Value>> children;
+  for (uint32_t i = 0; i < count; i++) {
+    v8::Local<v8::Value> key, descriptor, item;
+    if (!keys->Get(context, i).ToLocal(&key) || !key->IsString() ||
+        !object->GetOwnPropertyDescriptor(context, key.As<v8::String>())
+             .ToLocal(&descriptor) ||
+        !descriptor->IsObject()) {
+      continue;
+    }
+    std::string text = "<accessor>";
+    if (descriptor.As<v8::Object>()
+            ->HasOwnProperty(context, value_key)
+            .FromMaybe(false) &&
+        descriptor.As<v8::Object>()
+            ->Get(context, value_key)
+            .ToLocal(&item)) {
+      text = Describe(isolate, state, context, item);
+      children.push_back(item);
+    }
+    if (!items.empty()) items += ',';
+    AppendJsonString(ToUtf8(isolate, key), &items);
+    items += ':';
+    AppendJsonString(text, &items);
+  }
+  for (v8::Local<v8::Value> child : children) {
+    Snapshot(isolate, state, context, child, realm, depth + 1);
+  }
+  std::string& known =
+      state->known_objects[ObjectNumber(isolate, state, context, object)];
+  std::string hash = std::to_string(items.size()) +
+                     HexHash(reinterpret_cast<const uint8_t*>(items.data()),
+                             items.size());
+  if (known == hash) return;
+  known = hash;
+  std::string label = Describe(isolate, state, context, value);
+  std::string fields;
+  AppendField("ref", label.substr(0, label.find(' ')), &fields);
+  AppendField("type", type, &fields);
+  if (count < keys->Length()) fields += ",\"truncated\":true";
+  WriteData(state, realm, fields + ",\"props\":{" + items + '}');
 }
 
 void FinishPending(State* state, Frame* frame, const std::string* result) {
@@ -494,17 +633,25 @@ void moli_step_trace_native(const char* fields, size_t length) {
 }
 
 // Describes `value` like the step log does. The caller releases the result with
-// moli_step_trace_free.
-char* moli_step_trace_describe(const v8::Value* value) {
+// moli_step_trace_free. `full` also writes what the description leaves out.
+char* moli_step_trace_describe(const v8::Value* value, bool full) {
   v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
   std::string text = "<internal>";
   if (isolate != nullptr && output_prefix != nullptr) {
     v8::HandleScope scope(isolate);
     v8::TryCatch try_catch(isolate);
+    v8::Isolate::DisallowJavascriptExecutionScope no_script(
+        isolate,
+        v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE);
     v8::Local<v8::Context> context = isolate->GetCurrentContext();
     if (!context.IsEmpty()) {
-      text = Describe(isolate, StateOf(isolate), context,
-                      support::ptr_to_local(value));
+      State* state = StateOf(isolate);
+      v8::Local<v8::Value> local = support::ptr_to_local(value);
+      text = Describe(isolate, state, context, local);
+      if (full && paused == 0) {
+        Snapshot(isolate, state, context, local,
+                 RealmNumber(isolate, state, context, nullptr), 0);
+      }
     }
   }
   char* copy = static_cast<char*>(std::malloc(text.size() + 1));

@@ -9,7 +9,7 @@ use crate::Value;
 unsafe extern "C" {
   fn moli_step_trace_configure(prefix: *const c_char, filter: *const c_char);
   fn moli_step_trace_native(fields: *const c_char, length: usize);
-  fn moli_step_trace_describe(value: *const Value) -> *mut c_char;
+  fn moli_step_trace_describe(value: *const Value, full: bool) -> *mut c_char;
   fn moli_step_trace_free(text: *mut c_char);
   fn moli_step_trace_pause(delta: i32);
 }
@@ -42,10 +42,11 @@ pub fn pause(on: bool) {
   unsafe { moli_step_trace_pause(if on { 1 } else { -1 }) };
 }
 
-/// 用逐步日志的格式描述一个值，同一对象编号相同。`value` 是当前 isolate 中仍有效的句柄地址。
-pub fn describe(value: *const ()) -> String {
+/// 用逐步日志的格式描述一个值，同一对象编号相同。`value` 是当前 isolate 中仍有效的句柄地址；
+/// `full` 为真时，长文字、数组、普通对象与像素的完整内容另写一条 `data` 记录。
+pub fn describe(value: *const (), full: bool) -> String {
   unsafe {
-    let text = moli_step_trace_describe(value.cast());
+    let text = moli_step_trace_describe(value.cast(), full);
     if text.is_null() {
       return String::new();
     }
