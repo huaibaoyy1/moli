@@ -1,6 +1,6 @@
 # Moli 更新与维护记录
 
-## 2026-12-29 / S397 开发版完整日志、与 Chrome 比对和还原（进行中）
+## 2026-12-29 / S397 开发版完整日志、与 Chrome 比对和还原（arm64 SDK 与 Windows 开发版已验收）
 
 **修复（影响正式包）**
 
@@ -16,6 +16,12 @@
 **新工具**：`chrome-trace.cjs` 采集 Chrome 日志，`trace-diff.mjs` 比较，`trace-replay.mjs` 还原成 JS，`chrome-diff/replay.cjs` 在两边运行，`trace-coverage.mjs` 查漏记。用法见[对照手册](CHROME_DIFF_HANDBOOK.md#和-chrome-的日志直接比)。
 
 **影响**：日志代码只编进开发版，正式 DLL 与 Node 包不含。公开配置、API 与 ABI 没有变化。
+
+**验收**：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S397。
+
+**发布**：新的 Windows 开发版已换进 `sdk-0.1.2`。`DOMException` 的修复还没有发布，三个平台的 `sdk-0.1.2` SDK 仍有这个问题。
+
+**未验证**：Windows 开发版只跑过三档日志检查，没有跑接口完整性与大日志；linux-x64 与 Windows 的 SDK 没有重新编译。
 
 ## 2026-12-28 / S395～S396 清除内部残留、标准接口改用 Rust、WebRTC 应答方（arm64 SDK 已验收）
 
