@@ -35,6 +35,7 @@ if /I "%MOLI_BUILD_TARGET%"=="exe" set "MOLI_BUILD_PACKAGES=-p moli"
 if /I "%MOLI_BUILD_TARGET%"=="all" set "MOLI_BUILD_PACKAGES=-p moli -p moli-embed"
 if not defined MOLI_BUILD_PACKAGES goto help_error
 if /I not "%MOLI_BUILD_TARGET%"=="dll" if "%MOLI_BUILD_PROFILE%"=="quick-dev" set "BUILD_ARGS=%BUILD_ARGS% --features moli/protocol-server,moli/raster-pdf"
+if defined MOLI_STEP_TRACE if /I not "%MOLI_BUILD_TARGET%"=="dll" if "%MOLI_BUILD_PROFILE%"=="quick-dev" set "BUILD_ARGS=%BUILD_ARGS%,moli/step-trace"
 if /I "%~3"=="--dry-run" (
   echo cargo build --locked %MOLI_BUILD_PACKAGES% %BUILD_ARGS%
   echo Profile: %MOLI_BUILD_PROFILE%  Target: %MOLI_BUILD_TARGET%
@@ -96,6 +97,7 @@ echo   build-windows.bat release [dll] [--dry-run]
 echo   Daily development: build-windows.bat quick all. Outputs moli.exe and huaibao.dll.
 echo   Default/quick/dev select all. Release selects only the Core DLL.
 echo   Node addon: use build-node-windows.bat [quick^|release] [Node SDK root].
+echo   MOLI_STEP_TRACE=1 adds function and step logs to moli.exe. It needs RUSTY_V8_ARCHIVE from build-v8-trace.yml.
 echo   The full Cargo debug profile remains unsupported on Windows; dev uses quick-dev.
 exit /b 0
 

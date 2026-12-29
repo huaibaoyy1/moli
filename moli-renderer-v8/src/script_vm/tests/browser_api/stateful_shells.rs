@@ -94,6 +94,25 @@ fn exceptions_are_silent_and_console_converts_arguments_like_chrome() {
     assert_eq!(result, "a,b.tag|a,b.tag|a,b.ts,c,d|b|a|a,b,b,c|!内|b|source");
 }
 
+/// 未捕获的 `DOMException` 报给网页时名字在前、文字在后；期望值来自 Chrome 156。
+#[test]
+fn uncaught_dom_exceptions_are_reported_like_chrome() {
+    let mut vm = new_storage_page_task_executor_test_vm("https://dom-exception-text.test/");
+    vm.eval(
+        r#"
+        globalThis.messages = [];
+        addEventListener('error', event => messages.push(event.message));
+        setTimeout(() => document.querySelector('##'));
+        setTimeout(() => { throw new DOMException('', 'DataError'); });
+        "#,
+    )
+    .expect("异常脚本应可执行");
+    assert_eq!(
+        vm.eval_after_selected_page_tasks("messages.join('|')").expect("结果应可读取"),
+        "Uncaught SyntaxError: Failed to execute 'querySelector' on 'Document': '##' is not a valid selector.|Uncaught DataError",
+    );
+}
+
 /// 解析文档、读画布尺寸、流排队与按需安装接口都不经过网页改写过的成员。
 #[test]
 fn parsing_canvas_and_streams_do_not_read_page_members() {

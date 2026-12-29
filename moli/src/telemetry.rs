@@ -70,8 +70,8 @@ fn start_trace(options: &TraceOptions<'_>) -> anyhow::Result<()> {
 
     if !options.webidl && !options.calls && options.steps.is_empty() { return Ok(()); }
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-    let dir = std::env::current_dir()?;
-    let prefix = |kind: &str| dir.join(format!("moli-{kind}-{stamp}")).to_string_lossy().into_owned();
+    // 用相对路径：逐步日志由 C++ 打开文件，Windows 上绝对路径含中文会打不开。
+    let prefix = |kind: &str| format!("moli-{kind}-{stamp}");
     if options.webidl { moli_trace::configure_webidl_trace(true, options.stack); }
     #[cfg(feature = "step-trace")]
     if options.calls || !options.steps.is_empty() {
@@ -81,6 +81,8 @@ fn start_trace(options: &TraceOptions<'_>) -> anyhow::Result<()> {
         moli_trace::set_webidl_sink(v8::step_trace::write_native);
         moli_trace::set_value_describer(v8::step_trace::describe);
         moli_trace::set_pause_hook(v8::step_trace::pause);
+        moli_trace::set_claim_hook(v8::step_trace::claim_function);
+        if options.webidl { v8::step_trace::watch_functions(); }
         return Ok(());
     }
     webidl_file::open(prefix("webidl")).context("failed to create the WebIDL trace file")?;

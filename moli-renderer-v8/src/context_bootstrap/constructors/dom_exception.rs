@@ -219,6 +219,7 @@ fn dom_error_receiver<'s>(
     }
 }
 
+/// 读取 `DOMException` 内部槽，返回（文字, 名字）；不是 `DOMException` 时返回 None。
 pub(crate) fn dom_exception_clone_fields<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     object: v8::Local<'s, v8::Object>,

@@ -207,6 +207,8 @@ impl JsRuntime {
             Some(crate::v8_platform::initialization_flags()),
             crate::v8_platform::create_platform,
         );
+        #[cfg(debug_assertions)]
+        moli_webapi_declare::__private::set_webidl_error_text(crate::exception_reporting::dom_exception_text);
 
         let local_executor = JsLocalExecutor::new();
         let next_page_id = Arc::new(AtomicU64::new(1));

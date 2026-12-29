@@ -8,19 +8,22 @@
  *   --fn 名字           只看某个函数内部
  *   --object 7          只看提到 @7 的记录，用来跟踪多个同类对象中的一个
  *   --op 名字           只看某个接口或指令，按包含匹配
- *   --kind enter,exit   只看某几类：enter、exit、unwind、step、native、realm
+ *   --kind enter,exit   只看某几类：enter、exit、unwind、step、native、realm、settled（异步结果）、data（完整内容）
  *   --failed            只看抛错和非法 receiver
  *   --hook              只看被 huaibao 接管过的调用
  *   --limit 200         最多输出多少条，默认 200；0 表示不限
  *   --stats             不列记录，按函数统计条数；用来找出该用 `--trace_steps '…!函数名'` 排除的噪声
+ *   --unique            同一位置、内容也相同的记录合并成一条并写明次数；几千万条的日志先用它看全貌
  */
 import {createReadStream} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {pathToFileURL} from 'node:url';
+import {place} from './trace-diff.mjs';
+import {fingerprint} from './trace-lib.mjs';
 
 /** 解析命令行；未知筛选直接报错，避免拼错后看到未筛选的结果。 */
 export function parseArgs(argv) {
-  const files = [], options = {limit: 200}, flags = ['failed', 'hook', 'stats'], valued = ['at', 'fn', 'object', 'op', 'kind', 'limit'];
+  const files = [], options = {limit: 200}, flags = ['failed', 'hook', 'stats', 'unique'], valued = ['at', 'fn', 'object', 'op', 'kind', 'limit'];
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) { files.push(argv[i]); continue; }
     const name = argv[i].slice(2);
@@ -67,16 +70,21 @@ export function format(row) {
     case 'exit': return `${number} ${pad}◀ ${row.f || '(匿名)'} 返回 ${row.ret}`;
     case 'unwind': return `${number} ${pad}✕ ${row.f || '(匿名)'} 没有正常返回`;
     case 'step': return `${number} ${pad}· ${row.op}${row.name === undefined ? '' : ` ${row.name}`} (${args(row.in)})${row.out === undefined ? '' : ` = ${row.out}`}${place}`;
+    case 'settled': return `${number} ${pad}◇ ${row.ref} 完成 = ${row.value ?? `抛出 ${row.error}`}`;
+    case 'data': return `${number} ${pad}＋ ${row.ref} 的内容 ${row.text ?? row.hex ?? row.at ?? JSON.stringify(row.props)}`;
     default: return `${number} ${pad}◆ ${row.operation}(${args(row.args)}) ${row.error ? `抛出 ${row.error}` : `= ${row.result}`}  this=${row.receiver}  [${row.by ?? row.event}]${place || '  ← 引擎自己发起'}`;
   }
 }
+
+/** `--unique` 最多记住多少种不同的记录，防止占满内存。 */
+const MAX_UNIQUE = 500000;
 
 /** 逐行读取并输出；坏行（例如进程被杀时写了一半）计数后跳过。 */
 async function main() {
   const {files, options} = parseArgs(process.argv.slice(2));
   if (!files.length) { console.error('用法见文件头'); process.exit(2); }
-  let shown = 0, total = 0, broken = 0;
-  const counts = new Map();
+  let shown = 0, total = 0, broken = 0, dropped = 0;
+  const counts = new Map(), unique = new Map();
   for (const file of files) for await (const line of createInterface({input: createReadStream(file), crlfDelay: Infinity})) {
     if (!line) continue;
     let row; try { row = JSON.parse(line); } catch { broken++; continue; }
@@ -85,11 +93,21 @@ async function main() {
       if (matches(row, options)) { shown++; const name = row.f || (kindOf(row) === 'native' ? '(原生调用)' : '(匿名)'); counts.set(name, (counts.get(name) ?? 0) + 1); }
       continue;
     }
+    if (options.unique) {
+      const found = matches(row, options) && place(row); if (!found) continue; shown++;
+      const key = fingerprint(found[0]) * 2 ** 20 + (fingerprint(found[1]) & 0xfffff), entry = unique.get(key);
+      if (entry) entry.count++; else if (unique.size < MAX_UNIQUE) unique.set(key, {count: 1, text: format(row)}); else dropped++;
+      continue;
+    }
     if (!matches(row, options) || (options.limit && shown >= options.limit)) { if (options.limit && shown >= options.limit && matches(row, options)) shown++; continue; }
     shown++; console.log(format(row));
   }
   if (options.stats) for (const [name, count] of [...counts].sort((a, b) => b[1] - a[1]).slice(0, 20)) console.log(`${String(count).padStart(10)}  ${name}`);
-  const hidden = !options.stats && options.limit ? Math.max(shown - options.limit, 0) : 0;
+  if (options.unique) {
+    let listed = 0; for (const {count, text} of unique.values()) { if (options.limit && listed++ >= options.limit) break; console.log(`${String(count).padStart(8)} 次 ${text}`); }
+    console.log(`合并后 ${unique.size} 种${options.limit && unique.size > options.limit ? `，只列出前 ${options.limit} 种` : ''}${dropped ? `；种类太多，另有 ${dropped} 条没有合并进来，请加筛选条件` : ''}`);
+  }
+  const hidden = !options.stats && !options.unique && options.limit ? Math.max(shown - options.limit, 0) : 0;
   console.log(`共 ${total} 条，符合 ${shown} 条${hidden ? `，其中 ${hidden} 条未显示（用 --limit 0 查看全部）` : ''}${broken ? `，${broken} 行损坏已跳过` : ''}`);
 }
 

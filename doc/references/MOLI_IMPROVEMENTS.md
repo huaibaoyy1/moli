@@ -1,5 +1,28 @@
 # Moli 更新与维护记录
 
+## 2026-12-29 / S397 开发版完整日志、与 Chrome 比对和还原（arm64 SDK 与 Windows 开发版已验收）
+
+**修复（影响正式包）**
+
+- 网页没有捕获 `DOMException` 时，`window.onerror` 和 `error` 事件的文字把名字和正文写反了，例如 `Uncaught Failed to execute …: SyntaxError`。现在与 Chrome 一致：`Uncaught SyntaxError: Failed to execute …`。由 S395 引入，`sdk-0.1.2` 受影响，更早的版本没有。
+
+**开发版日志**
+
+- Windows 开发版也支持函数进出和逐步日志，以前只有 Linux arm64 有。
+- 网页能调到的原生函数都有记录：没走统一绑定入口的由 V8 绑定层补记。试探 9171 个接口成员，漏记从 549 个降到 0。
+- 新增字段 `access`、`internal`，新增记录 `settled`、`data`；`DOMException` 类报错以前文字为空，现在完整。
+- 参数完整记录（上限 1 MB）；返回值超过 4096 字或字节只记长度和指纹。
+
+**新工具**：`chrome-trace.cjs` 采集 Chrome 日志，`trace-diff.mjs` 比较，`trace-replay.mjs` 还原成 JS，`chrome-diff/replay.cjs` 在两边运行，`trace-coverage.mjs` 查漏记。用法见[对照手册](CHROME_DIFF_HANDBOOK.md#和-chrome-的日志直接比)。
+
+**影响**：日志代码只编进开发版，正式 DLL 与 Node 包不含。公开配置、API 与 ABI 没有变化。
+
+**验收**：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S397。
+
+**发布**：`sdk-0.1.3`。Windows 开发版此前已先换进 `sdk-0.1.2`。
+
+**未验证**：linux-x64 与 Windows 的 SDK 只过冒烟测试；Windows 开发版只跑过三档日志检查，没有跑接口完整性与大日志。
+
 ## 2026-12-28 / S395～S396 清除内部残留、标准接口改用 Rust、WebRTC 应答方（arm64 SDK 已验收）
 
 **网页察觉不到引擎内部动作**
@@ -37,7 +60,9 @@
 
 **验收**：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S396。
 
-**未验证**：linux-x64 与 Windows 未编译；音频归属脚本未跑；开发版 exe 未用最终代码重编。
+**发布**：`sdk-0.1.2`。
+
+**未验证**：linux-x64 与 Windows 只过冒烟测试；音频归属脚本未跑；Windows 开发版未经运行验证。
 
 ## 2026-12-27 / S394 剔除内部属性、补齐 Trusted Types、开发版日志（arm64 SDK 已验收）
 
