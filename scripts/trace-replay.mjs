@@ -33,6 +33,8 @@ const TYPED = {Int8Array: 1, Uint8Array: 1, Uint8ClampedArray: 1, Int16Array: 2,
 const SINGLE = {Window: 'window', HTMLDocument: 'document', Navigator: 'navigator', Location: 'location', Screen: 'screen', History: 'history', Performance: 'performance', Crypto: 'crypto', DedicatedWorkerGlobalScope: 'self', WorkerNavigator: 'navigator'};
 /** 变量名用习惯叫法。 */
 const NICK = {CanvasRenderingContext2D: 'ctx', OffscreenCanvasRenderingContext2D: 'ctx', WebGLRenderingContext: 'gl', WebGL2RenderingContext: 'gl', HTMLCanvasElement: 'canvas', OfflineAudioContext: 'audio', AudioContext: 'audio', CSSStyleDeclaration: 'style'};
+/** 把结果写进传入数组的接口。`getRandomValues` 每次都不同，不核对。 */
+const FILLS = /^(readPixels|get(Float|Byte)\w*Data|copyFromChannel|getBufferSubData)$/;
 /** 会离开当前页面，还原时只留注释。 */
 const LEAVES = /^(Location\.(href|assign|replace|reload|hash|host|hostname|pathname|port|protocol|search)|Window\.(close|location|open|print|stop)|History\.(back|forward|go)|Document\.(open|close|location|write|writeln)|HTMLFormElement\.(submit|requestSubmit))$/;
 
@@ -116,7 +118,7 @@ export class Replay {
       case 'data':
         if (row.filled) { // 接口把结果写进了网页传入的数组，例如 readPixels；随机数每次都不同，不核对
           const id = Number(row.ref.slice(1)), name = this.names.get(id); this.contents.set(id, row.filled);
-          if (name && !/getRandomValues$/.test(this.last)) this.ops.push({code: `check(${quote(`${name}（${this.last} 写入后）`)}, () => ${name}, ${quote(row.filled)});`, uses: new Set([id]), changes: id, about: this.last});
+          if (name && !/getRandomValues$/.test(this.last)) this.filled(id, row.filled);
         } else if (row.at) this.functions.set(Number(row.ref.slice(1)), row.at); else if (row.hex !== undefined) this.bytes.set(row.ref, row.hex); else if (row.text !== undefined) this.data.set(row.ref, row.text); else if (row.props) this.data.set(row.ref, row);
         return;
       case 'settled': { const id = Number(row.ref.slice(1)), name = this.names.get(id), value = objectOf(row.value);
@@ -133,6 +135,12 @@ export class Replay {
         return;
       case 'native': return this.native(row);
     }
+  }
+
+  /** 核对刚执行的接口写进数组的内容；同一次调用再次报告时以后一次为准。 */
+  filled(id, bytes) {
+    const name = this.names.get(id), last = this.ops.at(-1), code = `check(${quote(`${name}（${this.last} 写入后）`)}, () => ${name}, ${quote(bytes)});`;
+    if (last?.fills === id) last.code = code; else this.ops.push({code, uses: new Set([id]), changes: id, fills: id, about: this.last});
   }
 
   native(row) {
@@ -170,6 +178,8 @@ export class Replay {
     // 循环里重复读同一个值，写一次就够；中间有别的操作时可能变化，照写。
     if (access === 'get' && this.ops.at(-1)?.code === op.code) return;
     this.ops.push(op);
+    // 数组没有变化时日志不会再写一条，但 Chrome 可能写了内容，所以照样核对。
+    if (FILLS.test(key) && !op.lost) for (const arg of row.args ?? []) { const object = objectOf(arg); if (object?.bytes && this.names.has(object.id)) this.filled(object.id, object.bytes); }
     if (op.after) this.ops.push({...op, code: op.after, makes: undefined, uses: new Set([...uses, result.id])});
   }
 
