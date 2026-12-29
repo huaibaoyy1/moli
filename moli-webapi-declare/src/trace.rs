@@ -96,7 +96,11 @@ pub fn finish<'s>(scope: &mut v8::PinScope<'s, '_>, context: Option<Context>, st
     let Some(context) = context else { return; };
     RUNNING.with_borrow_mut(Vec::pop);
     let failed = matches!(status, "threw" | "illegal_receiver");
-    let text = if failed { describe_error(scope, value) } else { describe(scope, value, false) };
+    let text = if failed { describe_error(scope, value) } else {
+        // 返回的 Promise 要登记，之后才能写出它的结果；其他返回值不另存内容。
+        let promise = value.is_promise();
+        describe(scope, value, promise)
+    };
     moli_trace::webidl_trace_call(&moli_trace::WebidlCall {
         operation: &context.operation, access: context.access, internal: context.internal, callback: &context.callback, by: context.by, realm: &context.realm, receiver: &context.receiver,
         args: &context.args, source: &context.source, status, value: &text, failed,

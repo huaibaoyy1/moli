@@ -35,6 +35,7 @@ constexpr int kLongStringPrefix = 120;
 constexpr size_t kMaxHashedBytes = 1 << 20;
 constexpr uint32_t kMaxSnapshotItems = 1 << 16;
 constexpr int kMaxSnapshotDepth = 4;
+constexpr size_t kMaxPendingPromises = 1024;
 
 struct Frame {
   uintptr_t address = 0;
@@ -60,6 +61,8 @@ struct State {
   // Contents that are already in the file, so that each is written once.
   std::set<std::string> known_bytes;
   std::map<int, std::string> known_objects;  // Hash of the last contents.
+  // Promises returned by native calls whose outcome is not in the file yet.
+  std::vector<v8::Global<v8::Promise>> promises;
 };
 
 std::string* output_prefix = nullptr;
@@ -339,11 +342,36 @@ void Snapshot(v8::Isolate* isolate, State* state,
     WriteData(state, realm, fields);
     return;
   }
-  if (!value->IsObject() || value->IsProxy() || value->IsFunction() ||
+  if (!value->IsObject() || value->IsProxy() ||
       IsInternalObject(isolate, state, value)) {
     return;
   }
   auto object = value.As<v8::Object>();
+  if (value->IsFunction()) {
+    // The position equals `at` of the enter events, which tells which
+    // registration a later callback belongs to.
+    auto function = value.As<v8::Function>();
+    int line = function->GetScriptLineNumber();
+    if (line < 0) return;  // Not written in JavaScript.
+    int number = ObjectNumber(isolate, state, context, object);
+    std::string& known = state->known_objects[number];
+    if (!known.empty()) return;
+    known = "function";
+    v8::Local<v8::Value> script = function->GetScriptOrigin().ResourceName();
+    std::string name = !script.IsEmpty() && script->IsString()
+                           ? ToUtf8(isolate, script)
+                           : std::string();
+    if (name.empty()) name = "eval#" + std::to_string(function->ScriptId());
+    std::string fields;
+    AppendField("ref", '@' + std::to_string(number), &fields);
+    AppendField("type", "Function", &fields);
+    AppendField("at",
+                name + ':' + std::to_string(line + 1) + ':' +
+                    std::to_string(function->GetScriptColumnNumber() + 1),
+                &fields);
+    WriteData(state, realm, fields);
+    return;
+  }
   if (object->IsArrayBuffer() || object->IsArrayBufferView()) {
     Bytes bytes = BytesOf(object);
     if (!state->known_bytes.insert(bytes.label).second) return;
@@ -423,6 +451,32 @@ void Snapshot(v8::Isolate* isolate, State* state,
   WriteData(state, realm, fields + ",\"props\":{" + items + '}');
 }
 
+// Reports how promises returned by native calls were settled, so that objects
+// delivered through `await` and `then` can be traced to the call.
+void ReportSettled(v8::Isolate* isolate, State* state,
+                   v8::Local<v8::Context> context, int realm) {
+  for (size_t i = 0; i < state->promises.size();) {
+    v8::Local<v8::Promise> promise = state->promises[i].Get(isolate);
+    if (promise->State() == v8::Promise::kPending) {
+      i++;
+      continue;
+    }
+    std::string fields;
+    AppendField("ref",
+                '@' + std::to_string(
+                          ObjectNumber(isolate, state, context, promise)),
+                &fields);
+    AppendField(
+        promise->State() == v8::Promise::kFulfilled ? "value" : "error",
+        Describe(isolate, state, context, promise->Result()), &fields);
+    // Erase first: describing never runs page code, but keep the list valid.
+    state->promises.erase(state->promises.begin() + i);
+    std::string line;
+    BeginLine(state, "settled", realm, &line);
+    Write(state, line + fields + "}\n");
+  }
+}
+
 void FinishPending(State* state, Frame* frame, const std::string* result) {
   if (!frame->has_pending) return;
   frame->has_pending = false;
@@ -465,6 +519,7 @@ void OnEvent(v8::Isolate* isolate, const MoliTraceEvent* event) {
       isolate, v8::Isolate::DisallowJavascriptExecutionScope::THROW_ON_FAILURE);
   State* state = StateOf(isolate);
   int realm = RealmNumber(isolate, state, context, event->script_name);
+  if (!state->promises.empty()) ReportSettled(isolate, state, context, realm);
 
   // Frame addresses do not compare across stack segments, so a frame that has
   // finished must go whatever its address is.
@@ -649,8 +704,14 @@ char* moli_step_trace_describe(const v8::Value* value, bool full) {
       v8::Local<v8::Value> local = support::ptr_to_local(value);
       text = Describe(isolate, state, context, local);
       if (full && paused == 0) {
-        Snapshot(isolate, state, context, local,
-                 RealmNumber(isolate, state, context, nullptr), 0);
+        int realm = RealmNumber(isolate, state, context, nullptr);
+        if (local->IsPromise()) {
+          if (state->promises.size() < kMaxPendingPromises) {
+            state->promises.emplace_back(isolate, local.As<v8::Promise>());
+          }
+        } else {
+          Snapshot(isolate, state, context, local, realm, 0);
+        }
       }
     }
   }
