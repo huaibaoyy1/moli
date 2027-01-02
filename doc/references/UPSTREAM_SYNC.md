@@ -227,7 +227,7 @@ S194 中“`650a15fa7e` 已接”的记录不实，以本节为准。
 
 | 修复 | 上游提交 | 与上游的差别 |
 | --- | --- | --- |
-| 高编号描述符 | `ba6ad896eb` | 只定义 `HAVE_POLL`，不升级 curl |
+| 高编号描述符 | `ba6ad896eb` | 只定义 `HAVE_POLL`，不升级 curl；S398 移除 curl 后不再需要 |
 | `document.all` | `ff6afc3893` | 按本地集合结构重写 |
 | `location` 提交前的地址 | `f8e10f2479` | 只有顶层导航重采历史条目 |
 | Worker 的 CSP 检查 | `e6a74d0b4b` | 复用 SharedWorker 的策略种类；AudioWorklet 不检查 |

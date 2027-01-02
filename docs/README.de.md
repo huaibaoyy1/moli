@@ -206,7 +206,7 @@ Das Layoutergebnis ist ein bei Bedarf erzeugter Snapshot, kein dauerhaft gepfleg
 
 Moli ist ein eigenständiger Browser-Kernel, kein Chromium-Wrapper. Er ist in Rust geschrieben, folgt eigenen Ownership- und Lifecycle-Regeln und stützt sich auf folgende zentrale Abhängigkeiten:
 
-- `libcurl` — Netzwerktransport und Laufzeit für parallele Anfragen
+- `wreq` — HTTP- und WebSocket-Transport
 - `html5ever` — HTML-Parsing
 - `rusty_v8` / V8 — JavaScript-Ausführung
 - Servo/Stylo — Selektoren, Kaskade und berechnete Stile

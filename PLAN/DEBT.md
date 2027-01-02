@@ -219,14 +219,6 @@
 - 【清理代价】：核 crate feature 和包测试枚举，再迁移有效用例或恢复门控注册。
 - 【下次跟进】：下次整理 renderer 测试入口时集中处理，避免在该文件树中新增无法运行的回归。
 
-## 【位置】：`moli-curl/src/dns_adapter.rs::completion_receiver`
-
-- 【负债类型】：无调用方的 crate 私有方法。开发版构建发出 dead_code，源码仅命中声明。
-- 【确认状态】：待确认。
-- 【发现时间】：20261128。
-- 【清理代价】：核 curl DNS 的 feature/owner 路径后删除或恢复真实调用方。
-- 【下次跟进】：下次维护 curl DNS adapter 时处理。
-
 ## 【位置】：`moli-renderer-v8/src/context_bootstrap/css_fontface_runtime/font_face.rs::font_face_constructor_callback`
 
 - 【负债类型】：既有 URL 字体加载占位。字符串来源直接建立已解决的 Promise 并设置 `loaded`，没有调用字体解码；开发版探针的坏 WOFF URL 仍得到 resolved。
@@ -649,16 +641,15 @@
 
 ## S392 上游修复移植后的遗留
 
-- 【位置】：`moli-renderer-v8/src/` 的 `native_bridge/document/detached_objects/collections.rs`、`context_bootstrap/location_navigation.rs`、`context_bootstrap/worker_host/constructor.rs`；`.cargo/config.toml`。
+- 【位置】：`moli-renderer-v8/src/` 的 `native_bridge/document/detached_objects/collections.rs`、`context_bootstrap/location_navigation.rs`、`context_bootstrap/worker_host/constructor.rs`。
 - 【负债类型】：
   - 脱离文档的 `getElementsByTagName` 仍返回快照，不随后续改动更新；
   - 子 frame 对 `location` 赋值后立刻读到新地址，Chrome 要到提交后才变，上游也只改了顶层；
-  - 嵌套 Worker 未按父 Worker 自己的 `worker-src` 检查；
-  - `HAVE_POLL` 靠编译参数补上，curl-rust 升到含 `9b1ce6195c` 的版本后应删除。
+  - 嵌套 Worker 未按父 Worker 自己的 `worker-src` 检查。
 - 【确认状态】：已确认，来自代码核对，未与 Chrome 逐项实测。
 - 【发现时间】：20261227。
 - 【清理代价】：小到中。
-- 【下次跟进】：改动对应模块，或升级 curl 时。
+- 【下次跟进】：改动对应模块时。
 
 ## moli-protocol-server 有 3 个旧测试失败
 
@@ -745,3 +736,14 @@
 
 - Chrome 里子窗口的 `Temporal` 与父窗口是同一个对象；`Response('a').text()` 是普通任务完成；Blob 正文的 JSON 错误没有前缀和堆栈。
 - 平台特性保留不删：`navigator.bluetooth`、`share`、`canShare` 与蓝牙接口在 Linux 版 Chrome 没有，Windows 版有。
+
+## S398 WebSocket 改用 wreq 后的遗留
+
+- 【位置】：`moli-fetch/src/wreq_transport/websocket.rs`、`moli-websocket/src/{headers,handshake}.rs`。
+- 【负债类型】：
+  - 不声明也不支持 `permessage-deflate`，`ws.extensions` 恒为空；Chrome 会声明。改用 wreq 之前就是这样。
+  - `wss://` 经 HTTPS 代理并配置了客户端证书时，代理若索要证书，会收到目标站的证书：wreq 对代理与目标使用同一份 TLS 配置。网页请求早已如此，旧的 curl 版 WebSocket 不会。
+- 【确认状态】：已确认。
+- 【发现时间】：20270102。
+- 【清理代价】：压缩为中（帧编解码加 RSV1、上下文保留与解压上限）；证书要 wreq 支持代理单独的 TLS 配置。
+- 【下次跟进】：有网站依赖压缩扩展，或有人同时使用 HTTPS 代理与客户端证书时。

@@ -208,7 +208,7 @@ Moli 是 Lexmount 旗下的开源无头浏览器；Lexmount Browser 则是围绕
 
 Moli 是一个独立的浏览器内核，而不是对 Chromium 的封装。它基于 Rust 构建，有自己的一套所有权和生命周期规则，核心依赖包括：
 
-- `libcurl`——网络传输与多请求运行时
+- `wreq`——HTTP 与 WebSocket 传输
 - `html5ever`——HTML 解析
 - `rusty_v8` / V8——JavaScript 执行
 - Servo/Stylo——选择器、层叠与样式计算

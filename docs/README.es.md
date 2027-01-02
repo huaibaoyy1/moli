@@ -207,7 +207,7 @@ El resultado del layout es una instantánea tomada bajo demanda, no un estado qu
 
 Moli es un motor de navegador independiente, no un wrapper de Chromium. Está construido en Rust, con sus propias reglas de ownership y ciclo de vida, y entre sus dependencias principales están:
 
-- `libcurl` — transporte de red y runtime para múltiples requests
+- `wreq` — transporte HTTP y WebSocket
 - `html5ever` — parsing de HTML
 - `rusty_v8` / V8 — ejecución de JavaScript
 - Servo/Stylo — selectores, cascada y estilos calculados

@@ -207,7 +207,7 @@ Le résultat de la mise en page est un instantané produit à la demande, pas un
 
 Moli est un noyau de navigateur autonome — pas une surcouche posée sur Chromium. Écrit en Rust, il définit ses propres règles de propriété mémoire et de cycle de vie. Ses principales dépendances :
 
-- `libcurl` — transport réseau et runtime multi-requêtes
+- `wreq` — transport HTTP et WebSocket
 - `html5ever` — parsing HTML
 - `rusty_v8` / V8 — exécution JavaScript
 - Servo/Stylo — sélecteurs, cascade et styles calculés
