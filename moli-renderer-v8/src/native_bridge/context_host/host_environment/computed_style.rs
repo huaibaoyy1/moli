@@ -4,6 +4,23 @@ impl JsContextHost {
         unsafe { &*self.runtime }.stylesheet_owner_is_csp_blocked(owner)
     }
 
+    /// 子文档解析器插入节点后，按所属文档的策略检查 `<style>`、`<link>` 与 `style` 属性。
+    pub(crate) fn apply_child_parser_style_csp(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        mutations: &crate::document_runtime::StyleCspMutations,
+        stylesheet_owner_changes: &[crate::dom::native::DomStylesheetOwnerChange],
+    ) {
+        let host_ptr: *mut JsContextHost = self;
+        // SAFETY: JsContextHost 由持有该 DocumentRuntime 的 ScriptVm 拥有。
+        unsafe { &mut *self.runtime }.apply_child_parser_style_csp(
+            scope,
+            host_ptr,
+            mutations,
+            stylesheet_owner_changes,
+        );
+    }
+
     pub(crate) fn set_owner_style_sheet_csp_suppressed(
         &mut self,
         owner: DomHandle,

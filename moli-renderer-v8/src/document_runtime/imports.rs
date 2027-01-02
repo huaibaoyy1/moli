@@ -30,6 +30,7 @@ mod stylesheet_runtime;
 
 #[cfg(test)]
 pub(crate) use mutation_commands::ParserPostStepRuntimeWorkForTest;
+pub(crate) use mutation_commands::StyleCspMutations;
 use mutation_commands::{ParserPostStepRuntimeWork, TreeAdoptionPlan};
 
 pub(super) use super::host::EventTargetHandle;

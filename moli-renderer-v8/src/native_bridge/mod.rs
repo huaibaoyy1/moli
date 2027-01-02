@@ -69,7 +69,6 @@ pub(crate) use context_host::{
 };
 
 pub(crate) const ACTIVE_CHILD_WINDOW_HANDLE_SLOT: &str = "__moliActiveChildWindowHandle";
-pub(crate) const ENTERED_CHILD_WINDOW_HANDLE_SLOT: &str = "__moliEnteredChildWindowHandle";
 
 pub(crate) use bridge::wrapped_handle_value;
 pub(super) use bridge::*;

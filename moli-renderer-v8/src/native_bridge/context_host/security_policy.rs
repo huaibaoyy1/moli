@@ -25,6 +25,12 @@ pub(crate) enum DocumentCspOutcome {
     Blocked(DocumentContentSecurityPolicyViolation),
 }
 
+impl DocumentCspOutcome {
+    pub(crate) fn is_blocked(&self) -> bool {
+        matches!(self, Self::Blocked(_))
+    }
+}
+
 #[derive(Debug, Clone)]
 struct OwnerDocumentPolicySnapshot {
     document_handle: Option<DomHandle>,

@@ -40,10 +40,12 @@ const WORKER_SRC: &str = "worker-src";
 const REQUIRE_TRUSTED_TYPES_FOR: &str = "require-trusted-types-for";
 const TRUSTED_TYPES: &str = "trusted-types";
 const SANDBOX: &str = "sandbox";
+const FORM_ACTION: &str = "form-action";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ContentSecurityPolicyResourceKind {
     DocumentConnect,
+    DocumentFormAction,
     DocumentFrame,
     DocumentImage,
     DocumentManifest,
@@ -1987,6 +1989,7 @@ impl ContentSecurityPolicyResourceKind {
     fn effective_directive(self) -> &'static str {
         match self {
             Self::DocumentConnect => CONNECT_SRC,
+            Self::DocumentFormAction => FORM_ACTION,
             Self::DocumentFrame => FRAME_SRC,
             Self::DocumentImage => IMG_SRC,
             Self::DocumentManifest => MANIFEST_SRC,
@@ -2003,6 +2006,8 @@ impl ContentSecurityPolicyResourceKind {
     fn directive_fallbacks(self) -> &'static [&'static str] {
         match self {
             Self::DocumentConnect => &[CONNECT_SRC, DEFAULT_SRC],
+            // `form-action` 不回落到 `default-src`。
+            Self::DocumentFormAction => &[FORM_ACTION],
             Self::DocumentFrame => &[FRAME_SRC, CHILD_SRC, DEFAULT_SRC],
             Self::DocumentImage => &[IMG_SRC, DEFAULT_SRC],
             Self::DocumentManifest => &[MANIFEST_SRC, DEFAULT_SRC],

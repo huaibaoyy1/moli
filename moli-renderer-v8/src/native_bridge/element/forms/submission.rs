@@ -664,6 +664,23 @@ pub(in crate::native_bridge) fn submit_form_default_action(
         if !allowed {
             return false;
         }
+        // shortcut: 只检查提交地址，不检查之后的重定向，遇到依赖它的页面时在导航响应处补。
+        let action_url = match &request {
+            FormSubmissionMethod::Get { resolved_url } => Url::parse(resolved_url).ok(),
+            FormSubmissionMethod::Post { resolved_url, .. } => Some(resolved_url.clone()),
+        };
+        if let Some(action_url) = action_url
+            && unsafe { &mut *runtime_ptr }
+                .check_document_subresource_csp(
+                    scope,
+                    form_handle,
+                    &action_url,
+                    crate::document_runtime::DocumentSubresourceCspKind::FormAction,
+                )
+                .is_blocked()
+        {
+            return false;
+        }
     }
     // A popup is its own top-level context: _parent and _top also refer to it,
     // even when the submit method was borrowed from its opener's realm.

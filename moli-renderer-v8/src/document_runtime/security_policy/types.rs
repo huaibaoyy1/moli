@@ -2,6 +2,8 @@ pub(crate) type DocumentContentSecurityPolicyViolation = ContentSecurityPolicyUr
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum DocumentSubresourceCspKind {
+    /// 表单提交地址（`form-action`）。
+    FormAction,
     Frame,
     Image,
     Manifest,
@@ -12,6 +14,7 @@ pub(crate) enum DocumentSubresourceCspKind {
 impl DocumentSubresourceCspKind {
     fn resource_kind(self) -> ContentSecurityPolicyResourceKind {
         match self {
+            Self::FormAction => ContentSecurityPolicyResourceKind::DocumentFormAction,
             Self::Frame => ContentSecurityPolicyResourceKind::DocumentFrame,
             Self::Image => ContentSecurityPolicyResourceKind::DocumentImage,
             Self::Manifest => ContentSecurityPolicyResourceKind::DocumentManifest,

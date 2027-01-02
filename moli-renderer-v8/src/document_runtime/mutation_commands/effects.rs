@@ -27,6 +27,51 @@ impl InlineStyleAttributeCspMutation {
     }
 }
 
+/// 一次 DOM 改动里要按内容安全策略检查的 `style` 属性与新接入的子树。
+#[derive(Default)]
+pub(crate) struct StyleCspMutations {
+    pub(super) attributes: Vec<InlineStyleAttributeCspMutation>,
+    pub(super) connected_roots: Vec<DomHandle>,
+}
+
+impl StyleCspMutations {
+    pub(crate) fn from_effects(
+        dom_host: &crate::dom::native::DomHost,
+        effects: &DomMutationEffects,
+    ) -> Self {
+        let attributes = effects
+            .style()
+            .attribute_mutations()
+            .iter()
+            .filter(|mutation| {
+                mutation.namespace().is_none()
+                    && dom_host
+                        .node(mutation.target())
+                        .and_then(Node::as_element)
+                        .is_some_and(|element| {
+                            element
+                                .normalized_attribute_name(mutation.local_name())
+                                .eq_ignore_ascii_case("style")
+                        })
+            })
+            .map(|mutation| InlineStyleAttributeCspMutation {
+                target: mutation.target(),
+                new_value: mutation.new_value().map(str::to_owned),
+            })
+            .collect();
+        let mut connected_roots = effects.tree().connected_roots().to_vec();
+        for &root in effects.scripts().connected_roots() {
+            if !connected_roots.contains(&root) {
+                connected_roots.push(root);
+            }
+        }
+        Self {
+            attributes,
+            connected_roots,
+        }
+    }
+}
+
 /// Consumes runtime/V8 followups only after the low-level mutation function
 /// has returned and released all mutable `DomHost` and coordinator borrows.
 pub(super) fn finish_runtime_mutation_effects(
@@ -325,40 +370,13 @@ pub(super) fn prepare_runtime_mutation_effects(
         effects,
         document_url,
     );
-    let inline_style_attribute_csp_mutations = if options.check_inline_style_csp {
-        effects
-            .style()
-            .attribute_mutations()
-            .iter()
-            .filter(|mutation| {
-                mutation.namespace().is_none()
-                    && dom_host
-                        .node(mutation.target())
-                        .and_then(Node::as_element)
-                        .is_some_and(|element| {
-                            element
-                                .normalized_attribute_name(mutation.local_name())
-                                .eq_ignore_ascii_case("style")
-                        })
-            })
-            .map(|mutation| InlineStyleAttributeCspMutation {
-                target: mutation.target(),
-                new_value: mutation.new_value().map(str::to_owned),
-            })
-            .collect::<Vec<_>>()
+    let StyleCspMutations {
+        attributes: inline_style_attribute_csp_mutations,
+        connected_roots: connected_style_csp_roots,
+    } = if options.check_inline_style_csp {
+        StyleCspMutations::from_effects(dom_host, effects)
     } else {
-        Vec::new()
-    };
-    let connected_style_csp_roots = if options.check_inline_style_csp {
-        let mut roots = effects.tree().connected_roots().to_vec();
-        for &root in effects.scripts().connected_roots() {
-            if !roots.contains(&root) {
-                roots.push(root);
-            }
-        }
-        roots
-    } else {
-        Vec::new()
+        StyleCspMutations::default()
     };
     #[cfg(feature = "devtools-protocol")]
     let devtools_dom_mutations =

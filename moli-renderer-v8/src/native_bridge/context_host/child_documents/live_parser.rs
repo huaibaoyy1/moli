@@ -70,10 +70,23 @@ struct ChildParserMutationEffects {
 }
 
 impl ParserMutationEffectsOwner for ChildParserMutationEffects {
-    type Prepared = Vec<DomStylesheetOwnerChange>;
+    type Prepared = (
+        Vec<DomStylesheetOwnerChange>,
+        crate::document_runtime::StyleCspMutations,
+    );
 
-    fn prepare_parser_mutation_effects(&mut self, effects: &DomMutationEffects) -> Self::Prepared {
-        effects.stylesheet_owners().changes().to_vec()
+    fn prepare_parser_mutation_effects(
+        &mut self,
+        host_ptr: *mut JsContextHost,
+        effects: &DomMutationEffects,
+    ) -> Self::Prepared {
+        (
+            effects.stylesheet_owners().changes().to_vec(),
+            crate::document_runtime::StyleCspMutations::from_effects(
+                unsafe { &*host_ptr }.dom_host(),
+                effects,
+            ),
+        )
     }
 
     fn ensure_parser_reaction_queue(&mut self, host_ptr: *mut JsContextHost) {
@@ -87,13 +100,19 @@ impl ParserMutationEffectsOwner for ChildParserMutationEffects {
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,
         host_ptr: *mut JsContextHost,
-        prepared: Self::Prepared,
+        (stylesheet_owner_changes, style_csp): Self::Prepared,
     ) {
         unsafe { &mut *host_ptr }.sync_child_browsing_context_subtree(scope, self.document_handle);
+        // 先定下哪些样式被策略拦掉，再投影样式表内容和发请求。
+        unsafe { &mut *host_ptr }.apply_child_parser_style_csp(
+            scope,
+            &style_csp,
+            &stylesheet_owner_changes,
+        );
         crate::native_bridge::document::apply_stylesheet_owner_css_projections(
             scope,
             unsafe { &*host_ptr },
-            &prepared,
+            &stylesheet_owner_changes,
         );
     }
 }

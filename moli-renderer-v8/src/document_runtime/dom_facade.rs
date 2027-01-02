@@ -810,7 +810,11 @@ impl DocumentRuntime {
 impl ParserMutationEffectsOwner for DocumentRuntime {
     type Prepared = RuntimeMutationApplyResult;
 
-    fn prepare_parser_mutation_effects(&mut self, effects: &DomMutationEffects) -> Self::Prepared {
+    fn prepare_parser_mutation_effects(
+        &mut self,
+        _host_ptr: *mut JsContextHost,
+        effects: &DomMutationEffects,
+    ) -> Self::Prepared {
         prepare_runtime_mutation_effects(
             self.dom_host(),
             self.document.url(),

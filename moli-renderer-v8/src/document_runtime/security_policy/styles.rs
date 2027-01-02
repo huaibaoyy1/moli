@@ -40,6 +40,23 @@ fn queue_element_csp_violation(
 }
 
 impl DocumentRuntime {
+    /// 子文档解析器插入节点后的样式检查，规则与主文档解析器相同。
+    pub(crate) fn apply_child_parser_style_csp(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        host_ptr: *mut JsContextHost,
+        mutations: &super::mutation_commands::StyleCspMutations,
+        stylesheet_owner_changes: &[crate::dom::native::DomStylesheetOwnerChange],
+    ) {
+        self.apply_style_csp_mutation_followups(
+            scope,
+            host_ptr,
+            &mutations.attributes,
+            &mutations.connected_roots,
+            stylesheet_owner_changes,
+        );
+    }
+
     #[inline]
     pub(super) fn apply_style_csp_mutation_followups<'s>(
         &mut self,

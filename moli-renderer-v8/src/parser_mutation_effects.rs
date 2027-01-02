@@ -9,7 +9,11 @@ use crate::{
 pub(crate) trait ParserMutationEffectsOwner {
     type Prepared;
 
-    fn prepare_parser_mutation_effects(&mut self, effects: &DomMutationEffects) -> Self::Prepared;
+    fn prepare_parser_mutation_effects(
+        &mut self,
+        host_ptr: *mut JsContextHost,
+        effects: &DomMutationEffects,
+    ) -> Self::Prepared;
 
     fn ensure_parser_reaction_queue(&mut self, host_ptr: *mut JsContextHost);
 
@@ -30,7 +34,7 @@ pub(crate) fn apply_parser_mutation_effects(
     if !effects.did_change() {
         return;
     }
-    let prepared = owner.prepare_parser_mutation_effects(effects);
+    let prepared = owner.prepare_parser_mutation_effects(host_ptr, effects);
     notify_dom_mutation(scope, host_ptr, unsafe { &*host_ptr }.dom_host(), effects);
 
     let form_owner_changed = custom_elements::form_owner_mutation_effects_touch_html_form(

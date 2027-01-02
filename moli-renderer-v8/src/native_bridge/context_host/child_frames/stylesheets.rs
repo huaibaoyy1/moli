@@ -57,7 +57,10 @@ impl JsContextHost {
                 continue;
             }
             accepted += 1;
-            let Some(fetcher) = fetcher.clone() else {
+            // 被内容安全策略拦掉的样式表不发请求，按加载失败结束。
+            let csp_blocked =
+                self.stylesheet_owner_is_csp_blocked(DomHandle::new(input.node_id().index()));
+            let Some(fetcher) = fetcher.clone().filter(|_| !csp_blocked) else {
                 let load_delay_token = self
                     .frame_document_blocking_stylesheets
                     .apply_completion(owner.document_owner(), &signature, false)
@@ -69,12 +72,13 @@ impl JsContextHost {
                     released,
                     "current child stylesheet failure must release its exact load-delay token"
                 );
-                tracing::warn!(
+                tracing::debug!(
                     child_handle = ?child_handle,
                     owner = ?owner,
                     signature = ?signature,
                     ?load_delay_token,
-                    "child parser stylesheet has no installed loader; recording typed failure"
+                    csp_blocked,
+                    "child parser stylesheet cannot be fetched; recording typed failure"
                 );
                 continue;
             };
