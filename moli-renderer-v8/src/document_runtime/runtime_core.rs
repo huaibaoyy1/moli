@@ -392,7 +392,9 @@ impl DocumentRuntime {
         &self,
     ) -> Option<crate::network::context::DocumentResourceLoader> {
         let binding = self.resource_loader_binding.as_ref()?;
-        binding.registry.get(binding.owner)
+        let loader = binding.registry.get(binding.owner)?;
+        loader.set_document_referrer_policy(self.response_referrer_policy().map(str::to_owned));
+        Some(loader)
     }
 
     #[cfg(test)]

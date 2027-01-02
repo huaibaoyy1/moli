@@ -5,6 +5,16 @@ use crate::{
     document_runtime::DomHandle, dom::native::Node, runtime::RendererNavigationInitiator,
 };
 
+/// 发起 `javascript:` 导航前的检查结果。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum JavascriptUrlNavigationCheck {
+    Allowed,
+    /// 发起方与目标不同源。
+    CrossOrigin,
+    /// 发起方自己的内容安全策略不允许，违规事件已派发。
+    BlockedByPolicy,
+}
+
 impl JsContextHost {
     /// 由框架元素的属性（`src`、`srcdoc`）触发的导航，发起方是元素所在文档。
     pub(in crate::native_bridge::context_host) fn embedder_navigation_initiator(
@@ -31,7 +41,8 @@ impl JsContextHost {
         } else {
             dom.get_attribute(element, "referrerpolicy")
                 .as_deref()
-                .and_then(crate::referrer_policy::normalize_referrer_policy)
+                .and_then(moli_fetch::html_referrer_policy)
+                .map(str::to_owned)
         };
         self.document_navigation_initiator(document, policy)
     }
@@ -54,20 +65,89 @@ impl JsContextHost {
         RendererNavigationInitiator::new(url, origin, policy)
     }
 
+    /// 来源为 `initiator` 的文档能否让子框架 `frame` 执行 `javascript:` 地址：两者必须同源。
+    ///
+    /// shortcut: 两边都是不透明来源时视为同一来源（自己跳自己、`data:` 页里的空白框架），
+    /// 不区分两个互不相干的 `data:` 页；遇到依赖它的页面时比较来源标识。
+    pub(crate) fn javascript_url_origin_can_access(
+        &self,
+        initiator: &moli_url::WebOrigin,
+        frame: DomHandle,
+    ) -> bool {
+        self.child_document_security_origin(frame)
+            .is_some_and(|target| target.ascii_serialization() == initiator.ascii_serialization())
+    }
+
+    /// 当前脚本让子框架 `frame` 跳到 `javascript:` 地址前的检查；同源但被发起方的内容安全策略
+    /// 拦下时，违规事件发给发起方。自己跳自己由执行前的检查负责。
+    pub(crate) fn check_script_javascript_url_navigation(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        frame: DomHandle,
+        url: &url::Url,
+    ) -> JavascriptUrlNavigationCheck {
+        let source = self.incumbent_owner_dispatch_scope(scope);
+        if source == OwnerDispatchScope::Child(frame) {
+            return JavascriptUrlNavigationCheck::Allowed;
+        }
+        self.check_javascript_url_navigation_from(scope, source, frame, url)
+    }
+
+    /// 由框架元素的 `src` 触发的 `javascript:` 导航，发起方是元素所在文档。
+    pub(in crate::native_bridge::context_host) fn check_embedder_javascript_url_navigation(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        frame: DomHandle,
+        url: &url::Url,
+    ) -> JavascriptUrlNavigationCheck {
+        let source = self
+            .owner_dispatch_scope_for_node(frame)
+            .unwrap_or(OwnerDispatchScope::Top);
+        self.check_javascript_url_navigation_from(scope, source, frame, url)
+    }
+
+    fn check_javascript_url_navigation_from(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        source: OwnerDispatchScope,
+        frame: DomHandle,
+        url: &url::Url,
+    ) -> JavascriptUrlNavigationCheck {
+        let document = self.dispatch_scope_document(source);
+        let origin = document.map_or(moli_url::WebOrigin::Opaque, |document| {
+            moli_url::WebOrigin::from_serialized(
+                &self.document_security_origin(document).ascii_serialization(),
+            )
+        });
+        if !self.javascript_url_origin_can_access(&origin, frame) {
+            return JavascriptUrlNavigationCheck::CrossOrigin;
+        }
+        let csp_source = crate::javascript_url::csp_source(url);
+        if self.allows_inline_javascript_navigation_by_csp(scope, source, &csp_source) {
+            JavascriptUrlNavigationCheck::Allowed
+        } else {
+            JavascriptUrlNavigationCheck::BlockedByPolicy
+        }
+    }
+
+    fn dispatch_scope_document(&self, scope: OwnerDispatchScope) -> Option<DomHandle> {
+        match scope {
+            OwnerDispatchScope::Top => Some(self.document_handle()),
+            OwnerDispatchScope::Child(child) => self.child_browsing_context_document_handle(child),
+            OwnerDispatchScope::LightweightPopup(popup) => {
+                self.lightweight_popup_document_handle(popup)
+            }
+        }
+    }
+
     /// 把 `frame` 已排队的导航记为当前脚本所在窗口发起。
     pub(crate) fn record_script_navigation_initiator(
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,
         frame: DomHandle,
     ) {
-        let document = match self.incumbent_owner_dispatch_scope(scope) {
-            OwnerDispatchScope::Top => Some(self.document_handle()),
-            OwnerDispatchScope::Child(child) => self.child_browsing_context_document_handle(child),
-            OwnerDispatchScope::LightweightPopup(popup) => {
-                self.lightweight_popup_document_handle(popup)
-            }
-        };
-        if let Some(document) = document {
+        let source = self.incumbent_owner_dispatch_scope(scope);
+        if let Some(document) = self.dispatch_scope_document(source) {
             let initiator = self.document_navigation_initiator(document, None);
             self.set_pending_navigation_initiator(frame, initiator);
         }

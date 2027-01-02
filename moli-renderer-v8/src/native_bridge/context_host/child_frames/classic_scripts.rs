@@ -272,6 +272,10 @@ impl JsContextHost {
         self.next_child_classic_script_load_id =
             self.next_child_classic_script_load_id.wrapping_add(1);
         script.node_id = crate::dom::NodeId::new(script_handle.index());
+        // 脚本插入的 `<script>` 记的是文档自己的地址，`srcdoc` 里要换成父文档地址。
+        if let Some(initiator_url) = self.child_browsing_context_request_initiator_url(handle) {
+            script.initiator_url = initiator_url;
+        }
         let script_for_load = script.clone();
         self.pending_child_external_classic_document_scripts.insert(
             load_id,

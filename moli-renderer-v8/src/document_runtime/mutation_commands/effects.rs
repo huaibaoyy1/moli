@@ -1,6 +1,7 @@
 pub(crate) struct RuntimeMutationApplyResult {
     changed: bool,
     meta_refresh_candidates: Vec<MetaRefreshNavigation>,
+    meta_referrer_policies: Vec<(DomHandle, String)>,
     #[cfg(feature = "devtools-protocol")]
     devtools_dom_mutations: Vec<super::devtools_mutations::DevToolsDomMutationFact>,
     runtime_script_start_candidates: Vec<crate::mutation_coordinator::RuntimeScriptStartCandidate>,
@@ -83,6 +84,7 @@ pub(super) fn finish_runtime_mutation_effects(
     let RuntimeMutationApplyResult {
         changed,
         meta_refresh_candidates,
+        meta_referrer_policies,
         #[cfg(feature = "devtools-protocol")]
         devtools_dom_mutations,
         runtime_script_start_candidates,
@@ -96,6 +98,9 @@ pub(super) fn finish_runtime_mutation_effects(
     #[cfg(feature = "devtools-protocol")]
     runtime.queue_devtools_dom_mutations(devtools_dom_mutations);
 
+    if !meta_referrer_policies.is_empty() {
+        unsafe { &mut *host_ptr }.apply_meta_referrer_policies(meta_referrer_policies);
+    }
     if let Some(scheduled) = runtime.note_top_level_meta_refresh_candidates(meta_refresh_candidates)
     {
         let delay_ms = scheduled.navigation.delay_ms;
@@ -370,6 +375,8 @@ pub(super) fn prepare_runtime_mutation_effects(
         effects,
         document_url,
     );
+    let meta_referrer_policies =
+        super::meta_refresh::meta_referrer_policies_from_mutation(dom_host, effects);
     let StyleCspMutations {
         attributes: inline_style_attribute_csp_mutations,
         connected_roots: connected_style_csp_roots,
@@ -384,6 +391,7 @@ pub(super) fn prepare_runtime_mutation_effects(
     RuntimeMutationApplyResult {
         changed: effects.did_change(),
         meta_refresh_candidates,
+        meta_referrer_policies,
         #[cfg(feature = "devtools-protocol")]
         devtools_dom_mutations,
         runtime_script_start_candidates: Vec::new(),

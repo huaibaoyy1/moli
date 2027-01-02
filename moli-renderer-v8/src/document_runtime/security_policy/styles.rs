@@ -415,7 +415,6 @@ impl DocumentRuntime {
             .response_content_security_report_only_policies = policies.to_vec();
     }
 
-    #[cfg(test)]
     pub(crate) fn set_response_referrer_policy(&mut self, policy: Option<String>) {
         self.policy_container.referrer_policy = policy;
     }

@@ -21,6 +21,7 @@ impl ResourceRequestClient {
         if let Some(context) = self.browser_site_context.as_deref() {
             request = request.with_browser_site_context(context.clone());
         }
+        request = self.apply_document_referrer_policy(request);
         let policy = self.page_network_policy.snapshot();
         let cache = policy.resource_cache().ok_or_else(|| anyhow!("page resource cache was removed"))?;
         if policy.blocks_url(&request.url) {

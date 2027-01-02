@@ -755,6 +755,18 @@ impl Request {
         self
     }
 
+    /// 补上发起文档的来源策略；请求自己已带文档策略（或导航策略）时不改。
+    ///
+    /// 没有子资源元数据的请求记在导航策略里，不新建元数据，避免影响优先级与内存缓存判断。
+    pub fn with_inherited_document_referrer_policy(mut self, policy: &str) -> Self {
+        let slot = match self.subresource_request_metadata.as_mut() {
+            Some(metadata) => &mut metadata.document_referrer_policy,
+            None => &mut self.navigation_referrer_policy,
+        };
+        slot.get_or_insert_with(|| policy.to_owned());
+        self
+    }
+
     /// 导航请求的来源策略，见 [`Self::with_navigation_referrer_policy`]。
     pub fn navigation_referrer_policy(&self) -> Option<&str> {
         self.navigation_referrer_policy.as_deref()

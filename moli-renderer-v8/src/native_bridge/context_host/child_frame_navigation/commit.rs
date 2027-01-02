@@ -353,6 +353,21 @@ impl JsContextHost {
         {
             let dispatch_load_on_no_string_completion =
                 entry_snapshot.navigation_seed_is_initial_about_blank_commit();
+            if self.check_embedder_javascript_url_navigation(scope, handle, url)
+                != super::super::JavascriptUrlNavigationCheck::Allowed
+            {
+                // 新框架仍按空白页载入完成触发 `load`，已有页面保持原样。
+                let _ = if dispatch_load_on_no_string_completion {
+                    self.settle_child_navigation_load(handle, navigation_load, true)
+                } else {
+                    self.cancel_child_javascript_url_navigation_without_execution(
+                        handle,
+                        navigation_load,
+                    )
+                };
+                self.sync_existing_child_browsing_context_window_state(scope, handle);
+                return None;
+            }
             let entry = self.child_browsing_contexts.get_mut(&handle)?;
             entry.set_pending_navigation(ChildBrowsingContextBootstrap::Url(url.clone()), true);
             self.queue_child_browsing_context_javascript_url_execution(
@@ -405,6 +420,21 @@ impl JsContextHost {
         if let ChildBrowsingContextBootstrap::Url(url) = &pending_bootstrap
             && url.scheme() == "javascript"
         {
+            // 链接、`window.open` 指向不同源的同名框架时静默不执行。
+            if entry_snapshot
+                .pending_navigation_initiator
+                .as_ref()
+                .is_some_and(|initiator| {
+                    !self.javascript_url_origin_can_access(&initiator.origin(), handle)
+                })
+            {
+                let _ = self.cancel_child_javascript_url_navigation_without_execution(
+                    handle,
+                    navigation_load,
+                );
+                self.sync_existing_child_browsing_context_window_state(scope, handle);
+                return None;
+            }
             self.queue_child_browsing_context_javascript_url_execution(
                 handle,
                 url.clone(),

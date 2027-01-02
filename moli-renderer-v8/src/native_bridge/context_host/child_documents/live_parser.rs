@@ -73,6 +73,7 @@ impl ParserMutationEffectsOwner for ChildParserMutationEffects {
     type Prepared = (
         Vec<DomStylesheetOwnerChange>,
         crate::document_runtime::StyleCspMutations,
+        Vec<(DomHandle, String)>,
     );
 
     fn prepare_parser_mutation_effects(
@@ -80,12 +81,11 @@ impl ParserMutationEffectsOwner for ChildParserMutationEffects {
         host_ptr: *mut JsContextHost,
         effects: &DomMutationEffects,
     ) -> Self::Prepared {
+        let dom_host = unsafe { &*host_ptr }.dom_host();
         (
             effects.stylesheet_owners().changes().to_vec(),
-            crate::document_runtime::StyleCspMutations::from_effects(
-                unsafe { &*host_ptr }.dom_host(),
-                effects,
-            ),
+            crate::document_runtime::StyleCspMutations::from_effects(dom_host, effects),
+            crate::document_runtime::meta_referrer_policies_from_mutation(dom_host, effects),
         )
     }
 
@@ -100,8 +100,9 @@ impl ParserMutationEffectsOwner for ChildParserMutationEffects {
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,
         host_ptr: *mut JsContextHost,
-        (stylesheet_owner_changes, style_csp): Self::Prepared,
+        (stylesheet_owner_changes, style_csp, referrer_policies): Self::Prepared,
     ) {
+        unsafe { &mut *host_ptr }.apply_meta_referrer_policies(referrer_policies);
         unsafe { &mut *host_ptr }.sync_child_browsing_context_subtree(scope, self.document_handle);
         // 先定下哪些样式被策略拦掉，再投影样式表内容和发请求。
         unsafe { &mut *host_ptr }.apply_child_parser_style_csp(

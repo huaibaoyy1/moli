@@ -370,6 +370,20 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
             && !navigation_document_can_update_current_entry(scope, owner)
         {
             sync_location_object(scope, location, resolved.as_str());
+            // 空白页没有历史条目可更新，但锚点变化的事件照常触发。
+            if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
+                let child_handle = child_browsing_context_handle_for_runtime_owner(scope, owner);
+                let state = window_history_for_holder(scope, owner)
+                    .map(|history| history_state_value(scope, history))
+                    .unwrap_or_else(|| v8::null(scope).into());
+                dispatch_popstate_event(scope, host_ptr, child_handle, state);
+                queue_hash_change_for_runtime_owner(
+                    scope,
+                    owner,
+                    Some(&current_href),
+                    resolved.as_str(),
+                );
+            }
             sync_local_document_front_from_window(scope, owner);
             return;
         }
@@ -641,6 +655,19 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
     if let Some(handle) = child_handle {
         let is_javascript_url = resolved.scheme() == "javascript";
         let host_ptr = context_host_ptr_for_navigation_owner(scope, owner);
+        if is_javascript_url && let Some(host_ptr) = host_ptr {
+            use crate::native_bridge::JavascriptUrlNavigationCheck;
+            match unsafe { &mut *host_ptr }
+                .check_script_javascript_url_navigation(scope, handle, &resolved)
+            {
+                JavascriptUrlNavigationCheck::Allowed => {}
+                JavascriptUrlNavigationCheck::CrossOrigin => {
+                    throw_navigation_permission_error(scope, &resolved);
+                    return;
+                }
+                JavascriptUrlNavigationCheck::BlockedByPolicy => return,
+            }
+        }
         let replaces_initial_empty_document = !is_javascript_url
             && matches!(kind, LocationNavigationKind::Assign)
             && host_ptr.is_some_and(|host_ptr| {

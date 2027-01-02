@@ -227,12 +227,12 @@ impl MetaRefreshScheduler {
     }
 }
 
-pub(super) fn meta_refresh_navigations_from_mutation(
+/// 本次改动新接入的 `<meta>`，以及 `attributes` 中任一属性有变化的 `<meta>`；均已接入文档。
+fn changed_meta_elements(
     dom_host: &DomHost,
     effects: &DomMutationEffects,
-    document_url: &Url,
-) -> Vec<MetaRefreshNavigation> {
-    let document_handle = dom_host.document_handle();
+    attributes: &[&str],
+) -> Vec<DomHandle> {
     let mut handles = Vec::new();
     for &root in effects.tree().connected_roots() {
         for handle in dom_host.elements_by_tag_name_ns(
@@ -255,12 +255,42 @@ pub(super) fn meta_refresh_navigations_from_mutation(
         };
         let local_name = element.normalized_attribute_name(mutation.local_name());
         if element.is_html_element("meta")
-            && matches!(local_name.as_str(), "content" | "http-equiv")
+            && attributes.contains(&local_name.as_str())
             && !handles.contains(&mutation.target())
         {
             handles.push(mutation.target());
         }
     }
+    handles
+}
+
+/// 本次改动里生效的 `<meta name="referrer">`，按处理顺序给出所在文档与策略；影子树里的不算。
+pub(crate) fn meta_referrer_policies_from_mutation(
+    dom_host: &DomHost,
+    effects: &DomMutationEffects,
+) -> Vec<(DomHandle, String)> {
+    changed_meta_elements(dom_host, effects, &["content", "name"])
+        .into_iter()
+        .filter_map(|handle| {
+            let element = dom_host.node(handle)?.as_element()?;
+            if !element.attribute("name")?.eq_ignore_ascii_case("referrer") {
+                return None;
+            }
+            let policy = moli_fetch::html_referrer_policy(element.attribute("content")?)?;
+            let document = dom_host.owner_document_handle(handle)?;
+            (dom_host.is_connected(handle) && dom_host.containing_shadow_root(handle).is_none())
+                .then(|| (document, policy.to_owned()))
+        })
+        .collect()
+}
+
+pub(super) fn meta_refresh_navigations_from_mutation(
+    dom_host: &DomHost,
+    effects: &DomMutationEffects,
+    document_url: &Url,
+) -> Vec<MetaRefreshNavigation> {
+    let document_handle = dom_host.document_handle();
+    let handles = changed_meta_elements(dom_host, effects, &["content", "http-equiv"]);
     if handles.is_empty() {
         return Vec::new();
     }

@@ -173,7 +173,8 @@ fn fetch_url_constructors_use_detached_nested_iframe_base_url() {
 
     assert_eq!(
         result,
-        "https://fetch-current.test/current/success/url|https://fetch-current.test/current/success/url|true"
+        // 框架刚插入时还停在初始空白页，`blob:` 页里的 `<base>` 未载入，沿用父文档的基准地址（Chrome 实测）。
+        "https://fetch-current.test/entry/url|https://fetch-current.test/entry/url|true"
     );
 }
 

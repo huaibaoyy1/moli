@@ -406,6 +406,7 @@ impl JsContextHost {
             ),
             resource_authority,
         );
+        self.sync_child_document_loader_referrer_policy(handle);
         // A preserved initial LocalWindow may already have a history surface
         // without running realm bootstrap again. Commit its Document seed here;
         // subsequent view refreshes must never replay this history transition.

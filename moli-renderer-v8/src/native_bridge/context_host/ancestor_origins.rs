@@ -61,7 +61,7 @@ impl JsContextHost {
         let ancestors = parent.and_then(|parent| self.child_browsing_contexts.get(&parent).map(|entry| entry.ancestor_origins.clone())).unwrap_or_else(AncestorOriginList::empty);
         // 公开祖先遮罩只取容器枚举属性，不能继承请求使用的父Document响应头/meta策略。
         let policy = self.dom_host().get_attribute(handle, "referrerpolicy").as_deref()
-            .and_then(|raw| crate::referrer_policy::normalize_referrer_policy(raw).filter(|value| raw.eq_ignore_ascii_case(value))).unwrap_or_default();
+            .and_then(moli_fetch::html_referrer_policy).unwrap_or_default().to_owned();
         AncestorOriginSource { parent: parent_origin, ancestors, referrer_policy: policy }
     }
 

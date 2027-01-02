@@ -269,6 +269,10 @@ impl ChildBrowsingContextEntry {
         self.document_policy_container.referrer_policy.as_deref()
     }
 
+    pub(super) fn set_document_referrer_policy(&mut self, policy: String) {
+        self.document_policy_container.referrer_policy = Some(policy);
+    }
+
     pub(super) fn document_credentialless(&self) -> bool {
         self.document_policy_container.credentialless
     }

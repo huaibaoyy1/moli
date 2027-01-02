@@ -38,6 +38,9 @@ pub struct ResourceRequestClient {
     pub(super) browser_site_context: Option<Arc<BrowserCookieFacadeContext>>,
     /// 该客户端属于某个 Worker 全局；它发出的请求不带 Client Hints。
     from_worker: bool,
+    /// 所属文档当前的来源策略（响应头、继承值或 `<meta name="referrer">`），同一文档的各个句柄共用；
+    /// 未声明时为 `None`。
+    document_referrer_policy: Arc<parking_lot::Mutex<Option<String>>>,
 }
 
 /// Thread-affine lifetime root for a standalone resource request client.
@@ -123,6 +126,7 @@ impl ResourceRequestClient {
             page_network_policy,
             browser_site_context: None,
             from_worker: false,
+            document_referrer_policy: Arc::default(),
         }
     }
 
@@ -147,7 +151,30 @@ impl ResourceRequestClient {
     /// 顶层导航及其新文档以自身 URL 为第一方；沿用旧文档（通常是 `about:blank`）的上下文会让同站子资源被判为跨站，
     /// 漏发 `SameSite` Cookie 并误发 `Sec-Fetch-Storage-Access`。子框架导航必须保留上下文，不得使用本方法。
     /// 无参数，返回新客户端，无错误。
-    pub(crate) fn for_top_level_navigation(&self) -> Self { Self { browser_site_context: None, ..self.clone() } }
+    pub(crate) fn for_top_level_navigation(&self) -> Self {
+        Self { browser_site_context: None, ..self.clone() }.with_document_referrer_policy(None)
+    }
+
+    /// 换成一份独立的文档来源策略，不再与原句柄共用。
+    pub(crate) fn with_document_referrer_policy(mut self, policy: Option<String>) -> Self {
+        self.document_referrer_policy = Arc::new(parking_lot::Mutex::new(policy));
+        self
+    }
+
+    pub(crate) fn set_document_referrer_policy(&self, policy: Option<String>) {
+        *self.document_referrer_policy.lock() = policy;
+    }
+
+    pub(crate) fn document_referrer_policy(&self) -> Option<String> {
+        self.document_referrer_policy.lock().clone()
+    }
+
+    pub(super) fn apply_document_referrer_policy(&self, request: Request) -> Request {
+        match self.document_referrer_policy.lock().as_deref() {
+            Some(policy) => request.with_inherited_document_referrer_policy(policy),
+            None => request,
+        }
+    }
 
     pub(crate) fn browser_site_context(&self) -> Option<&BrowserCookieFacadeContext> {
         self.browser_site_context.as_deref()
@@ -168,7 +195,7 @@ impl ResourceRequestClient {
         );
         client.browser_site_context = self.browser_site_context.clone();
         client.from_worker = self.from_worker;
-        client
+        client.with_document_referrer_policy(self.document_referrer_policy())
     }
 
     pub fn shares_page_network_policy_with(&self, other: &Self) -> bool {
@@ -1323,6 +1350,7 @@ impl ResourceRequestClient {
         if request.timing_capture().is_none() { request = request.with_timing_capture(broker.timing_capture()); }
         request.interception = Some(broker);
         request = request.with_worker_client(self.from_worker);
+        request = self.apply_document_referrer_policy(request);
         request.browser_origin()?;
         if let Some(browser_site_context) = self.browser_site_context.as_deref() {
             request = request.with_browser_site_context(browser_site_context.clone());

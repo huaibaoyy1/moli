@@ -43,6 +43,10 @@ impl DocumentFetchContext {
         &self.document_url
     }
 
+    pub(super) fn set_document_url(&mut self, url: Url) {
+        self.document_url = url;
+    }
+
     pub(crate) fn base_url(&self) -> &Url {
         &self.base_url
     }

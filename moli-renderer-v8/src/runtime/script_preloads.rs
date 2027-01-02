@@ -1604,11 +1604,16 @@ impl HtmlPreloadScannerSink {
         }
     }
 
+    /// 内容安全策略与 `referrer` 两种 `<meta>` 都会改变后面请求的发法，预加载要等解析器处理完它们；
+    /// 计数条件须与 `moli-parser` 的 `is_meta_csp_candidate` 一致。
     fn maybe_note_meta_csp(&self, tag: &Tag) {
-        if tag.name.as_ref() == "meta"
-            && html_attr_value(&tag.attrs, "http-equiv")
+        let has = |name, expected: &str| {
+            html_attr_value(&tag.attrs, name)
                 .as_deref()
-                .is_some_and(|value| value.eq_ignore_ascii_case("content-security-policy"))
+                .is_some_and(|value| value.eq_ignore_ascii_case(expected))
+        };
+        if tag.name.as_ref() == "meta"
+            && (has("http-equiv", "content-security-policy") || has("name", "referrer"))
         {
             self.seen_meta_csp_count
                 .set(self.seen_meta_csp_count.get().saturating_add(1));

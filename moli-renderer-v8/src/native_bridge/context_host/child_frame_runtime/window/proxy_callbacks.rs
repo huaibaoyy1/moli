@@ -606,7 +606,7 @@ fn with_cross_origin_location_context<'s, R>(
     crate::context_bootstrap::with_exception_context(scope, "Location", member, context, op)
 }
 
-/// 当前脚本无权让跨源子框架 `handle` 跳转时抛出 `SecurityError` 并返回 `true`。
+/// 当前脚本无权让跨源子框架 `handle` 跳转（或目标是 `javascript:` 地址）时抛出 `SecurityError` 并返回 `true`。
 fn cross_origin_child_navigation_is_denied(
     scope: &mut v8::PinScope<'_, '_>,
     host: &JsContextHost,
@@ -615,7 +615,9 @@ fn cross_origin_child_navigation_is_denied(
     kind: crate::context_bootstrap::LocationNavigationKind,
 ) -> bool {
     let source = host.incumbent_owner_dispatch_scope(scope);
-    if host.frame_can_navigate(source, super::super::OwnerDispatchScope::Child(handle)) {
+    if target.scheme() != "javascript"
+        && host.frame_can_navigate(source, super::super::OwnerDispatchScope::Child(handle))
+    {
         return false;
     }
     with_cross_origin_location_context(scope, kind, |scope| {

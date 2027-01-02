@@ -139,6 +139,8 @@ impl DocumentResourceLoader {
                 .with_top_frame_origin_url(context.document_url());
             request_client = request_client.with_browser_site_context(browser_site_context);
         }
+        // 来源策略属于单个文档，不能沿用创建者的。
+        let request_client = request_client.with_document_referrer_policy(None);
         let loads = ResourceLoadRegistry::new(task_runner);
         Self {
             request_client,
@@ -213,6 +215,8 @@ impl DocumentResourceLoader {
         if let Some(browser_site_context) = self.request_client.shared_browser_site_context() {
             request_client = request_client.with_shared_browser_site_context(browser_site_context);
         }
+        let request_client = request_client
+            .with_document_referrer_policy(self.request_client.document_referrer_policy());
         Self {
             request_client,
             authority: Arc::clone(&self.authority),
@@ -254,6 +258,16 @@ impl DocumentResourceLoader {
 
     pub(crate) fn request_client(&self) -> &ResourceRequestClient {
         &self.request_client
+    }
+
+    /// 更新文档的来源策略；之后发出的请求按新值计算 `Referer`，已冻结的请求不变。
+    pub(crate) fn set_document_referrer_policy(&self, policy: Option<String>) {
+        self.request_client.set_document_referrer_policy(policy);
+    }
+
+    /// `document.open()` 换了文档地址后，同步样式表等请求使用的来源地址。
+    pub(crate) fn set_document_url(&self, url: url::Url) {
+        self.authority.lifecycle.lock().context.set_document_url(url);
     }
 
     pub(crate) fn fetch_context(&self) -> DocumentFetchContext {

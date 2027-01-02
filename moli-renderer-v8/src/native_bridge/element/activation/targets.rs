@@ -281,7 +281,8 @@ fn navigate_hyperlink_popup_target(
                 .node(source_handle)
                 .and_then(crate::dom::native::Node::as_element)
                 .and_then(|element| element.attribute("referrerpolicy"))
-                .and_then(crate::referrer_policy::normalize_referrer_policy)
+                .and_then(moli_fetch::html_referrer_policy)
+                .map(str::to_owned)
                 .or_else(|| creator.policy_container.referrer_policy.clone())
         },
     );

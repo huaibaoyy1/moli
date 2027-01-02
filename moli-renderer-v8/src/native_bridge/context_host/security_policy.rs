@@ -443,15 +443,12 @@ impl JsContextHost {
     }
 
     /// 本地协议子文档（`about:`、`srcdoc`、`blob:`、`data:`）创建时复制父文档当时生效的内容安全策略
-    /// （响应头与 `<meta>`），排在自己的策略之前；之后父文档再加 `<meta>` 不影响它。
+    /// （响应头与 `<meta>`），排在自己的策略之前；之后父文档再加 `<meta>` 不影响它。来源策略同样继承。
     pub(in crate::native_bridge::context_host) fn inherit_parent_content_security_policy(
         &self,
         handle: DomHandle,
         policy: &mut crate::document_runtime::DocumentPolicyContainer,
     ) {
-        if self.bypass_content_security_policy() {
-            return;
-        }
         let owner = self
             .owner_dispatch_scope_for_node(handle)
             .unwrap_or(OwnerDispatchScope::Top);
@@ -459,6 +456,12 @@ impl JsContextHost {
             return;
         };
         let inherited = parent.policy_container;
+        if policy.referrer_policy.is_none() {
+            policy.referrer_policy = inherited.referrer_policy.clone();
+        }
+        if self.bypass_content_security_policy() {
+            return;
+        }
         let mut enforced = inherited.response_content_security_policies;
         if let Some(document) = parent.document_handle {
             // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
@@ -599,14 +602,11 @@ impl JsContextHost {
         owner: OwnerDispatchScope,
         source: &str,
     ) -> bool {
-        // 来源为 `null` 的文档不执行 `javascript:` 地址。
-        let has_opaque_origin = match owner {
-            OwnerDispatchScope::Child(handle) => self.child_browsing_context_has_opaque_origin(handle),
-            owner => self
-                .sandbox_policy_for_dispatch_scope(owner)
-                .forces_opaque_origin,
-        };
-        if has_opaque_origin {
+        // 沙箱里来源为 `null` 的文档不执行 `javascript:` 地址；`data:` 页自己跳则会执行（Chrome 实测）。
+        if self
+            .sandbox_policy_for_dispatch_scope(owner)
+            .forces_opaque_origin
+        {
             return false;
         }
         self.allows_inline_source_by_csp(

@@ -569,6 +569,12 @@ fn begin_child_document_stream_replacement<'s>(
         url.set_fragment(None);
         if url != host.document_url_for_handle(document_handle) {
             crate::context_bootstrap::replace_url_after_document_open(scope, window, &url);
+            let host = unsafe { &*host_ptr };
+            if let Some(owner) = host.current_child_document_task_owner(child_handle)
+                && let Some(loader) = host.document_resource_loader_for_owner(owner)
+            {
+                loader.set_document_url(url);
+            }
         }
     }
     Some(context)

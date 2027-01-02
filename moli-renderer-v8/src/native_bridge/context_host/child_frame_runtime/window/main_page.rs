@@ -278,8 +278,11 @@ fn navigate_window<'s>(
             return false;
         }
     };
-    if block_javascript && url::Url::parse(&raw).is_ok_and(|url| url.scheme() == "javascript") {
-        throw_cross_origin_location_security_error(scope);
+    if block_javascript
+        && let Ok(url) = url::Url::parse(&raw)
+        && url.scheme() == "javascript"
+    {
+        crate::context_bootstrap::throw_navigation_permission_error(scope, &url);
         return false;
     }
     let raw = if kind != crate::context_bootstrap::LocationNavigationKind::Reload {

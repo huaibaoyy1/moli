@@ -1288,6 +1288,7 @@ fn is_modulepreload_link_candidate(
     has_modulepreload_rel && has_non_empty_href
 }
 
+/// 会改变后续请求发法的 `<meta>`：内容安全策略与 `referrer`。
 fn is_meta_csp_candidate(
     token_local_name: &str,
     _token_namespace: &str,
@@ -1295,10 +1296,11 @@ fn is_meta_csp_candidate(
 ) -> bool {
     token_local_name == "meta"
         && token_attributes.iter().any(|attribute| {
-            attribute.local_name().eq_ignore_ascii_case("http-equiv")
-                && attribute
-                    .value()
-                    .eq_ignore_ascii_case("content-security-policy")
+            let has = |name: &str, expected: &str| {
+                attribute.local_name().eq_ignore_ascii_case(name)
+                    && attribute.value().eq_ignore_ascii_case(expected)
+            };
+            has("http-equiv", "content-security-policy") || has("name", "referrer")
         })
 }
 

@@ -109,8 +109,9 @@ impl JsContextHost {
         &self,
         owner: crate::frame_owner_model::FrameDocumentTaskOwner,
     ) -> Option<DocumentResourceLoader> {
-        self.document_resource_loaders
-            .get(crate::native_bridge::WindowDocumentOwner::Frame(owner))
+        self.document_resource_loader_for_window_owner(
+            crate::native_bridge::WindowDocumentOwner::Frame(owner),
+        )
     }
 
     pub(crate) fn current_main_document_resource_loader(&self) -> Option<DocumentResourceLoader> {
@@ -121,7 +122,62 @@ impl JsContextHost {
         &self,
         owner: crate::native_bridge::WindowDocumentOwner,
     ) -> Option<DocumentResourceLoader> {
-        self.document_resource_loaders.get(owner)
+        use crate::native_bridge::WindowDocumentOwner;
+        let loader = self.document_resource_loaders.get(owner)?;
+        // 子框架在提交文档和遇到 `<meta>` 时就写好了；主文档与弹窗在取用时同步。
+        match owner {
+            WindowDocumentOwner::Frame(frame)
+                if self.current_main_document_task_owner() == Some(frame) =>
+            {
+                loader.set_document_referrer_policy(
+                    self.response_referrer_policy().map(str::to_owned),
+                );
+            }
+            WindowDocumentOwner::LightweightPopup(popup) => {
+                if let Some(document) = self.lightweight_popup_document_handle(popup.popup_id()) {
+                    loader.set_document_referrer_policy(
+                        crate::context_bootstrap::document_referrer_policy_for_native_document(
+                            self, document,
+                        ),
+                    );
+                }
+            }
+            WindowDocumentOwner::Frame(_) => {}
+        }
+        Some(loader)
+    }
+
+    /// 文档里插入或改动 `<meta name="referrer">` 后更新该文档的来源策略。
+    ///
+    /// 与 Chrome 一致：后处理的覆盖先前的，之后删掉 `<meta>` 也不恢复。
+    pub(crate) fn apply_meta_referrer_policies(&mut self, policies: Vec<(DomHandle, String)>) {
+        for (document, policy) in policies {
+            if document == self.document_handle() {
+                // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+                unsafe { &mut *self.runtime }.set_response_referrer_policy(Some(policy));
+            } else if let Some(handle) =
+                self.child_browsing_context_host_for_document_handle(document)
+            {
+                if let Some(entry) = self.child_browsing_contexts.get_mut(&handle) {
+                    entry.set_document_referrer_policy(policy);
+                }
+                self.sync_child_document_loader_referrer_policy(handle);
+            }
+        }
+    }
+
+    /// 把子框架当前文档的来源策略写进它的资源加载器。
+    pub(in crate::native_bridge::context_host) fn sync_child_document_loader_referrer_policy(
+        &self,
+        handle: DomHandle,
+    ) {
+        if let Some(owner) = self.current_child_document_task_owner(handle)
+            && let Some(loader) = self.document_resource_loader_for_owner(owner)
+        {
+            loader.set_document_referrer_policy(
+                self.child_browsing_context_response_referrer_policy(handle),
+            );
+        }
     }
 
     pub(crate) fn document_resource_loader_for_dispatch_scope(
@@ -273,6 +329,9 @@ impl JsContextHost {
             .get(retired_owner)
             .expect("document.open() requires its exact source resource authority");
         let replacement = DocumentResourceLoader::for_committed_document(context, source);
+        replacement.set_document_referrer_policy(
+            retired.request_client().document_referrer_policy(),
+        );
         let transferred_loads = retired.transfer_existing_loads_to(&replacement);
         self.retire_document_resource_loader(retired_owner)
             .expect("a committed Document transition must retire its exact resource authority");

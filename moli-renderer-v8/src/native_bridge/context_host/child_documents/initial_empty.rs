@@ -133,6 +133,7 @@ impl JsContextHost {
                 init.resource_authority,
             ),
         );
+        self.sync_child_document_loader_referrer_policy(handle);
         self.child_browsing_contexts
             .get_mut(&handle)
             .expect("initial-empty owner must retain its browsing context")

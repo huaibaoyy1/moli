@@ -8,7 +8,7 @@ mod context_host;
 mod current_input;
 pub(crate) use context_host::StorageDenial;
 pub(crate) use context_host::{
-    default_permission_state,
+    default_permission_state, JavascriptUrlNavigationCheck,
     JsContextHost, JsContextHostPageTaskCapabilities, PendingScrollObservableEffects,
     PostParseAutofocusAdmission, ServiceWorkerWindowOwner,
 };

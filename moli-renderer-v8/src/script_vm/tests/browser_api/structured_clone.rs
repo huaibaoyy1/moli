@@ -555,7 +555,7 @@ async fn sandboxed_blob_iframe_keeps_opaque_storage_context_for_opfs_messages() 
       }
       parent.postMessage({
         kind: "messageerror",
-        origin: location.origin,
+        origin: self.origin,
         secure: isSecureContext,
         interfaceExposed: "FileSystemHandle" in globalThis,
         storageExposed: "storage" in navigator,

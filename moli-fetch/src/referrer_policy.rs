@@ -3,15 +3,38 @@ use url::Url;
 
 pub const DEFAULT_REFERRER_POLICY: &str = "strict-origin-when-cross-origin";
 
-/// An empty request policy inherits the document policy before using the default.
-pub fn effective_referrer_policy<'a>(
-    request_policy: Option<&'a str>,
-    document_policy: Option<&'a str>,
-) -> &'a str {
+/// An empty or unknown request policy inherits the document policy before using
+/// the default.
+pub fn effective_referrer_policy(
+    request_policy: Option<&str>,
+    document_policy: Option<&str>,
+) -> &'static str {
     request_policy
-        .filter(|policy| !policy.is_empty())
-        .or_else(|| document_policy.filter(|policy| !policy.is_empty()))
+        .and_then(html_referrer_policy)
+        .or_else(|| document_policy.and_then(html_referrer_policy))
         .unwrap_or(DEFAULT_REFERRER_POLICY)
+}
+
+/// 解析 `<meta name="referrer">` 的 `content` 与元素的 `referrerpolicy` 属性：整串须等于一个关键字，
+/// 忽略大小写，不拆逗号也不去空格，并接受 `never`、`default`、`always`、`origin-when-crossorigin`
+/// 四个旧写法；无效时返回 `None`。响应头的写法不同，见 [`normalize_referrer_policy`]。
+pub fn html_referrer_policy(raw: &str) -> Option<&'static str> {
+    const LEGACY: [(&str, &str); 4] = [
+        ("never", "no-referrer"),
+        ("default", DEFAULT_REFERRER_POLICY),
+        ("always", "unsafe-url"),
+        ("origin-when-crossorigin", "origin-when-cross-origin"),
+    ];
+    VALID_REFERRER_POLICIES
+        .iter()
+        .find(|policy| raw.eq_ignore_ascii_case(policy))
+        .copied()
+        .or_else(|| {
+            LEGACY
+                .iter()
+                .find(|(legacy, _)| raw.eq_ignore_ascii_case(legacy))
+                .map(|(_, policy)| *policy)
+        })
 }
 
 const VALID_REFERRER_POLICIES: &[&str] = &[
@@ -353,7 +376,24 @@ mod empty_policy_tests {
 
 #[cfg(test)]
 mod inheritance_tests {
-    use super::{DEFAULT_REFERRER_POLICY, effective_referrer_policy};
+    use super::{DEFAULT_REFERRER_POLICY, effective_referrer_policy, html_referrer_policy};
+
+    #[test]
+    fn html_policy_matches_one_whole_keyword_including_legacy_names() {
+        for (raw, expected) in [
+            ("No-Referrer", Some("no-referrer")),
+            ("never", Some("no-referrer")),
+            ("always", Some("unsafe-url")),
+            ("default", Some(DEFAULT_REFERRER_POLICY)),
+            ("origin-when-crossorigin", Some("origin-when-cross-origin")),
+            ("bogus, no-referrer", None),
+            (" unsafe-url ", None),
+            ("", None),
+        ] {
+            assert_eq!(html_referrer_policy(raw), expected, "{raw:?}");
+        }
+    }
+
     #[test]
     fn effective_policy_uses_request_then_document_then_default() {
         for (request, document, expected) in [
@@ -362,6 +402,8 @@ mod inheritance_tests {
             (None, Some("no-referrer"), "no-referrer"),
             (Some(""), Some("origin"), "origin"),
             (Some("same-origin"), Some("origin"), "same-origin"),
+            (Some("bogus"), Some("origin"), "origin"),
+            (Some("always"), Some("origin"), "unsafe-url"),
         ] {
             assert_eq!(effective_referrer_policy(request, document), expected);
         }

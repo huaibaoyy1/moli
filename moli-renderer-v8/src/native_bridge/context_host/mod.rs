@@ -179,6 +179,7 @@ use crate::{
     service_worker_runtime::ServiceWorkerClientId,
 };
 pub(crate) use bridge_install::JsContextHostBridgeRef;
+pub(crate) use navigation_initiator::JavascriptUrlNavigationCheck;
 pub(crate) use child_documents::{ChildDocumentLoadApplication, ChildDocumentLoadBodyActivity};
 use child_documents::{ChildDocumentParserStore, PendingChildDocumentNavigation};
 use child_events::ChildWindowEventListenerEntry;
