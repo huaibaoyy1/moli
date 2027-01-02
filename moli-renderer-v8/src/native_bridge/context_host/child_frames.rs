@@ -65,7 +65,7 @@ impl ChildChromeApp {
             ChildBrowsingContextBootstrap::AboutBlank => Self::Available,
             ChildBrowsingContextBootstrap::Url(url) if url.scheme() == "javascript" => Self::Never,
             ChildBrowsingContextBootstrap::Url(url)
-                if url.scheme() == "about" && url.path() == "blank" =>
+                if url.scheme() == "about" && url.path().eq_ignore_ascii_case("blank") =>
             {
                 Self::Available
             }

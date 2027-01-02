@@ -17,6 +17,8 @@
 | `document.domain`、`originAgentCluster` | 一致，只差 `createHTMLDocument('').domain` |
 | 跨源 `contentDocument`、`iframe instanceof Node` | 一致（修复前能读到跨源页面内容） |
 | Trusted Types | 按节点所在文档检查，借用父页方法不能绕过 |
+| Trusted Types 与 `eval`、定时器 | 被拦时的文字取第一条限制它的策略；`default` 策略自己抛错时统一为 `EvalError`；缺回调时补全文字；`setTimeout('')` 返回 0 |
+| `contentWindow.chrome.app` | 新文档提交时才出现；204、`mailto:` 等没有新文档时一直没有；`javascript:` 的一直没有 |
 
 | WPT（只计 Chrome 159 通过的子项） | 修复前 | 修复后 |
 | --- | ---: | ---: |
@@ -37,11 +39,10 @@
 | `credentialless` 仍发 cookie；`crossOriginIsolated` 的父子关系 | 少见 |
 | `data:` 页面没写编码时 Chrome 按 `windows-1252` 解码，Moli 按 UTF-8 | 少见 |
 | 响应头里带控制字符时 Moli 整页载入失败 | 网络层拒收，正常网站不会发 |
-| `srcdoc`、同源网址的 iframe 插入后立刻读 `contentWindow.chrome.app`：Chrome 没有，Moli 有 | 新发现，**待用户决定** |
-| Trusted Types 与 `eval`（`ttev.cjs`，3556 项差 243）：CSP 只写 `'trusted-types-eval'` 时普通字符串 `eval` 应被拦，Moli 放行；`default` 的 `createScript` 抛错时应统一为 `EvalError`；同时禁 `eval` 时报错文字不同；`setTimeout` 字符串的报错少一段文字 | 修复前就有，**待用户决定** |
+| 只写 `'trusted-types-eval'`、没写 `'unsafe-eval'` 时，Chrome 159 拦普通字符串 `eval`，Moli 放行 | Chromium 156 源码就是放行，157 以后才收紧；升级默认身份时再改 |
 | 父页要求 Trusted Types 而子页没要求时，Chrome 仍会调用子页的默认策略 | 不影响是否拦截 |
 | 弹窗是简化窗口；没有点击时弹窗、自动播放、`AudioContext` 放行 | 不属于 iframe |
-| 沙箱里 `<a download>` 未拦；`about:xyz`、`ABOUT:BLANK`、`about:blank?参数`；历史后退时的策略；违规事件的个别时机 | 少见 |
+| 沙箱里 `<a download>` 未拦；`about:xyz`、`ABOUT:BLANK`、`about:blank?参数`；`loading="lazy"` 的框架 Moli 立即载入；历史后退时的策略；违规事件的个别时机 | 少见 |
 | USB、麦克风、摄像头、支付等功能本身；159 新增的 5 个功能名 | Moli 没有这些功能，或 156 还没有 |
 
 **没测**：Windows 版、需要真实点击才放行的开关、沙箱加 `blob:`（Chrome 没有回应）。

@@ -196,12 +196,11 @@ fn worker_timer_callback_from_arg<'s>(
     ) else {
         return Err(());
     };
-    if source.is_empty() {
-        return Ok(None);
-    }
     let allow_trusted_types_eval = requirements.is_enforced()
         && worker_allows_trusted_types_eval(scope).unwrap_or(false);
-    if worker_check_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(&source)) == Some(false) {
+    if worker_check_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(&source)) == Some(false)
+        || source.is_empty()
+    {
         return Ok(None);
     }
     Ok(v8::String::new(scope, &source).map(|source| WorkerTimerCallback::source(scope, source)))
