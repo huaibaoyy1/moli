@@ -758,3 +758,19 @@
 - 【发现时间】：20270102。
 - 【清理代价】：缺陷小；其余中。
 - 【下次跟进】：下次改动 `moli-fetch` 时。
+
+## S399 iframe 限制修复时留下的简化
+
+- 【位置】：代码里均有 `shortcut` 注释。
+  - `native_bridge/context_host/frame_navigation_access.rs`：跨站子框架未经用户点击跳走顶层页，没有拦截。
+  - `native_bridge/context_host/security_policy.rs`：子框架脚本的 CSP 不检查重定向后的地址；`about:` 文档违规事件的 `documentURI` 是创建者来源。
+  - `native_bridge/element/forms/submission.rs`：`form-action` 不检查重定向。
+  - `native_bridge/context_host/navigation_initiator.rs`：两边都是不透明来源时视为同一来源。
+  - `native_bridge/context_host/document_domain.rs`：`originAgentCluster` 的首次结果不跨弹窗共享。
+  - `context_bootstrap/navigation_serialize.rs`：弹窗里删掉 `<meta>` 来源策略后会恢复。
+  - `network_host/image.rs`：请求被宿主拦截后再放行，`fetch()` 与图片自己的来源策略丢失，只用文档策略。
+- 【负债类型】：已知限制的捷径，结果比 Chrome 宽松。
+- 【确认状态】：已确认。
+- 【发现时间】：20270102。
+- 【清理代价】：各自小到中。
+- 【下次跟进】：有网站依赖对应行为时；差异清单见 `doc/references/IFRAME_PERMISSIONS_DIFF.md`。

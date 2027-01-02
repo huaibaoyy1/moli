@@ -1320,26 +1320,29 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 
 ## S399 iframe 限制与权限审查；深层选择器提速（2027-01-02）
 
-**审查**（完成，未改代码，待用户决定修复范围）
+**审查**（完成）
 
 - 第二轮覆盖 137 种 iframe 设置，每种自动枚举约 1850 项；另有 515 组真实动作、60 种 `src` 写法、92 项载入后改属性。
 - 结论、Chrome 判定规则与修复顺序：[IFRAME_PERMISSIONS_DIFF.md](../doc/references/IFRAME_PERMISSIONS_DIFF.md)。
 - 证据：`doc/evidence/s399/full/`，含 Chrome 159 样本，修复后直接比对，不必重新下载 Chrome。
 - 补查：90 格策略交叉表、70 格设置交叉表、850 个漏跑的 WPT 用例，数据在 `doc/evidence/s399/`。WPT 重跑工具：`scripts/wpt-chrome/run.cjs`。
-- 恢复条件：用户选定范围后，从文档“修复建议”第 1 行开始。
 
-**修复**（用户 2027-01-02 批准“按表里的顺序来，先编 arm64 验证”；代码已写完，验证中）
+**修复**（arm64 已验收，提交 `2879c36fff`；三平台编译与合并待用户同意）
 
-| 步 | 内容 | 提交 | 状态 |
-| --- | --- | --- | --- |
-| 1 | 卡死、崩溃、锚点、错误页、`X-Frame-Options` | `0bf4e95f05`、`23d8eb972b` | 卡死用例已在 arm64 包上通过；崩溃修复待新包 |
-| 2、3 | 子框架 CSP 拦截、违规事件、继承 | `12332e7601` | 待验证 |
-| 4 | iframe 的 `csp` 属性 | `cc54537421` | 待验证 |
-| 5 | `sandbox` 的表单、弹窗、跳转 | `21170cbd86` | 待验证 |
-| 6 | 权限名单与权限查询 | `0b43d44793` | 待验证 |
-| 7 | `Referer`、`document.referrer`、`document.open()` 后地址 | `a05c6d0af8`、`a23ede8a9c`、`feef4ca1c6` | 待验证 |
+| 内容 | 主要提交 |
+| --- | --- |
+| 卡死、崩溃、锚点、错误页、`X-Frame-Options` | `0bf4e95f05`、`23d8eb972b` |
+| 子框架 CSP 拦截、违规事件、继承、`csp` 属性 | `12332e7601`、`cc54537421`、`2f1ca1b2be`、`9e7eac0a1e` |
+| `sandbox`、权限名单与查询 | `21170cbd86`、`0b43d44793` |
+| `Referer`、`document.referrer`、cookie、`srcdoc` 标准模式 | `a05c6d0af8`、`a23ede8a9c`、`0ac87589c5` |
+| 元素归属、跨源 `contentDocument` 泄漏 | `21e264510c` |
+| Trusted Types 按节点所在文档检查 | `2879c36fff` |
 
-- 恢复条件：取最新提交的 arm64 包与单测结果，用 `csp.cjs`、`cross.cjs`、`cross2.cjs`、`act.cjs`、`run.cjs` 与 Chrome 样本比，再跑涉及目录的 WPT，不得有退步。
-- 之后单独处理“异步回调归错框架”；全部通过后问用户是否合并与三平台编译。
+- 单测：全量通过（Actions 53271460730）；网络包 `moli-cookie-jar` 171 项全过，`moli-fetch` 仍只有改动前就有的 17 条失败。
+- WPT：三组 1459 个用例全过数 873 → 1073，无退步、崩溃、卡死。
+- 与 Chrome 159 对照（修复前 → 后的不同项）：`srcdoc` CSP 310 项 88 → 17；载体交叉表 2477 项 576 → 217；`referrer` 498 项 179 → 13；沙箱动作 518 项一致 296 → 444。
+- 回归：输入 10 项全过；选择器随机页面 85276 条命中与修复前相同。
+- 剩余差异见 [IFRAME_PERMISSIONS_DIFF.md](../doc/references/IFRAME_PERMISSIONS_DIFF.md) 的“没有改的差异”，简化见 [DEBT.md](DEBT.md)。
+- 恢复条件：用户同意后 `platforms=all` 编译，再合并、发布；“没写 `SameSite` 的 cookie”等用户决定。
 
 **选择器**（arm64 已验收，提交 `142b24988e`：单测 9123 项、随机页面 368757 条命中新旧相同、深层查询 14 项、原生点击 19 项、输入回归 10 项全过；三平台编译与合并待用户同意）：见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md)。

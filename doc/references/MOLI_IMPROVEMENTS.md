@@ -1,5 +1,22 @@
 # Moli 更新与维护记录
 
+## 2027-01-02 / S399 iframe 限制与权限对齐 Chrome（arm64 SDK 已验收）
+
+**变化**
+
+- `sandbox`、`allow`、`csp`、`referrerpolicy` 与响应头里的策略，在 iframe 里真正生效：该拦的表单、弹窗、跳转、脚本、请求都会拦，报错与 Chrome 一致。
+- `srcdoc`、`about:blank`、`blob:`、`data:`、`javascript:` 框架正确继承策略、来源与 `Referer`。
+- 修掉两类卡死（载入期间点锚点、跳 `mailto:`）和一处进程崩溃（Trusted Types 加 `document.domain`）。
+- 跨源 iframe 的 `contentDocument` 不再能读到对方内容；`iframe instanceof Node` 等判断恢复正常。
+- `document.domain` 与 `originAgentCluster` 按 Chrome 的规则生效。
+
+**对现有脚本的影响**
+
+- 以前能在沙箱、CSP、`X-Frame-Options` 限制下跑通的页面脚本，现在会和 Chrome 一样被拦。
+- 网页脚本跨源读 `contentDocument` 会得到 `null`；`huaibao.dom` 的跨 iframe 接口不受影响。
+
+**剩余差异与回归脚本**：见 [IFRAME_PERMISSIONS_DIFF.md](IFRAME_PERMISSIONS_DIFF.md)。
+
 ## 2027-01-02 / S399 深层选择器提速（arm64 SDK 已验收）
 
 **变化**：`huaibao.dom.queryAll` 以及接收选择器的原生输入（`input.click` 等）更快，结果、顺序与报错不变。

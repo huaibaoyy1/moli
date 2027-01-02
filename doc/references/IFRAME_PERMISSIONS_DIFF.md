@@ -1,4 +1,50 @@
-# iframe 限制与权限：Moli 与 Chrome 的差异（S399，2027-01-02，未修改代码）
+# iframe 限制与权限：Moli 与 Chrome 的差异（S399，2027-01-02）
+
+第一至七节是**修复前**的调查结果；现状以“修复结果”为准。
+
+## 修复结果
+
+| 内容 | 结果 |
+| --- | --- |
+| A1～A8 | 全部与 Chrome 一致 |
+| 沙箱：表单、弹窗、跳转（515 组动作） | 一致；跳转报错与返回值也一致 |
+| 权限策略与 `permissions.query` | 默认范围、`allow` 写法、响应头、逐层继承都参与计算 |
+| CSP（响应头、`<meta>`、`csp` 属性、继承、违规事件） | 六种载体都生效；被 `frame-src` 拦下时显示错误页；含控制字符的指令整条忽略 |
+| `X-Frame-Options`、`frame-ancestors` | 生效 |
+| `Referer`、`document.referrer`、`referrerpolicy` | 498 项里只剩 13 项不同，全是 `import()` |
+| `srcdoc` | 没写 doctype 也是标准模式；策略从发起方继承 |
+| cookie | 沙箱、`data:` 按跨站；`blob:` 按内嵌来源 |
+| `document.domain`、`originAgentCluster` | 一致，只差 `createHTMLDocument('').domain` |
+| 跨源 `contentDocument`、`iframe instanceof Node` | 一致（修复前能读到跨源页面内容） |
+| Trusted Types | 按节点所在文档检查，借用父页方法不能绕过 |
+
+| WPT（只计 Chrome 159 通过的子项） | 修复前 | 修复后 |
+| --- | ---: | ---: |
+| 沙箱、权限、CSP 沙箱与继承、Trusted Types 等 532 个用例 | 全过 365，子项 4002/4704 | 全过 426，子项 4340/4704 |
+| `srcdoc`、CSP、来源策略、跨源窗口等 850 个用例 | 全过 485，子项 1745/3059，4 个卡死 | 全过 591，子项 2332/3059 |
+| `document.domain` 与源隔离 77 个用例 | 全过 23，子项 196/318 | 全过 56，子项 266/318 |
+
+三组都没有退步、崩溃或卡死。没过的主要是弹窗、Service Worker、源隔离集群、`Origin` 接口、CSP 哈希新写法和 Trusted Types 细节。
+
+### 没有改的差异
+
+| 差异 | 原因 |
+| --- | --- |
+| 没写 `SameSite` 的 cookie：Chrome 当作 `Lax`，跨站子请求不带；Moli 照带 | 影响全部跨站请求，**待用户决定** |
+| 子框架里**动态插入**的 `<script type="module">` 不执行；空白框架里的 `import()` | 用户明确先不做；静态模块与普通框架里的 `import()` 正常 |
+| 跨站子框架未经点击跳走顶层页，Chrome 会拦 | 见 `PLAN/DEBT.md` |
+| `<object>`/`<embed>`：请求头 `Sec-Fetch-Dest`、被拦时的 `error` 事件、PDF 不发请求 | 少见 |
+| `credentialless` 仍发 cookie；`crossOriginIsolated` 的父子关系 | 少见 |
+| `data:` 页面没写编码时 Chrome 按 `windows-1252` 解码，Moli 按 UTF-8 | 少见 |
+| 响应头里带控制字符时 Moli 整页载入失败 | 网络层拒收，正常网站不会发 |
+| 父页要求 Trusted Types 而子页没要求时，Chrome 仍会调用子页的默认策略 | 不影响是否拦截 |
+| 弹窗是简化窗口；没有点击时弹窗、自动播放、`AudioContext` 放行 | 不属于 iframe |
+| 沙箱里 `<a download>` 未拦；`about:xyz`、`ABOUT:BLANK`、`about:blank?参数`；历史后退时的策略；违规事件的个别时机 | 少见 |
+| USB、麦克风、摄像头、支付等功能本身；159 新增的 5 个功能名 | Moli 没有这些功能，或 156 还没有 |
+
+**没测**：Windows 版、需要真实点击才放行的开关、沙箱加 `blob:`（Chrome 没有回应）。
+
+回归脚本在 [`doc/evidence/s399/iframe/`](../evidence/s399/iframe/) 与 [`full/`](../evidence/s399/full/)，用法 `node X.cjs moli <SDK 目录>`，与 `chrome159/` 里的样本比对，不需要重新下载 Chrome。
 
 对照 Google Chrome 159.0.8154.112（Linux，有界面）与 Moli（`dc583cbea0`，arm64）。第一轮只手挑了约 195 项，第二轮改为自动枚举：
 
@@ -206,7 +252,7 @@ WPT 只用来验证这次更新，不进正式包，也不作为编译关卡。�
 - 一次拒绝授权后，Chrome 后续框架都会变成 `denied`；许可状态以没有触发过授权的单独采集为准。
 - 沙箱框架加载 `blob:` 在本次 Chrome 里没有回应，未列入比对。
 
-## 修复建议
+## 修复建议（已执行）
 
 | 顺序 | 内容 | 工作量 |
 | --- | --- | --- |
