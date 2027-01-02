@@ -1039,9 +1039,11 @@ const frame = document.createElement('iframe');
 frame.name = 'target';
 const root = document.body || document.documentElement || document;
 root.appendChild(frame);
-frame.contentWindow.history.pushState(null, '', '/child.html');
+// 打开写入流后，空白子文档的地址变成父页地址。
+frame.contentDocument.open();
+frame.contentDocument.close();
 const link = document.createElement('a');
-link.href = '/child.html#next';
+link.href = '/page.html#next';
 link.target = 'target';
 root.appendChild(link);
 let seen = [];
@@ -1061,7 +1063,7 @@ seen.join('|')
 
     assert_eq!(
         result,
-        "true,true,https://targeted-child-hash.test/child.html#next,-1"
+        "true,true,https://targeted-child-hash.test/page.html#next,-1"
     );
 }
 #[test]

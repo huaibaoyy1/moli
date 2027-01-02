@@ -1069,7 +1069,7 @@ async fn top_history_back_routes_to_child_joint_history_entry() {
             r#"
 (() => {
   const frame = document.querySelector('iframe');
-  frame.contentWindow.history.pushState({ child: true }, '', '#child');
+  frame.contentWindow.history.pushState({ child: true }, '', 'about:srcdoc#child');
   return [
     location.href,
     history.length,
@@ -1083,7 +1083,7 @@ async fn top_history_back_routes_to_child_joint_history_entry() {
 
     assert_eq!(
         setup,
-        "https://joint-child-back.test/page.html|2|2|https://joint-child-back.test/page.html#child"
+        "https://joint-child-back.test/page.html|2|2|about:srcdoc#child"
     );
     let _ = vm
         .run_one_oldest_ready_page_task_executor_turn(&loader)
@@ -1148,7 +1148,7 @@ async fn top_history_back_ignores_removed_child_joint_history_entry() {
             r#"
 (() => {
   const frame = document.querySelector('iframe');
-  frame.contentWindow.history.pushState({ child: true }, '', '#child');
+  frame.contentWindow.history.pushState({ child: true }, '', 'about:srcdoc#child');
   return [
     location.href,
     navigation.entries().length,
@@ -1164,7 +1164,7 @@ async fn top_history_back_ignores_removed_child_joint_history_entry() {
 
     assert_eq!(
         setup,
-        "https://removed-child-joint-back.test/page.html|1|0|2|2|https://removed-child-joint-back.test/page.html#child"
+        "https://removed-child-joint-back.test/page.html|1|0|2|2|about:srcdoc#child"
     );
 
     vm.eval("document.querySelector('iframe').remove(); history.back(); 'queued'")
@@ -1271,7 +1271,7 @@ async fn detached_child_navigation_error_exposes_committed_entry_during_dispatch
 (() => {
   globalThis.__lmDetachedChildNavigateErrorLog = [];
   const child = document.querySelector('iframe').contentWindow;
-  child.history.pushState({ child: true }, "", "#one");
+  child.history.pushState({ child: true }, "", "about:srcdoc#one");
   return [
     child.navigation.entries().length,
     child.navigation.currentEntry.index,
@@ -1283,7 +1283,7 @@ async fn detached_child_navigation_error_exposes_committed_entry_during_dispatch
         .expect("child initial same-document navigation should evaluate");
     assert_eq!(
         initial,
-        "2|1|https://child-detach-navigation-error.test/page.html#one"
+        "2|1|about:srcdoc#one"
     );
 
     let setup = vm

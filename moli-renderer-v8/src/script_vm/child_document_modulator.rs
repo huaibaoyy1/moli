@@ -488,17 +488,23 @@ impl ScriptVm {
         realm_id: FrameRealmId,
         fallback_url: &Url,
     ) -> Url {
-        self._context_host
-            .borrow()
-            .frame_owner_current_child_snapshot_for_realm(realm_id)
+        let host = self._context_host.borrow();
+        host.frame_owner_current_child_snapshot_for_realm(realm_id)
             .filter(|snapshot| {
                 snapshot.local_window_id == document_owner.local_window_id
                     && snapshot.document_id == document_owner.document_id
             })
             .map(|snapshot| {
-                snapshot
-                    .settings
-                    .request_initiator_url(&snapshot.document_base_url)
+                // 有来源时用文档地址（`srcdoc` 取父文档），`<base>` 只影响地址解析；
+                // 沙箱等不透明来源仍按窗口来源处理。
+                (snapshot.settings.origin != "null")
+                    .then(|| host.child_browsing_context_request_initiator_url(snapshot.owner_handle))
+                    .flatten()
+                    .unwrap_or_else(|| {
+                        snapshot
+                            .settings
+                            .request_initiator_url(&snapshot.document_base_url)
+                    })
             })
             .unwrap_or_else(|| fallback_url.clone())
     }
