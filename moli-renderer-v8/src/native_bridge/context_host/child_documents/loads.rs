@@ -535,6 +535,10 @@ impl JsContextHost {
                 )
             }
         };
+        // 错误页没有成功的响应，不能提交本次导航的加载器，改用父文档的网络环境。
+        let document_loader = navigation_error
+            .is_none()
+            .then(|| pending.resource_loader.clone());
         let document_credentialless = pending.document_credentialless;
         let credentialless_storage_nonce = pending.credentialless_storage_nonce;
         let replaces_existing_document = self
@@ -676,7 +680,7 @@ impl JsContextHost {
                 snapshot,
                 window_commit,
                 false,
-                Some(pending.resource_loader.clone()),
+                document_loader,
             ) else {
                 return ChildDocumentLoadApplication::Applied {
                     followup: None,
