@@ -124,7 +124,24 @@ A1、A2、A4、A5 在 `sdk-0.1.3` 上也确认存在；其余未在旧版上单�
 | Trusted Types `<meta>` | **不继承** | **不继承** |
 | CSP 禁 `eval`（响应头或 `<meta>`） | 一致 | **不继承**（`eval`、`Function`、Worker 都放行） |
 
-设置在 iframe 自己的响应头、`<meta>`、`csp` 属性上时，拦截与 Chrome 一致。
+设置在 iframe 自己的响应头上时，`eval` 的拦截与 Chrome 一致。
+
+### `srcdoc` 里的内容安全策略
+
+18 种写法逐页对照（`csp.cjs`），没有策略的对照页两边完全一致；有策略时 310 项里 88 项不同。
+
+| 写法 | Chrome | Moli |
+| --- | --- | --- |
+| `srcdoc` 里 `<meta>` 写 `default-src 'none'` | 不发任何资源请求 | 脚本不执行，但脚本、样式、图片、媒体请求照发，`sendBeacon` 也发 |
+| `default-src 'self'` | 允许父页来源 | 把父页来源也拦了：`fetch`、`XMLHttpRequest`、子框架失败 |
+| 没有允许内联样式 | `<style>` 与 `style` 属性不生效 | 照样生效 |
+| `<meta>` 写在 `<body>` 里 | 忽略 | 当成有效策略，页面脚本全部不执行 |
+| `csp` 属性加 `srcdoc` | 生效 | **完全不生效** |
+| 父页用 `<meta>` 设策略 | `srcdoc` 继承 | **不继承** |
+| 父页用响应头设策略 | 继承 | 脚本继承，内联样式没拦，子框架与表单被误拦 |
+| `securitypolicyviolation` 事件 | 每次拦截都触发 | `srcdoc` 里从不触发 |
+
+读取 `srcdoc`（`iframe.srcdoc`、`getAttribute`、`outerHTML` 里查 `default-src`）与 Chrome 一致。Chrome 样本里单独出现的 `es` 是上一页 `EventSource` 重连，不算差异。
 
 ## 七、顺带发现，不限于 iframe
 
