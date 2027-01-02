@@ -97,8 +97,16 @@ pub(super) fn range_create_contextual_fragment_callback<'s>(
     else {
         return;
     };
-    let requirements = context_host_ptr_from_global_bridge(scope)
-        .map(|host_ptr| unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope))
+    let start_container =
+        range_boundary_container_object(scope, args.this(), RangeBoundarySide::Start);
+    let requirements = start_container
+        .and_then(|container| {
+            crate::native_bridge::node_runtime_and_handle_from_object_or_detached(scope, container)
+                .ok()
+        })
+        .map(|(host_ptr, handle)| {
+            unsafe { &*host_ptr }.trusted_types_requirements_for_node(scope, handle)
+        })
         .unwrap_or_default();
     let Some(markup) = crate::context_bootstrap::trusted_html_string_or_throw(
         scope,
@@ -109,9 +117,7 @@ pub(super) fn range_create_contextual_fragment_callback<'s>(
     ) else {
         return;
     };
-    let Some(start_container) =
-        range_boundary_container_object(scope, args.this(), RangeBoundarySide::Start)
-    else {
+    let Some(start_container) = start_container else {
         rv.set_undefined();
         return;
     };

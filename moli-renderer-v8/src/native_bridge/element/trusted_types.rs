@@ -75,6 +75,7 @@ impl TrustedHtmlSink {
 pub(in crate::native_bridge::element) fn trusted_html_sink_string<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut JsContextHost,
+    handle: DomHandle,
     value: v8::Local<'s, v8::Value>,
     sink: TrustedHtmlSink,
 ) -> Option<String> {
@@ -83,7 +84,7 @@ pub(in crate::native_bridge::element) fn trusted_html_sink_string<'s>(
     } else {
         value
     };
-    let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+    let requirements = unsafe { &*runtime_ptr }.trusted_types_requirements_for_node(scope, handle);
     crate::context_bootstrap::trusted_html_string_or_throw(
         scope,
         value,
@@ -96,6 +97,7 @@ pub(in crate::native_bridge::element) fn trusted_html_sink_string<'s>(
 pub(in crate::native_bridge::element) fn trusted_script_element_sink_string<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut JsContextHost,
+    handle: DomHandle,
     value: v8::Local<'s, v8::Value>,
     sink: TrustedScriptElementSink,
 ) -> Option<String> {
@@ -104,7 +106,7 @@ pub(in crate::native_bridge::element) fn trusted_script_element_sink_string<'s>(
     } else {
         value
     };
-    let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+    let requirements = unsafe { &*runtime_ptr }.trusted_types_requirements_for_node(scope, handle);
     crate::context_bootstrap::trusted_script_string_or_type_error(
         scope,
         value,
@@ -117,9 +119,10 @@ pub(in crate::native_bridge::element) fn trusted_script_element_sink_string<'s>(
 pub(in crate::native_bridge::element) fn trusted_script_url_sink_string<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     runtime_ptr: *mut JsContextHost,
+    handle: DomHandle,
     value: v8::Local<'s, v8::Value>,
 ) -> Option<String> {
-    let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+    let requirements = unsafe { &*runtime_ptr }.trusted_types_requirements_for_node(scope, handle);
     crate::context_bootstrap::trusted_script_url_string_or_throw(
         scope,
         value,
@@ -158,7 +161,7 @@ pub(in crate::native_bridge) fn check_attribute_write<'s>(
         return Some(text);
     };
     // 先确认是受管属性再查策略，`img.src` 这类写入不必付出查询代价。
-    let requirements = runtime.trusted_types_for_script_requirements(scope);
+    let requirements = runtime.trusted_types_requirements_for_node(scope, handle);
     if !requirements.requires_conversion() {
         return Some(text);
     }

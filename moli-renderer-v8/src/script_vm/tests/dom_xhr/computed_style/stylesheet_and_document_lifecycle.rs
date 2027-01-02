@@ -2016,7 +2016,8 @@ fn child_parser_quirks_mode_does_not_mutate_the_top_document() {
     vm.eval(
         r#"
 (() => {
-  const root = document.body || document.documentElement || document;
+  const root = document.body
+    || (document.documentElement || document.appendChild(document.createElement('html')));
   const written = root.appendChild(document.createElement('iframe'));
   written.contentDocument.write('<body>quirks child</body>');
   written.contentDocument.close();

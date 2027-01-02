@@ -498,14 +498,30 @@ fn trusted_type_string_or_throw<'s>(
         return js_value_to_string(scope, value);
     }
     let original = js_value_to_string(scope, value)?;
-    let default_policy = apply_default_trusted_type_policy_outcome(scope, &original, kind, sink);
+    // 默认策略和违规事件归节点所在文档，异常仍由当前方法所在的窗口抛出。
+    let node_context = requirements
+        .node_owner()
+        .and_then(|owner| node_owner_context(scope, owner));
+    let default_policy = match node_context {
+        Some(context) => {
+            let scope = &mut v8::ContextScope::new(scope, context);
+            apply_default_trusted_type_policy_outcome(scope, &original, kind, sink)
+        }
+        None => apply_default_trusted_type_policy_outcome(scope, &original, kind, sink),
+    };
     let default_policy_rejected = match default_policy {
         DefaultTrustedTypePolicyOutcome::Value(value) => return Some(value),
         DefaultTrustedTypePolicyOutcome::Exception => return None,
         DefaultTrustedTypePolicyOutcome::Unavailable => false,
         DefaultTrustedTypePolicyOutcome::Rejected => true,
     };
-    dispatch_trusted_types_sink_violation_event(scope, sink, &original);
+    match node_context {
+        Some(context) => {
+            let scope = &mut v8::ContextScope::new(scope, context);
+            dispatch_trusted_types_sink_violation_event(scope, sink, &original);
+        }
+        None => dispatch_trusted_types_sink_violation_event(scope, sink, &original),
+    }
     if requirements.is_enforced() {
         if default_policy_rejected {
             throw_trusted_type_policy_result_error(scope, error_kind, api_name, kind);
@@ -516,6 +532,17 @@ fn trusted_type_string_or_throw<'s>(
     } else {
         Some(original)
     }
+}
+
+/// 取节点所在文档的窗口环境；窗口已经不在时返回 None，按当前环境处理。
+fn node_owner_context<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    owner: crate::native_bridge::OwnerDispatchScope,
+) -> Option<v8::Local<'s, v8::Context>> {
+    let host = unsafe { &*context_host_ptr_from_global_bridge(scope)? };
+    let window = host.current_window_execution_context_owner(owner)?;
+    host.window_execution_context(scope, window, owner)
+        .map(|(_, context)| context)
 }
 
 fn apply_default_trusted_type_policy<'s>(

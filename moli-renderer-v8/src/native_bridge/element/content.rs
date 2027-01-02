@@ -937,9 +937,13 @@ pub(in crate::native_bridge) fn node_outer_html_setter_function<'s>(
         return;
     }
     let value = args.get(0);
-    let Some(html) =
-        trusted_html_sink_string(scope, runtime_ptr, value, TrustedHtmlSink::ElementOuterHtml)
-    else {
+    let Some(html) = trusted_html_sink_string(
+        scope,
+        runtime_ptr,
+        handle,
+        value,
+        TrustedHtmlSink::ElementOuterHtml,
+    ) else {
         return;
     };
     if runtime
@@ -985,7 +989,7 @@ pub(in crate::native_bridge) fn node_inner_html_setter_function<'s>(
     } else {
         TrustedHtmlSink::ElementInnerHtml
     };
-    let Some(html) = trusted_html_sink_string(scope, runtime_ptr, value, sink) else {
+    let Some(html) = trusted_html_sink_string(scope, runtime_ptr, handle, value, sink) else {
         return;
     };
     custom_elements::with_custom_element_reaction_scope(scope, runtime_ptr, |scope| {
@@ -1021,7 +1025,8 @@ pub(in crate::native_bridge) fn node_set_html_unsafe_callback<'s>(
     } else {
         TrustedHtmlSink::ElementSetHtmlUnsafe
     };
-    let Some(html) = trusted_html_sink_string(scope, runtime_ptr, args.get(0), sink) else {
+    let Some(html) = trusted_html_sink_string(scope, runtime_ptr, handle, args.get(0), sink)
+    else {
         return;
     };
     let Some(sanitizer) = crate::context_bootstrap::html_sanitizer_from_unsafe_options(scope, args.get(1)) else {

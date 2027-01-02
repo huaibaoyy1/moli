@@ -101,6 +101,8 @@ impl ContentSecurityPolicyDisposition {
 pub(crate) struct TrustedTypesForScriptRequirements {
     enforced: bool,
     report_only: bool,
+    /// 节点所在文档与当前环境不同时记下它，默认策略与违规事件都归那个文档。
+    node_owner: Option<crate::native_bridge::OwnerDispatchScope>,
 }
 
 impl TrustedTypesForScriptRequirements {
@@ -108,7 +110,22 @@ impl TrustedTypesForScriptRequirements {
         Self {
             enforced,
             report_only,
+            node_owner: None,
         }
+    }
+
+    pub(crate) const fn for_node_owner(
+        self,
+        owner: crate::native_bridge::OwnerDispatchScope,
+    ) -> Self {
+        Self {
+            node_owner: Some(owner),
+            ..self
+        }
+    }
+
+    pub(crate) const fn node_owner(self) -> Option<crate::native_bridge::OwnerDispatchScope> {
+        self.node_owner
     }
 
     pub(crate) const fn enforced_only(enforced: bool) -> Self {

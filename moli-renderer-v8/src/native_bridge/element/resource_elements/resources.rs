@@ -16,7 +16,7 @@ fn script_src_setter_function<'s>(
     else {
         return;
     };
-    let Some(value) = trusted_script_url_sink_string(scope, runtime_ptr, args.get(0)) else {
+    let Some(value) = trusted_script_url_sink_string(scope, runtime_ptr, handle, args.get(0)) else {
         return;
     };
     set_reflected_attribute(scope, runtime_ptr, handle, "src", &value);
@@ -309,7 +309,8 @@ fn script_source_setter_function<'s>(
     ) else {
         return;
     };
-    let Some(text) = trusted_script_element_sink_string(scope, runtime_ptr, args.get(0), sink)
+    let Some(text) =
+        trusted_script_element_sink_string(scope, runtime_ptr, handle, args.get(0), sink)
     else {
         return;
     };
@@ -681,7 +682,7 @@ fn iframe_srcdoc_setter_function<'s>(
     else {
         return;
     };
-    let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+    let requirements = unsafe { &*runtime_ptr }.trusted_types_requirements_for_node(scope, handle);
     let Some(value) = crate::context_bootstrap::trusted_html_string_or_throw(scope, args.get(0), requirements, "HTMLIFrameElement srcdoc", "Failed to set the 'srcdoc' property on 'HTMLIFrameElement'") else {
         return;
     };

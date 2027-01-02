@@ -229,6 +229,7 @@ pub(in crate::native_bridge) fn node_insert_adjacent_html_callback<'s>(
     let Some(text) = trusted_html_sink_string(
         scope,
         runtime_ptr,
+        target,
         parsed.text,
         TrustedHtmlSink::ElementInsertAdjacentHtml,
     ) else {

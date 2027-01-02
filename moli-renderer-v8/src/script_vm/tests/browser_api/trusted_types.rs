@@ -1607,3 +1607,57 @@ fn service_worker_register_converts_options_before_the_default_policy() {
         ])
     );
 }
+
+/// 要不要检查由节点所在文档决定，与方法取自哪个窗口无关；异常仍属于方法所在的窗口。
+#[test]
+fn trusted_types_follow_the_document_of_the_written_node() {
+    let mut vm = new_storage_test_vm("https://trusted-types-owner.test/");
+    vm.eval(
+        r#"
+(() => {
+  const root = document.body
+    || (document.documentElement || document.appendChild(document.createElement('html')));
+  const frame = document.createElement('iframe');
+  frame.srcdoc = `<head><meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'"></head><body><div></div></body>`;
+  root.appendChild(frame);
+})()
+"#,
+    )
+    .expect("Trusted Types child setup should evaluate");
+    vm.drain_pending_child_frame_work_for_test();
+
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const frame = document.querySelector('iframe');
+  const child = frame.contentWindow;
+  const attempt = write => {
+    try { write(); return 'allowed'; }
+    catch (error) {
+      return error instanceof TypeError ? 'parent' : error instanceof child.TypeError ? 'child' : error.name;
+    }
+  };
+  const script = child.document.createElement('script');
+  const html = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').set;
+  const results = [
+    attempt(() => script.setAttribute('src', 'a')),
+    attempt(() => Element.prototype.setAttribute.call(script, 'src', 'a')),
+    attempt(() => html.call(child.document.querySelector('div'), '<b></b>')),
+  ];
+  document.adoptNode(script);
+  results.push(attempt(() => script.setAttribute('src', 'a')));
+  const moved = document.createElement('script');
+  child.document.adoptNode(moved);
+  results.push(attempt(() => { moved.src = 'a'; }));
+  child.trustedTypes.createPolicy('default', { createScriptURL: () => 'rewritten' });
+  Element.prototype.setAttribute.call(moved, 'src', 'a');
+  results.push(moved.getAttribute('src'));
+  return results.join('|');
+})()
+"#,
+        )
+        .expect("cross-document Trusted Types writes should evaluate");
+
+    assert_eq!(result, "child|parent|parent|allowed|parent|rewritten");
+}

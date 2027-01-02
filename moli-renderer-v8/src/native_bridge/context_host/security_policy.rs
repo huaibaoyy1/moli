@@ -1139,6 +1139,27 @@ impl JsContextHost {
             .unwrap_or_default()
     }
 
+    /// 写入某个节点时的 Trusted Types 要求。
+    ///
+    /// 与 Chrome 一致：看节点当前所在的文档，不看方法取自哪个窗口；否则借用父页的 `setAttribute`
+    /// 就能绕过子页的限制。节点的文档没有窗口（如 `DOMParser` 的结果）时按当前环境。
+    pub(crate) fn trusted_types_requirements_for_node(
+        &self,
+        scope: &mut v8::PinScope<'_, '_>,
+        handle: DomHandle,
+    ) -> TrustedTypesForScriptRequirements {
+        let current = policy_owner_dispatch_scope(scope);
+        let owner = self.owner_dispatch_scope_for_node(handle).unwrap_or(current);
+        let requirements = self
+            .trusted_types_for_script_requirements_for_owner(owner)
+            .unwrap_or_default();
+        if owner == current {
+            requirements
+        } else {
+            requirements.for_node_owner(owner)
+        }
+    }
+
     pub(crate) fn allows_trusted_types_eval(&self, scope: &mut v8::PinScope<'_, '_>) -> bool {
         let Some(snapshot) =
             self.owner_document_policy_snapshot(policy_owner_dispatch_scope(scope))

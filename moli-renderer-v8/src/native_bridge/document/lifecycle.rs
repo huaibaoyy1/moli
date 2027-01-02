@@ -89,7 +89,7 @@ fn node_document_write_or_writeln_callback<'s>(
         );
         return;
     }
-    let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+    let requirements = unsafe { &*runtime_ptr }.trusted_types_requirements_for_node(scope, handle);
     let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, &args, &parsed.text, requirements, append_newline) else {
         return;
     };
@@ -440,7 +440,7 @@ pub(in crate::native_bridge) fn node_document_exec_command_callback<'s>(
     };
     if command == "inserthtml" {
         // 命令本身尚未实现，但要求可信类型的页面必须先拦下普通字符串。
-        let requirements = unsafe { &*runtime_ptr }.trusted_types_for_script_requirements(scope);
+        let requirements = unsafe { &*runtime_ptr }.trusted_types_requirements_for_node(scope, document_handle);
         let html = if args.length() > 2 { args.get(2) } else { v8::String::empty(scope).into() };
         if requirements.requires_conversion() && crate::context_bootstrap::trusted_html_string_or_throw(scope, html, requirements, "Document execCommand", "Failed to execute 'execCommand' on 'Document'").is_none() {
             return;

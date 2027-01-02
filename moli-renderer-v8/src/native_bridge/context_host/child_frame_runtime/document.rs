@@ -349,7 +349,11 @@ fn child_document_write<'s>(
             };
             texts.push(value.to_rust_string_lossy(scope));
         }
-        let requirements = unsafe { &*host_ptr }.trusted_types_for_script_requirements(scope);
+        let host = unsafe { &*host_ptr };
+        let requirements = match host.child_browsing_context_document_handle(handle) {
+            Some(document) => host.trusted_types_requirements_for_node(scope, document),
+            None => host.trusted_types_for_script_requirements(scope),
+        };
         let Some(trusted) = crate::context_bootstrap::trusted_document_write_text(scope, args, &texts, requirements, append_newline) else {
             return;
         };
