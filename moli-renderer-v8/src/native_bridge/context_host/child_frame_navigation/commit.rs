@@ -420,10 +420,15 @@ impl JsContextHost {
         if let ChildBrowsingContextBootstrap::Url(url) = &pending_bootstrap
             && url.scheme() == "javascript"
         {
-            // 链接、`window.open` 指向不同源的同名框架时静默不执行。
-            if entry_snapshot.pending_navigation_initiator.is_some()
-                && !entry_snapshot.pending_initiator_allows_javascript_url
-            {
+            // 链接、`window.open` 指向不同源的同名框架时静默不执行；没有记录发起方的是给已有框架改
+            // `src`，按框架元素所在文档检查。
+            let allowed = if entry_snapshot.pending_navigation_initiator.is_some() {
+                entry_snapshot.pending_initiator_allows_javascript_url
+            } else {
+                self.check_embedder_javascript_url_navigation(scope, handle, url)
+                    == super::super::JavascriptUrlNavigationCheck::Allowed
+            };
+            if !allowed {
                 let _ = self.cancel_child_javascript_url_navigation_without_execution(
                     handle,
                     navigation_load,

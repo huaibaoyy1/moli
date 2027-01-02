@@ -578,8 +578,23 @@ fn referrer_header_value_for_request(request: &Request, request_url: &Url) -> Op
             )
         })
         .unwrap_or((request.navigation_referrer_policy(), None));
+    // 重定向逐跳计算：某一跳已缩成只有来源或为空，后面即使转回同源也不恢复完整地址。
+    let mut referrer_url = referrer_url.clone();
+    for redirect in request
+        .redirect_chain()
+        .iter()
+        .filter(|redirect| !matches!(redirect.source, crate::RedirectSource::Internal))
+    {
+        let value = crate::referrer_value(
+            &referrer_url,
+            &redirect.from_url,
+            referrer_policy,
+            document_referrer_policy,
+        )?;
+        referrer_url = Url::parse(&value).ok()?;
+    }
     crate::referrer_header_value(
-        referrer_url,
+        &referrer_url,
         request_url,
         referrer_policy,
         document_referrer_policy,
@@ -1187,6 +1202,33 @@ mod tests {
         assert_eq!(header_value(&typed, "referer"), None);
         assert_eq!(header_value(&typed, "sec-fetch-site").as_deref(), Some("none"));
         assert_eq!(header_value(&typed, "sec-fetch-user").as_deref(), Some("?1"));
+    }
+
+    #[test]
+    fn redirected_referrer_stays_trimmed_after_a_cross_origin_hop() {
+        let initiator = url("https://page.test/path");
+        let back = url("https://page.test/back");
+        for (first, policy, expected) in [
+            ("https://other.test/a", None, Some("https://page.test/")),
+            ("https://page.test/a", None, Some("https://page.test/path")),
+            ("https://other.test/a", Some("unsafe-url"), Some("https://page.test/path")),
+            ("https://other.test/a", Some("same-origin"), None),
+        ] {
+            let request = Request::new("GET", first, None, Vec::new())
+                .unwrap()
+                .with_top_level_navigation_cookie_context()
+                .with_initiator_url(&initiator)
+                .with_request_origin(moli_url::WebOrigin::from_url(&initiator))
+                .with_navigation_referrer_policy(policy.map(str::to_owned))
+                .with_redirect_chain(vec![redirect(&url(first), &back)]);
+            let headers =
+                outgoing_request_headers_for_url(&FetchConfig::default(), &request, &back, None);
+            assert_eq!(
+                header_value(&headers, "referer").as_deref(),
+                expected,
+                "{first} {policy:?}"
+            );
+        }
     }
 
     /// DNT 只在身份声明时发送；缺省身份与页面 `navigator.doNotTrack === null` 一致，不发该头。
