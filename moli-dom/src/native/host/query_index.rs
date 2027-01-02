@@ -360,7 +360,8 @@ impl DomHost {
         if handles.len() <= 1 {
             return;
         }
-        if handles.len().saturating_mul(handles.len()) >= self.dom.len() {
+        // 一次比较要回溯两条祖先链并数兄弟节点，实测约等于遍历上百个节点，所以很早就该改用遍历。
+        if handles.len().saturating_mul(handles.len()) >= self.dom.len() / 16 {
             let candidates = handles.drain(..).collect::<HashSet<_>>();
             *handles = self.element_query_candidates_in_scope_tree_order(scope, &candidates);
             return;
