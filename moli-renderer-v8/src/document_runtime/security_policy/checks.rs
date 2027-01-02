@@ -836,6 +836,27 @@ impl DocumentRuntime {
         document_policies_require_trusted_types_for_script(&policies)
     }
 
+    /// 该文档拦下字符串代码时 `EvalError` 的文字；没有策略限制它时返回 None。
+    pub(crate) fn string_code_generation_disabled_message_for_document(
+        &self,
+        document_handle: Option<DomHandle>,
+        response_policies: &[String],
+        report_only_policies: &[String],
+        reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
+    ) -> Option<String> {
+        let enforced = self.document_content_security_policy_strings_for_optional_document(
+            document_handle,
+            response_policies,
+            reporting_endpoints,
+        );
+        crate::content_security_policy::string_code_generation_disabled_message(
+            enforced
+                .iter()
+                .map(|policy| policy.policy.as_str())
+                .chain(report_only_policies.iter().map(String::as_str)),
+        )
+    }
+
     pub(crate) fn allows_trusted_types_eval_for_document(
         &self,
         document_handle: Option<DomHandle>,

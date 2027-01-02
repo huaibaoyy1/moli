@@ -267,7 +267,7 @@ pub(crate) fn string_code_generation_check_callback<'s>(
             source,
             modified_source: replacement,
         } => {
-            let checked = match host_ptr {
+            let allowed = match host_ptr {
                 Some(host_ptr) => unsafe { &mut *host_ptr }.check_eval_code_generation_by_csp(
                     scope,
                     allow_trusted_types_eval,
@@ -278,10 +278,10 @@ pub(crate) fn string_code_generation_check_callback<'s>(
                     allow_trusted_types_eval,
                     source.as_deref(),
                 )
-                .unwrap_or_else(|| Err(String::new())),
+                .unwrap_or(false),
             };
-            if let Err(policy) = checked {
-                crate::context_bootstrap::throw_eval_error(scope, &crate::content_security_policy::eval_blocked_message(&policy));
+            if !allowed {
+                throw_string_code_generation_error(scope, host_ptr);
                 return code_generation_result(false, None);
             }
             let replacement = match replacement {
@@ -295,9 +295,25 @@ pub(crate) fn string_code_generation_check_callback<'s>(
             };
             return code_generation_result(true, replacement);
         }
-        StringCodeGenerationPolicyAction::Block => false,
+        StringCodeGenerationPolicyAction::Block => {
+            throw_string_code_generation_error(scope, host_ptr);
+            false
+        }
     };
     code_generation_result(codegen_allowed, None)
+}
+
+/// 抛出字符串代码被拦下的 `EvalError`；`host_ptr` 为空表示在 Worker 里。
+fn throw_string_code_generation_error(
+    scope: &mut v8::PinScope<'_, '_>,
+    host_ptr: Option<*mut crate::native_bridge::JsContextHost>,
+) {
+    let message = match host_ptr {
+        // SAFETY: 指针取自当前环境，宿主在本次回调内一直存活。
+        Some(host_ptr) => unsafe { &*host_ptr }.string_code_generation_disabled_message(scope),
+        None => crate::worker::worker_string_code_generation_disabled_message(scope),
+    };
+    crate::context_bootstrap::throw_eval_error(scope, &message.unwrap_or_default());
 }
 
 fn code_generation_result<'s>(

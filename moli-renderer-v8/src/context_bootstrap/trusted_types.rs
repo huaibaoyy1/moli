@@ -276,15 +276,14 @@ pub(crate) fn trusted_script_string_for_script_element_execution(
     let default_value = {
         let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
         let mut scope = try_catch.init();
-        apply_default_trusted_type_policy(
+        apply_default_trusted_type_policy_outcome(
             &mut scope,
             original,
             TrustedTypeKind::Script,
             sink,
-            TrustedTypeErrorKind::ScriptExecution,
         )
     };
-    if let Some(default_value) = default_value {
+    if let DefaultTrustedTypePolicyOutcome::Value(default_value) = default_value {
         return Some(default_value);
     }
     dispatch_trusted_types_sink_violation_event_without_stack(scope, sink, original);
@@ -336,6 +335,7 @@ pub(crate) fn check_javascript_url_trusted_types(
         }
         DefaultTrustedTypePolicyOutcome::Value(_)
         | DefaultTrustedTypePolicyOutcome::Unavailable
+        | DefaultTrustedTypePolicyOutcome::MissingCallback
         | DefaultTrustedTypePolicyOutcome::Rejected
         | DefaultTrustedTypePolicyOutcome::Exception => JavascriptUrlTrustedTypesCheck {
             source: (!requirements.is_enforced()).then(|| original.to_owned()),
@@ -347,6 +347,7 @@ pub(crate) fn check_javascript_url_trusted_types(
 pub(crate) enum TrustedTypesCodeGenerationCheck {
     AllowOriginal,
     AllowModified(String),
+    /// 不许执行；由调用方抛出统一的 `EvalError`。
     Block,
 }
 
@@ -441,30 +442,28 @@ fn trusted_script_string_for_code_generation_sink(
     violation_sample: &str,
     requirements: TrustedTypesForScriptRequirements,
 ) -> Option<String> {
-    let outcome = apply_default_trusted_type_policy_outcome(
-        scope,
-        default_policy_input,
-        TrustedTypeKind::Script,
-        sink,
-    );
+    let outcome = {
+        // 默认策略自己抛出的错误不会传给网页，Chrome 一律换成 EvalError。
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let mut scope = try_catch.init();
+        apply_default_trusted_type_policy_outcome(
+            &mut scope,
+            default_policy_input,
+            TrustedTypeKind::Script,
+            sink,
+        )
+    };
     match outcome {
         DefaultTrustedTypePolicyOutcome::Value(value) if value == default_policy_input => {
             Some(original.to_owned())
         }
-        DefaultTrustedTypePolicyOutcome::Value(_) => {
-            // 默认策略改写了代码：Chrome 只抛错，不派发违规事件，仅报告模式同样抛错。
-            throw_eval_error(scope, EVAL_BLOCKED_MESSAGE);
-            None
-        }
-        DefaultTrustedTypePolicyOutcome::Exception => None,
-        DefaultTrustedTypePolicyOutcome::Unavailable | DefaultTrustedTypePolicyOutcome::Rejected => {
+        // 默认策略改写了代码或抛错：只拦下，不派发违规事件，仅报告模式同样拦下。
+        DefaultTrustedTypePolicyOutcome::Value(_) | DefaultTrustedTypePolicyOutcome::Exception => None,
+        DefaultTrustedTypePolicyOutcome::Unavailable
+        | DefaultTrustedTypePolicyOutcome::MissingCallback
+        | DefaultTrustedTypePolicyOutcome::Rejected => {
             dispatch_trusted_types_sink_violation_event(scope, sink, violation_sample);
-            if requirements.is_enforced() {
-                throw_eval_error(scope, EVAL_BLOCKED_MESSAGE);
-                None
-            } else {
-                Some(original.to_owned())
-            }
+            (!requirements.is_enforced()).then(|| original.to_owned())
         }
     }
 }
@@ -476,7 +475,10 @@ enum TrustedTypeErrorKind {
 }
 
 enum DefaultTrustedTypePolicyOutcome {
+    /// 没有创建默认策略。
     Unavailable,
+    /// 有默认策略，但没写这一类型对应的回调。
+    MissingCallback,
     Value(String),
     Rejected,
     Exception,
@@ -509,11 +511,17 @@ fn trusted_type_string_or_throw<'s>(
         }
         None => apply_default_trusted_type_policy_outcome(scope, &original, kind, sink),
     };
-    let default_policy_rejected = match default_policy {
+    let type_name = kind.constructor_name();
+    let reason = match default_policy {
         DefaultTrustedTypePolicyOutcome::Value(value) => return Some(value),
         DefaultTrustedTypePolicyOutcome::Exception => return None,
-        DefaultTrustedTypePolicyOutcome::Unavailable => false,
-        DefaultTrustedTypePolicyOutcome::Rejected => true,
+        DefaultTrustedTypePolicyOutcome::Unavailable => String::new(),
+        DefaultTrustedTypePolicyOutcome::MissingCallback => {
+            format!(" and no 'default' policy for '{type_name}' has been defined")
+        }
+        DefaultTrustedTypePolicyOutcome::Rejected => {
+            " and the 'default' policy failed to execute".to_owned()
+        }
     };
     match node_context {
         Some(context) => {
@@ -523,10 +531,11 @@ fn trusted_type_string_or_throw<'s>(
         None => dispatch_trusted_types_sink_violation_event(scope, sink, &original),
     }
     if requirements.is_enforced() {
-        if default_policy_rejected {
-            throw_trusted_type_policy_result_error(scope, error_kind, api_name, kind);
-        } else {
-            throw_trusted_type_error(scope, error_kind, api_name, kind);
+        if matches!(error_kind, TrustedTypeErrorKind::Type) {
+            throw_type_error(
+                scope,
+                &format!("{api_name}: This document requires '{type_name}' assignment{reason}."),
+            );
         }
         None
     } else {
@@ -543,24 +552,6 @@ fn node_owner_context<'s>(
     let window = host.current_window_execution_context_owner(owner)?;
     host.window_execution_context(scope, window, owner)
         .map(|(_, context)| context)
-}
-
-fn apply_default_trusted_type_policy<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    input: &str,
-    kind: TrustedTypeKind,
-    sink: &str,
-    error_kind: TrustedTypeErrorKind,
-) -> Option<String> {
-    match apply_default_trusted_type_policy_outcome(scope, input, kind, sink) {
-        DefaultTrustedTypePolicyOutcome::Value(value) => Some(value),
-        DefaultTrustedTypePolicyOutcome::Rejected => {
-            throw_trusted_type_policy_result_error(scope, error_kind, sink, kind);
-            None
-        }
-        DefaultTrustedTypePolicyOutcome::Unavailable
-        | DefaultTrustedTypePolicyOutcome::Exception => None,
-    }
 }
 
 fn apply_default_trusted_type_policy_outcome<'s>(
@@ -584,7 +575,9 @@ fn apply_default_trusted_type_policy_outcome<'s>(
     };
     let args = [input.into(), type_name.into(), sink.into()];
     match invoke_policy_callback(scope, policy, kind, &args) {
-        TrustedTypePolicyCallbackOutcome::Missing => DefaultTrustedTypePolicyOutcome::Unavailable,
+        TrustedTypePolicyCallbackOutcome::Missing => {
+            DefaultTrustedTypePolicyOutcome::MissingCallback
+        }
         TrustedTypePolicyCallbackOutcome::Returned(Some(value)) => {
             DefaultTrustedTypePolicyOutcome::Value(value)
         }
@@ -1155,33 +1148,6 @@ fn dispatch_trusted_types_sink_violation_event_without_stack(
         .dispatch_trusted_types_sink_csp_violation_event_without_stack_best_effort(
             scope, host_ptr, sink, sample,
         );
-}
-
-/// 字符串代码被拦下时的统一文字，`eval`、`Function` 与默认策略改写代码都用它。
-const EVAL_BLOCKED_MESSAGE: &str = "Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.";
-
-fn throw_trusted_type_error(
-    scope: &mut v8::PinScope<'_, '_>,
-    error_kind: TrustedTypeErrorKind,
-    api_name: &str,
-    kind: TrustedTypeKind,
-) {
-    match error_kind {
-        TrustedTypeErrorKind::Type => throw_type_error(scope, &format!("{api_name}: This document requires '{}' assignment.", kind.constructor_name())),
-        TrustedTypeErrorKind::ScriptExecution => {}
-    }
-}
-
-fn throw_trusted_type_policy_result_error(
-    scope: &mut v8::PinScope<'_, '_>,
-    error_kind: TrustedTypeErrorKind,
-    api_name: &str,
-    kind: TrustedTypeKind,
-) {
-    match error_kind {
-        TrustedTypeErrorKind::Type => throw_type_error(scope, &format!("{api_name}: This document requires '{}' assignment and the 'default' policy failed to execute.", kind.constructor_name())),
-        TrustedTypeErrorKind::ScriptExecution => {}
-    }
 }
 
 /// 抛出 `EvalError`；`message` 是完整文字，页面改写 `EvalError` 不影响结果。

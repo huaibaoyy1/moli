@@ -1002,7 +1002,7 @@ impl JsContextHost {
         scope: &mut v8::PinScope<'s, '_>,
         allow_trusted_types_eval: bool,
         source: Option<&str>,
-    ) -> Result<(), String> {
+    ) -> bool {
         let owner = policy_owner_dispatch_scope(scope);
         let Some(check) = self.non_url_csp_check_for_owner(
             owner,
@@ -1013,7 +1013,7 @@ impl JsContextHost {
             },
             source,
         ) else {
-            return Ok(());
+            return true;
         };
         self.apply_code_generation_csp_check(scope, owner, check, true)
     }
@@ -1030,7 +1030,7 @@ impl JsContextHost {
         ) else {
             return true;
         };
-        self.apply_code_generation_csp_check(scope, owner, check, false).is_ok()
+        self.apply_code_generation_csp_check(scope, owner, check, false)
     }
 
     fn non_url_csp_check_for_owner(
@@ -1064,10 +1064,10 @@ impl JsContextHost {
         owner: OwnerDispatchScope,
         check: DocumentContentSecurityPolicyCheck,
         include_call_location: bool,
-    ) -> Result<(), String> {
+    ) -> bool {
         let (mut report_only_violation, mut enforced_violation) = check.into_violations();
         if report_only_violation.is_none() && enforced_violation.is_none() {
-            return Ok(());
+            return true;
         }
         if include_call_location
             && let Some((source_file, line_number, column_number)) =
@@ -1089,12 +1089,12 @@ impl JsContextHost {
             );
         }
         let Some(violation) = enforced_violation else {
-            return Ok(());
+            return true;
         };
         self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
             scope, host_ptr, owner, &violation,
         );
-        Err(violation.original_policy)
+        false
     }
 
     pub(crate) fn child_wasm_eval_csp_violation(
@@ -1158,6 +1158,25 @@ impl JsContextHost {
         } else {
             requirements.for_node_owner(owner)
         }
+    }
+
+    /// 当前文档拦下字符串代码时 `EvalError` 的文字；没有策略限制它时返回 None。
+    pub(crate) fn string_code_generation_disabled_message(
+        &self,
+        scope: &mut v8::PinScope<'_, '_>,
+    ) -> Option<String> {
+        let snapshot = self.owner_document_policy_snapshot(policy_owner_dispatch_scope(scope))?;
+        // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+        unsafe { &*self.runtime }.string_code_generation_disabled_message_for_document(
+            snapshot.document_handle,
+            &snapshot.policy_container.response_content_security_policies,
+            &snapshot
+                .policy_container
+                .response_content_security_report_only_policies,
+            &snapshot
+                .policy_container
+                .content_security_reporting_endpoints,
+        )
     }
 
     pub(crate) fn allows_trusted_types_eval(&self, scope: &mut v8::PinScope<'_, '_>) -> bool {

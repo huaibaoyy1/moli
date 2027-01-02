@@ -48,6 +48,32 @@ pub(super) struct PendingNavigationInitiator {
     pub(super) policy: Option<Box<super::security_policy::InheritableDocumentPolicy>>,
 }
 
+/// 子 Window 的 `chrome.app` 何时可用，在框架创建时按当时的 `src`/`srcdoc` 决定。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ChildChromeApp {
+    /// 停留在空白页，或已经提交过新文档。
+    Available,
+    /// 有新文档待载入，提交后才有；下载、204 等没有新文档时一直没有。
+    AfterDocumentCommit,
+    /// 以 `javascript:` 地址创建，之后再跳转也没有。
+    Never,
+}
+
+impl ChildChromeApp {
+    fn for_initial_bootstrap(bootstrap: &ChildBrowsingContextBootstrap) -> Self {
+        match bootstrap {
+            ChildBrowsingContextBootstrap::AboutBlank => Self::Available,
+            ChildBrowsingContextBootstrap::Url(url) if url.scheme() == "javascript" => Self::Never,
+            ChildBrowsingContextBootstrap::Url(url)
+                if url.scheme() == "about" && url.path() == "blank" =>
+            {
+                Self::Available
+            }
+            _ => Self::AfterDocumentCommit,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct ChildBrowsingContextEntry {
     frame_id: String,
@@ -56,7 +82,7 @@ pub(super) struct ChildBrowsingContextEntry {
     name: Option<String>,
     id: Option<String>,
     attribute_bootstrap: ChildBrowsingContextBootstrap,
-    chrome_app_available: bool,
+    chrome_app: ChildChromeApp,
     pending_attribute_bootstrap_commit: bool,
     pending_live_navigation: Option<ChildBrowsingContextBootstrap>,
     pending_live_navigation_reflects_window_state: bool,
@@ -123,7 +149,7 @@ pub(in crate::native_bridge::context_host) struct ChildBrowsingContextFrameIdent
 
 impl ChildBrowsingContextEntry {
     /// 原生LocalWindow替换后允许重新绑定；无参数和错误，返回空；仅Document替换且保留Window时不可调用。
-    pub(super) fn allow_chrome_app_for_new_window(&mut self) { self.chrome_app_available = true; }
+    pub(super) fn allow_chrome_app_for_new_window(&mut self) { self.chrome_app = ChildChromeApp::Available; }
 
     fn matches_browsing_context_name(&self, key: &str) -> bool {
         self.name.as_deref() == Some(key)

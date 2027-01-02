@@ -28,11 +28,13 @@ pub(super) fn worker_set_timeout_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         return;
     };
-    let timer_id = {
+    // 编号在确定要建定时器后才分配，空代码和被拦下的调用不占编号。
+    let next_timer_id = || {
         let mut s = state.borrow_mut();
         s.next_timer_id += 1;
         s.next_timer_id
     };
+    let mut timer_id = None;
 
     if args.length() > 0 {
         let Some((handler, delay_ms)) = prepare_worker_timer_arguments(scope, &args, "setTimeout")
@@ -54,8 +56,10 @@ pub(super) fn worker_set_timeout_callback<'s>(
             .collect();
 
         let (html_timer, delay_ms) = crate::html_timer::schedule_html_timer(scope, delay_ms, false);
+        let id = next_timer_id();
+        timer_id = Some(id);
         let timer_info = TimerInfo {
-            id: timer_id,
+            id,
             callback,
             delay_ms,
             is_interval: false,
@@ -67,6 +71,7 @@ pub(super) fn worker_set_timeout_callback<'s>(
         }
     }
 
+    let timer_id = timer_id.unwrap_or_else(next_timer_id);
     rv.set(v8::Integer::new(scope, timer_id as i32).into());
 }
 
@@ -78,11 +83,13 @@ pub(super) fn worker_set_interval_callback<'s>(
     let Some(state) = get_worker_state(scope) else {
         return;
     };
-    let timer_id = {
+    // 编号在确定要建定时器后才分配，空代码和被拦下的调用不占编号。
+    let next_timer_id = || {
         let mut s = state.borrow_mut();
         s.next_timer_id += 1;
         s.next_timer_id
     };
+    let mut timer_id = None;
 
     if args.length() > 0 {
         let Some((handler, delay_ms)) = prepare_worker_timer_arguments(scope, &args, "setInterval")
@@ -103,8 +110,10 @@ pub(super) fn worker_set_interval_callback<'s>(
             .collect();
 
         let (html_timer, delay_ms) = crate::html_timer::schedule_html_timer(scope, delay_ms, true);
+        let id = next_timer_id();
+        timer_id = Some(id);
         let timer_info = TimerInfo {
-            id: timer_id,
+            id,
             callback,
             delay_ms,
             is_interval: true,
@@ -116,6 +125,7 @@ pub(super) fn worker_set_interval_callback<'s>(
         }
     }
 
+    let timer_id = timer_id.unwrap_or_else(next_timer_id);
     rv.set(v8::Integer::new(scope, timer_id as i32).into());
 }
 
@@ -172,11 +182,7 @@ fn worker_timer_callback_from_arg<'s>(
         return Ok(Some(WorkerTimerCallback::webidl_timer(scope, callback)));
     }
 
-    let require_trusted_types_for_script = get_worker_state(scope).is_some_and(|state| {
-        crate::content_security_policy::content_security_policy_requires_trusted_types_for_script(
-            &state.borrow().content_security_policies,
-        )
-    });
+    let requirements = worker_trusted_types_for_script_requirements(scope).unwrap_or_default();
     let (sink, error_prefix) = match timer_name {
         "setInterval" => ("WorkerGlobalScope setInterval", "Failed to execute 'setInterval' on 'WorkerGlobalScope'"),
         _ => ("WorkerGlobalScope setTimeout", "Failed to execute 'setTimeout' on 'WorkerGlobalScope'"),
@@ -184,17 +190,18 @@ fn worker_timer_callback_from_arg<'s>(
     let Some(source) = crate::context_bootstrap::trusted_script_string_or_type_error(
         scope,
         value,
-        crate::content_security_policy::TrustedTypesForScriptRequirements::enforced_only(
-            require_trusted_types_for_script,
-        ),
+        requirements,
         sink,
         error_prefix,
     ) else {
         return Err(());
     };
-    let allow_trusted_types_eval = require_trusted_types_for_script
+    if source.is_empty() {
+        return Ok(None);
+    }
+    let allow_trusted_types_eval = requirements.is_enforced()
         && worker_allows_trusted_types_eval(scope).unwrap_or(false);
-    if worker_check_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(&source)).is_some_and(|result| result.is_err()) {
+    if worker_check_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(&source)) == Some(false) {
         return Ok(None);
     }
     Ok(v8::String::new(scope, &source).map(|source| WorkerTimerCallback::source(scope, source)))

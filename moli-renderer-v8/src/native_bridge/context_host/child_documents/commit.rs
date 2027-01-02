@@ -215,6 +215,7 @@ impl JsContextHost {
             preserve_window_event_state,
             navigation_loader,
         )?;
+        self.reveal_child_chrome_app_after_document_commit(scope, handle);
         let current_owner = owner_transition
             .current_owner()
             .expect("child document commit must install a current owner");

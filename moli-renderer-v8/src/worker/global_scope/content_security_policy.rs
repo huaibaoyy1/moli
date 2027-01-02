@@ -998,6 +998,21 @@ pub(crate) fn worker_trusted_types_for_script_requirements(
     )
 }
 
+/// Worker 拦下字符串代码时 `EvalError` 的文字；没有 Worker 状态或没有策略限制它时返回 None。
+pub(crate) fn worker_string_code_generation_disabled_message(
+    scope: &mut v8::PinScope<'_, '_>,
+) -> Option<String> {
+    let state = get_worker_state(scope)?;
+    let state = state.borrow();
+    crate::content_security_policy::string_code_generation_disabled_message(
+        state
+            .content_security_policies
+            .iter()
+            .chain(&state.content_security_report_only_policies)
+            .map(String::as_str),
+    )
+}
+
 pub(crate) fn worker_allows_trusted_types_eval(scope: &mut v8::PinScope<'_, '_>) -> Option<bool> {
     Some(
         crate::content_security_policy::content_security_policy_allows_trusted_types_eval(
@@ -1043,12 +1058,12 @@ pub(super) fn worker_compilation_content_security_policy_violations(
         .collect()
 }
 
-/// 检查 Worker 里的字符串代码能否执行；被拦下时返回拦下它的那条策略原文，没有 Worker 状态时返回 `None`。
+/// 检查 Worker 里的字符串代码能否执行；没有 Worker 状态时返回 `None`。
 pub(crate) fn worker_check_eval_code_generation_by_csp(
     scope: &mut v8::PinScope<'_, '_>,
     allow_trusted_types_eval: bool,
     source: Option<&str>,
-) -> Option<Result<(), String>> {
+) -> Option<bool> {
     use crate::content_security_policy::ContentSecurityPolicyNonUrlKind;
     let kind = if allow_trusted_types_eval {
         ContentSecurityPolicyNonUrlKind::TrustedTypesEval
@@ -1060,19 +1075,19 @@ pub(crate) fn worker_check_eval_code_generation_by_csp(
 
 /// 检查 Worker 能否编译 WebAssembly 并派发违规事件；没有 Worker 状态时返回 `None`。
 pub(crate) fn worker_allows_wasm_code_generation_by_csp(scope: &mut v8::PinScope<'_, '_>) -> Option<bool> {
-    worker_check_compilation_by_csp(scope, crate::content_security_policy::ContentSecurityPolicyNonUrlKind::WasmEval, None).map(|result| result.is_ok())
+    worker_check_compilation_by_csp(scope, crate::content_security_policy::ContentSecurityPolicyNonUrlKind::WasmEval, None)
 }
 
 fn worker_check_compilation_by_csp(
     scope: &mut v8::PinScope<'_, '_>,
     kind: crate::content_security_policy::ContentSecurityPolicyNonUrlKind,
     source: Option<&str>,
-) -> Option<Result<(), String>> {
+) -> Option<bool> {
     let state = get_worker_state(scope)?;
     let (wake_tx, mut report_only_violations, mut enforce_violations) = {
         let state = state.borrow();
         let Some(protected_url) = state.current_script_url.as_ref() else {
-            return Some(Ok(()));
+            return Some(true);
         };
         (
             state.worker_wake_tx.clone(),
@@ -1106,7 +1121,7 @@ fn worker_check_compilation_by_csp(
             violation.column_number = column_number;
         }
     }
-    let result = enforce_violations.first().map_or(Ok(()), |violation| Err(violation.original_policy.clone()));
+    let allowed = enforce_violations.is_empty();
     for violation in report_only_violations.into_iter().chain(enforce_violations) {
         let _ = wake_tx.send(
             crate::worker::handle::WorkerMessage::DispatchContentSecurityPolicyViolation(Box::new(
@@ -1114,7 +1129,7 @@ fn worker_check_compilation_by_csp(
             )),
         );
     }
-    Some(result)
+    Some(allowed)
 }
 
 pub(in crate::worker) fn dispatch_worker_csp_violation_event_for_state<'s>(

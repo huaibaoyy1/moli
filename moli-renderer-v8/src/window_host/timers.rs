@@ -133,10 +133,14 @@ fn prepare_window_timer_handler<'s>(
         _ => ("Window setTimeout", "Failed to execute 'setTimeout' on 'Window'"),
     };
     let source = trusted_script_string_or_type_error(scope, value, requirements, sink, error_prefix)?;
+    // 空代码不建定时器，返回 0 且不占用编号。
+    if source.is_empty() {
+        return None;
+    }
     let host = unsafe { &mut *host_ptr };
     let allow_trusted_types_eval =
         requirements.is_enforced() && host.allows_trusted_types_eval(scope);
-    host.check_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(source.as_str())).is_ok()
+    host.check_eval_code_generation_by_csp(scope, allow_trusted_types_eval, Some(source.as_str()))
         .then_some(WindowTimerHandler::Source(source))
 }
 

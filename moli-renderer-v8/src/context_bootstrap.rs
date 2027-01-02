@@ -474,6 +474,7 @@ pub(crate) use self::streams::{
     prepare_readable_stream_transfer, prepare_transform_stream_transfer,
     prepare_writable_stream_transfer,
 };
+pub(crate) use self::chrome_runtime::install_deferred_chrome_app;
 pub(crate) use self::time_ranges::new_time_ranges_value;
 pub(crate) use self::dom_rect_list::new_dom_rect_list;
 #[cfg(test)]

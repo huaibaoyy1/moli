@@ -10,13 +10,18 @@ use super::{
 };
 use crate::{
     host::HostTimerOwner,
-    util::{context_host_ptr_from_global_bridge, throw_type_error, v8str},
+    util::{
+        context_host_ptr_from_global_bridge, get_private_value, set_private_value,
+        throw_type_error, v8str,
+    },
 };
 use anyhow::{Result, anyhow};
 use moli_webapi_declare::WebApiObject;
 
 const INSTALL_STATE_NOT_INSTALLED: &str = "not_installed";
 const RUNNING_STATE_CANNOT_RUN: &str = "cannot_run";
+/// 保存还没有 `app` 的 `chrome` 对象，等新文档提交时补上。
+const DEFERRED_CHROME_APP_SLOT: &str = "__moliDeferredChromeApp";
 
 #[derive(WebApiObject)]
 #[webapi(plain, data_properties, enumerable)]
@@ -68,7 +73,8 @@ struct ChromeAppDeclaration<'scope> {
     running_state: v8::Local<'scope, v8::Object>,
 }
 
-/// 为global所属原生Realm安装Chrome表面；scope须已绑定owner，返回安装结果，V8创建失败报错；JS URL出生的子Realm只安装计时接口。
+/// 为global所属原生Realm安装Chrome表面；scope须已绑定owner，返回安装结果，V8创建失败报错；有新文档待载入的子Realm先只安装计时接口，
+/// 文档提交时由 [`install_deferred_chrome_app`] 补上 `app`。
 pub(in crate::context_bootstrap) fn install_chrome_runtime_state<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
@@ -88,21 +94,58 @@ pub(in crate::context_bootstrap) fn install_chrome_runtime_state<'s>(
         .map(|handle| context_host_ptr_from_global_bridge(scope).is_some_and(|host| unsafe { &*host }.child_chrome_app_available(handle)))
         .unwrap_or(true);
     if app_available {
-        let install_state =
-            ChromeInstallStateDeclaration::new("disabled", "installed", INSTALL_STATE_NOT_INSTALLED)
-                .bind(scope)
-                .map_err(|error| anyhow!("failed to create chrome.app.InstallState: {error}"))?;
-        let running_state =
-            ChromeRunningStateDeclaration::new(RUNNING_STATE_CANNOT_RUN, "ready_to_run", "running")
-                .bind(scope)
-                .map_err(|error| anyhow!("failed to create chrome.app.RunningState: {error}"))?;
-        let app = ChromeAppDeclaration::new(install_state, running_state)
-            .bind(scope)
-            .map_err(|error| anyhow!("failed to create chrome.app: {error}"))?;
-
-        define_chrome_member(scope, chrome, "app", app.into())?;
+        install_chrome_app(scope, chrome)?;
+    } else {
+        set_private_value(scope, global, DEFERRED_CHROME_APP_SLOT, chrome.into());
     }
+    define_window_chrome(scope, global, chrome)
+}
 
+/// 子 Window 沿用初始空白页的 Realm 提交新文档时补上 `chrome.app`；已有 `app` 或 Realm 未推迟安装时不做任何事。
+///
+/// 与 Chrome 一致：`chrome` 仍是原来的对象；页面已把它删掉时新建一个只含 `app` 的，换成别的值时不动新值。
+pub(crate) fn install_deferred_chrome_app<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    global: v8::Local<'s, v8::Object>,
+) -> Result<()> {
+    let Some(chrome) = get_private_value(scope, global, DEFERRED_CHROME_APP_SLOT)
+        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    else {
+        return Ok(());
+    };
+    let undefined = v8::undefined(scope).into();
+    set_private_value(scope, global, DEFERRED_CHROME_APP_SLOT, undefined);
+    if global.has_own_property(scope, v8str(scope, "chrome").into()) == Some(false) {
+        let chrome = v8::Object::new(scope);
+        install_chrome_app(scope, chrome)?;
+        return define_window_chrome(scope, global, chrome);
+    }
+    install_chrome_app(scope, chrome)
+}
+
+fn install_chrome_app<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    chrome: v8::Local<'s, v8::Object>,
+) -> Result<()> {
+    let install_state =
+        ChromeInstallStateDeclaration::new("disabled", "installed", INSTALL_STATE_NOT_INSTALLED)
+            .bind(scope)
+            .map_err(|error| anyhow!("failed to create chrome.app.InstallState: {error}"))?;
+    let running_state =
+        ChromeRunningStateDeclaration::new(RUNNING_STATE_CANNOT_RUN, "ready_to_run", "running")
+            .bind(scope)
+            .map_err(|error| anyhow!("failed to create chrome.app.RunningState: {error}"))?;
+    let app = ChromeAppDeclaration::new(install_state, running_state)
+        .bind(scope)
+        .map_err(|error| anyhow!("failed to create chrome.app: {error}"))?;
+    define_chrome_member(scope, chrome, "app", app.into())
+}
+
+fn define_window_chrome<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    global: v8::Local<'s, v8::Object>,
+    chrome: v8::Local<'s, v8::Object>,
+) -> Result<()> {
     global
         .define_own_property(
             scope,

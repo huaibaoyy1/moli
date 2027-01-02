@@ -474,7 +474,10 @@ impl JsContextHost {
                         }),
                         name,
                         id: id.filter(|value| !value.is_empty()),
-                        chrome_app_available: existing.as_ref().map(|entry| entry.chrome_app_available).unwrap_or(!matches!(&attribute_bootstrap, ChildBrowsingContextBootstrap::Url(url) if url.scheme() == "javascript")),
+                        chrome_app: existing.as_ref().map_or_else(
+                            || ChildChromeApp::for_initial_bootstrap(&attribute_bootstrap),
+                            |entry| entry.chrome_app,
+                        ),
                         attribute_bootstrap,
                         pending_attribute_bootstrap_commit,
                         pending_live_navigation: existing.as_ref().and_then(|entry| {

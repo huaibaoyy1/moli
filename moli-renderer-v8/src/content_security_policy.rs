@@ -1211,6 +1211,29 @@ fn policy_allows_trusted_types_eval(policy: &str) -> bool {
         })
 }
 
+/// 字符串代码被拦下时 `EvalError` 的文字；没有策略限制它时返回 None。
+///
+/// 与 Chrome 一致：取第一条不允许字符串代码的策略，与实际被哪条拦下无关。`policies` 先放强制执行的，再放仅报告的。
+pub(crate) fn string_code_generation_disabled_message<'a>(
+    policies: impl IntoIterator<Item = &'a str>,
+) -> Option<String> {
+    policies.into_iter().find_map(|policy| {
+        let directives = parsed_directives(policy);
+        let blocked_by_script_src = [SCRIPT_SRC, DEFAULT_SRC]
+            .into_iter()
+            .find_map(|name| directive_source_list(&directives, name))
+            .is_some_and(|sources| {
+                !sources.iter().any(|source| csp_keyword_eq(source, "unsafe-eval"))
+            });
+        if blocked_by_script_src {
+            return Some(eval_blocked_message(policy));
+        }
+        policy_requires_trusted_types_for_script(policy).then(|| {
+            "Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.".to_owned()
+        })
+    })
+}
+
 /// 指令允许该名字，且不是未经 `'allow-duplicates'` 许可的重名时返回 true；没有 `trusted-types` 指令时不限制。
 /// 默认策略即使写了 `allow-duplicates` 也不能重复创建。
 fn policy_allows_trusted_type_policy_creation(policy: &str, policy_name: &str, duplicate: bool) -> bool {
@@ -1305,7 +1328,7 @@ fn effective_source_list_with_directive(
 }
 
 /// 字符串代码被 `policy` 拦下时的报错文字，与 Chrome 一致：末尾带引号、句点和换行。
-pub(crate) fn eval_blocked_message(policy: &str) -> String {
+fn eval_blocked_message(policy: &str) -> String {
     let directives = parsed_directives(policy);
     let directive = [SCRIPT_SRC, DEFAULT_SRC]
         .into_iter()

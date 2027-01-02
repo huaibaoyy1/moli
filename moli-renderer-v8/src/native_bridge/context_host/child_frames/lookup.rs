@@ -5,7 +5,37 @@ use std::collections::HashSet;
 impl JsContextHost {
     /// 读取原生Window出生资格；handle是可信子frame句柄，返回是否安装app，无错误；不读可变DOM属性，缺owner时拒绝安装。
     pub(crate) fn child_chrome_app_available(&self, handle: DomHandle) -> bool {
-        self.child_browsing_contexts.get(&handle).is_some_and(|entry| entry.chrome_app_available)
+        self.child_browsing_contexts.get(&handle).is_some_and(|entry| entry.chrome_app == ChildChromeApp::Available)
+    }
+
+    /// 新文档提交后让子 Window 有 `chrome.app`；须在新文档的脚本运行之前调用。
+    pub(in crate::native_bridge::context_host) fn reveal_child_chrome_app_after_document_commit(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        handle: DomHandle,
+    ) {
+        let Some(entry) = self.child_browsing_contexts.get_mut(&handle) else {
+            return;
+        };
+        if entry.chrome_app != ChildChromeApp::AfterDocumentCommit {
+            return;
+        }
+        entry.chrome_app = ChildChromeApp::Available;
+        // 还没有 Realm 时不用补，之后创建时会直接带上。
+        let owner = crate::native_bridge::OwnerDispatchScope::Child(handle);
+        let Some((_, context)) = self
+            .current_window_execution_context_owner(owner)
+            .and_then(|window| self.window_execution_context(scope, window, owner))
+        else {
+            return;
+        };
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let global = context.global(scope);
+        if let Err(error) =
+            crate::context_bootstrap::install_deferred_chrome_app(scope, global)
+        {
+            tracing::warn!(?handle, %error, "failed to install chrome.app for a committed child document");
+        }
     }
 
     #[cfg(test)]
