@@ -1,0 +1,18 @@
+{
+ "同源": "BackCompat,源/p?a=1,208 父看 BackCompat",
+ "跨源": "BackCompat,源/,208 父看 undefined",
+ "srcdoc": "CSS1Compat,源/,208 父看 CSS1Compat",
+ "srcdoc后设": "CSS1Compat,源/,208 父看 CSS1Compat",
+ "srcdoc doctype": "CSS1Compat,源/,208 父看 CSS1Compat",
+ "srcdoc 怪异doctype": "CSS1Compat,源/,208 父看 CSS1Compat",
+ "空白写入": "BackCompat,源/p?a=1,208 父看 BackCompat",
+ "空白写入 doctype": "CSS1Compat,源/p?a=1,208 父看 CSS1Compat",
+ "空白 src写入": "BackCompat,源/p?a=1,208 父看 BackCompat",
+ "data": "BackCompat,æº/,210 父看 undefined",
+ "blob": "BackCompat,源/p?a=1,208 父看 BackCompat",
+ "js": "BackCompat,,208 父看 BackCompat",
+ "写入 no-referrer": "BackCompat,源/p?a=1,208 父看 BackCompat",
+ "srcdoc no-referrer": "CSS1Compat,,208 父看 CSS1Compat",
+ "srcdoc 里 srcdoc": "CSS1Compat,源/,208 父看 CSS1Compat",
+ "空白不写": "BackCompat,源/p?a=1"
+}

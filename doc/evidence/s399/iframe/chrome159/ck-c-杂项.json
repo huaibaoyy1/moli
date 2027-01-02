@@ -1,0 +1,25 @@
+{
+ "杂项": {
+  "srcdoc 设 domain 后 同源": "[object HTMLDocument]",
+  "srcdoc 设 domain 后 blob": "[object HTMLDocument]",
+  "主页设 domain 后 同源": "[object HTMLDocument]",
+  "子页也设后": "[object HTMLDocument]",
+  "消息": [
+   "同转跨2 来源 http://127.0.0.1:34413/",
+   "跨转同2 来源 http://127.0.0.1:34413/",
+   "跨转跨2 来源 http://127.0.0.1:34413/"
+  ]
+ },
+ "请求头": [
+  "csp跨源 referer=http://甲/ sec-required-csp=script-src 'self' origin=— sec-fetch-site=same-site",
+  "csp同源 referer=http://甲/misc sec-required-csp=script-src 'self' origin=— sec-fetch-site=same-origin",
+  "同转跨 referer=http://甲/misc sec-required-csp=— origin=— sec-fetch-site=same-origin",
+  "同转跨2 referer=http://甲/ sec-required-csp=— origin=— sec-fetch-site=same-site",
+  "跨转同 referer=http://甲/ sec-required-csp=— origin=— sec-fetch-site=same-site",
+  "跨转同2 referer=http://甲/ sec-required-csp=— origin=— sec-fetch-site=same-site",
+  "跨转跨 referer=http://甲/ sec-required-csp=— origin=— sec-fetch-site=same-site",
+  "跨转跨2 referer=http://甲/ sec-required-csp=— origin=— sec-fetch-site=same-site",
+  "不限 referer=http://甲/misc sec-required-csp=— origin=— sec-fetch-site=same-origin",
+  "不限2 referer=http://甲/misc sec-required-csp=— origin=— sec-fetch-site=same-site"
+ ]
+}

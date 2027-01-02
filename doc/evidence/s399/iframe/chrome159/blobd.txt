@@ -1,0 +1,27 @@
+响应头 无 {
+ "同源": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "blob": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "srcdoc": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "空白写入": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "js": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "blob在srcdoc": "中 127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "沙箱blob": "SecurityError,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]"
+}
+响应头 ?0 {
+ "同源": "127.0.0.1,隔离false,SecurityError,null 父看子null",
+ "blob": "127.0.0.1,隔离false,SecurityError,null 父看子null",
+ "srcdoc": "127.0.0.1,隔离false,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "空白写入": "127.0.0.1,隔离false,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "js": "127.0.0.1,隔离false,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "blob在srcdoc": "中 127.0.0.1,éš”ç¦»false,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "沙箱blob": "SecurityError,éš”ç¦»false,[object HTMLDocument],null 父看子null"
+}
+响应头 ?1 {
+ "同源": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "blob": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "srcdoc": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "空白写入": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "js": "127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "blob在srcdoc": "中 127.0.0.1,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]",
+ "沙箱blob": "SecurityError,隔离true,[object HTMLDocument],[object HTMLIFrameElement] 父看子[object HTMLDocument]"
+}

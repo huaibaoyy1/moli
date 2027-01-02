@@ -1,0 +1,12 @@
+无CSP 顶层 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1
+无CSP 子框架 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1
+无CSP srcdoc 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1
+frame-src 'none'; script-src 'unsafe-inline' 顶层 404模块 error | 外部模块 error | 普通脚本 error | 正常框架 load 1
+frame-src 'none'; script-src 'unsafe-inline' 子框架 404模块 error | 外部模块 error | 普通脚本 error | 正常框架 load 1
+frame-src 'none'; script-src 'unsafe-inline' srcdoc 404模块 error | 外部模块 error | 普通脚本 error | 正常框架 load 1
+frame-src 'none' 顶层 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1
+frame-src 'none' 子框架 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1
+frame-src 'none' srcdoc 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1
+child-src 'none' 顶层 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1
+child-src 'none' 子框架 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1
+child-src 'none' srcdoc 404模块 error | 外部模块 load 1 | 普通脚本 load 1 | 正常框架 load 1

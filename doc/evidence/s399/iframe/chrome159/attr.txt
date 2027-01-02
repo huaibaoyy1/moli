@@ -1,0 +1,11 @@
+img 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/p never=无 NO-REFERRER=无  no-referrer=/ bad=/
+imgHTML 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/p never=无 NO-REFERRER=无  no-referrer=/ bad=/
+script 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/ never=/ NO-REFERRER=无  no-referrer=/ bad=/
+link 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/ never=/ NO-REFERRER=无  no-referrer=/ bad=/
+iframe 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/p never=无 NO-REFERRER=无  no-referrer=/ bad=/
+preload 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/ never=/ NO-REFERRER=无  no-referrer=/ bad=/
+modpre 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/ never=/ NO-REFERRER=无  no-referrer=/ bad=/
+scriptHTML 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/ never=/ NO-REFERRER=无  no-referrer=/ bad=/
+linkHTML 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/ never=/ NO-REFERRER=无  no-referrer=/ bad=/
+srcset 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/p never=无 NO-REFERRER=无  no-referrer=/ bad=/
+new Image 空=/ no-referrer=无 unsafe-url=/p origin=/ always=/p never=无 NO-REFERRER=无  no-referrer=/ bad=/

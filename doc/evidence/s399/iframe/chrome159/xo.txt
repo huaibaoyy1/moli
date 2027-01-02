@@ -1,0 +1,8 @@
+iframe src 晚取 null | SecurityError | null | SecurityError
+object data 晚取 null | SecurityError | null | SecurityError
+embed src 晚取 undefined | undefined | null | SecurityError
+frame 晚取 null | SecurityError | undefined | SecurityError
+iframe src 早取过 null | SecurityError | null | SecurityError
+object data 早取过 null | SecurityError | null | SecurityError
+embed src 早取过 undefined | undefined | null | SecurityError
+frame 早取过 null | SecurityError | undefined | SecurityError

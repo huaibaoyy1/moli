@@ -1,0 +1,87 @@
+## frame-src 'none' {
+ "违规": [
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1",
+  "frame-src ",
+  "frame-src blob",
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1/e"
+ ],
+ "iframe": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度1",
+ "外站": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度2",
+ "data": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度3",
+ "blob": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度4",
+ "srcdoc": "同步 about:blank,about:blank | 后 about:srcdoc,about:srcdoc load1 error0 长度5",
+ "blank": "同步 about:blank,about:blank | 后 about:blank,about:blank load1 error0 长度6",
+ "js": "同步 about:blank,about:blank | 后 about:blank,about:blank load1 error0 长度7",
+ "先空后导航": "同步 about:blank,about:blank | 后 null,SecurityError load2 error0 长度8",
+ "先空后location": "同步 about:blank,about:blank | 后 null,SecurityError load2 error0 长度9",
+ "object": "同步 about:blank,about:blank | 后 null,null load0 error1 长度9",
+ "embed": "同步 undefined,undefined | 后 undefined,undefined load1 error0 长度10",
+ "被拦后改空": "同步 about:blank,about:blank | 后 about:blank,about:blank load2 error0 长度11"
+}
+## frame-src 'self' {
+ "iframe": "同步 about:blank,about:blank | 后 http://H/e,http://H/e load1 error0 长度1",
+ "违规": [
+  "frame-src http://127.0.0.1",
+  "frame-src ",
+  "frame-src blob"
+ ],
+ "外站": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度2",
+ "data": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度3",
+ "blob": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度4",
+ "srcdoc": "同步 about:blank,about:blank | 后 about:srcdoc,about:srcdoc load1 error0 长度5",
+ "blank": "同步 about:blank,about:blank | 后 about:blank,about:blank load1 error0 长度6",
+ "js": "同步 about:blank,about:blank | 后 about:blank,about:blank load1 error0 长度7",
+ "先空后导航": "同步 about:blank,about:blank | 后 http://H/e,http://H/e load2 error0 长度8",
+ "先空后location": "同步 about:blank,about:blank | 后 http://H/e,http://H/e load2 error0 长度9",
+ "object": "同步 about:blank,about:blank | 后 http://H/e,http://H/e load1 error0 长度10",
+ "embed": "同步 undefined,undefined | 后 undefined,undefined load1 error0 长度11",
+ "被拦后改空": "同步 about:blank,about:blank | 后 about:blank,about:blank load2 error0 长度12"
+}
+## object-src 'none' {
+ "iframe": "同步 about:blank,about:blank | 后 http://H/e,http://H/e load1 error0 长度1",
+ "外站": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度2",
+ "data": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度3",
+ "blob": "同步 about:blank,about:blank | 后 blob:X,blob:X load1 error0 长度4",
+ "srcdoc": "同步 about:blank,about:blank | 后 about:srcdoc,about:srcdoc load1 error0 长度5",
+ "blank": "同步 about:blank,about:blank | 后 about:blank,about:blank load1 error0 长度6",
+ "js": "同步 about:blank,about:blank | 后 about:blank,about:blank load1 error0 长度7",
+ "先空后导航": "同步 about:blank,about:blank | 后 http://H/e,http://H/e load2 error0 长度8",
+ "先空后location": "同步 about:blank,about:blank | 后 http://H/e,http://H/e load2 error0 长度9",
+ "违规": [
+  "object-src http://127.0.0.1/e",
+  "object-src http://127.0.0.1/e"
+ ],
+ "object": "同步 null,null | 后 null,null load0 error1 长度9",
+ "embed": "同步 undefined,undefined | 后 undefined,undefined load0 error0 长度9",
+ "被拦后改空": "同步 about:blank,about:blank | 后 about:blank,about:blank load2 error0 长度10"
+}
+## frame-src 'none'; report-only {
+ "违规": [
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1",
+  "frame-src ",
+  "frame-src blob",
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1/e",
+  "frame-src http://127.0.0.1/e"
+ ],
+ "iframe": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度1",
+ "外站": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度2",
+ "data": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度3",
+ "blob": "同步 about:blank,about:blank | 后 null,SecurityError load1 error0 长度4",
+ "srcdoc": "同步 about:blank,about:blank | 后 about:srcdoc,about:srcdoc load1 error0 长度5",
+ "blank": "同步 about:blank,about:blank | 后 about:blank,about:blank load1 error0 长度6",
+ "js": "同步 about:blank,about:blank | 后 about:blank,about:blank load1 error0 长度7",
+ "先空后导航": "同步 about:blank,about:blank | 后 null,SecurityError load2 error0 长度8",
+ "先空后location": "同步 about:blank,about:blank | 后 null,SecurityError load2 error0 长度9",
+ "object": "同步 about:blank,about:blank | 后 null,null load0 error1 长度9",
+ "embed": "同步 undefined,undefined | 后 undefined,undefined load1 error0 长度10",
+ "被拦后改空": "同步 about:blank,about:blank | 后 about:blank,about:blank load2 error0 长度11"
+}

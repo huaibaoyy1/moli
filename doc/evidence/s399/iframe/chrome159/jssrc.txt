@@ -1,0 +1,14 @@
+{
+ "同源 src属性": "执行1 load2 内容 新内容",
+ "同源 setAttribute": "执行1 load2 内容 新内容",
+ "同源 open": "执行1 load2 内容 新内容",
+ "同源 链接": "执行1 load2 内容 新内容",
+ "跨源 src属性": "执行0 load1 内容 null",
+ "跨源 setAttribute": "执行0 load1 内容 null",
+ "跨源 open": "执行0 load1 内容 null",
+ "跨源 链接": "执行0 load1 内容 null",
+ "data src属性": "执行0 load1 内容 null",
+ "data setAttribute": "执行0 load1 内容 null",
+ "data open": "执行0 load1 内容 null",
+ "data 链接": "执行0 load1 内容 null"
+}

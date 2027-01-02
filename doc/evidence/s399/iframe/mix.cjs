@@ -1,0 +1,10 @@
+// 无 CSP 的框架先加载图片，带 img-src 'none' 的框架再用同一张图，应报 error
+const http=require('http');const [,,eng,bin]=process.argv;const L=require('../../../../scripts/chrome-diff/launch.cjs');
+const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
+(async()=>{let done;const b=await L.launch(eng,bin);
+for(const how of ['先后','同时'])for(const kind of ['img','主文档先载'])for(const mode of ['meta','header']){
+const e=new Promise(r=>done=r);const s=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');if(u.pathname==='/done'){let b='';q.on('data',c=>b+=c).on('end',()=>{r.end();done(b)});return}if(u.pathname==='/i.png'){r.setHeader('content-type','image/png');r.setHeader('cache-control','max-age=600');return setTimeout(()=>r.end(PNG),100)}r.setHeader('content-type','text/html;charset=utf-8');
+if(u.pathname==='/c'){const c=+u.searchParams.get('csp');if(c&&mode==='header')r.setHeader('content-security-policy',"img-src 'none'");return r.end((c&&mode==='meta'?`<meta http-equiv=Content-Security-Policy content="img-src 'none'">`:'')+`<body><script>const d=document.createElement('img');d.src='/i.png';d.onload=()=>parent.postMessage([${c},'load'],'*');d.onerror=()=>parent.postMessage([${c},'error'],'*');document.body.append(d)</script>`)}if(u.pathname!=='/p')return r.end('');
+r.end(`<body><script>const o={};onmessage=e=>{const k=(e.data[0]?'有CSP ':'无CSP ')+e.data[1];o[k]=(o[k]||0)+1};const W=m=>new Promise(r=>setTimeout(r,m));const add=c=>{const f=document.createElement('iframe');f.src='/c?csp='+c;document.body.append(f)};(async()=>{${kind==='img'?'':`await new Promise(r=>{const i=new Image();i.onload=r;i.src='/i.png'});`}for(let i=0;i<6;i++){add(0);add(1);${how==='先后'?'await W(200);':''}}await W(900);fetch('/done',{method:'POST',body:JSON.stringify(o)})})()</script>`)});
+await new Promise(r=>s.listen(0,'127.0.0.1',r));await b.open('http://127.0.0.1:'+s.address().port+'/p');console.log(how,kind,mode,await Promise.race([e,new Promise(r=>setTimeout(r,6000,'超时'))]))}
+await b.close();process.exit()})()
