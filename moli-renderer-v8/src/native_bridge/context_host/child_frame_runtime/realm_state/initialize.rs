@@ -50,7 +50,7 @@ pub(in crate::native_bridge::context_host::child_frame_runtime) fn initialize_ch
         bind_window_navigator_identity_seed(scope, global, &identity)?;
     }
     bind_window_name(scope, global, &snapshot.window_name);
-    bind_frame_element(host, scope, global, init.handle);
+    bind_frame_element(host, scope, global, init.handle, init.world.is_default());
     bind_navigation(scope, global, &snapshot)?;
     set_window_origin_runtime_state(scope, global, &snapshot.origin)?;
     bind_window_performance_seed(
@@ -111,7 +111,7 @@ pub(in crate::native_bridge::context_host::child_frame_runtime) fn rebind_child_
 
     rebind_child_window_document_environment(scope, global, rebind.handle)?;
     bind_window_name(scope, global, &snapshot.window_name);
-    bind_frame_element(host, scope, global, rebind.handle);
+    bind_frame_element(host, scope, global, rebind.handle, false);
     bind_navigation(scope, global, &snapshot)?;
     set_window_origin_runtime_state(scope, global, &snapshot.origin)?;
     bind_window_performance_seed(
@@ -177,19 +177,45 @@ fn bind_window_name(
     }
 }
 
+/// 记录 `window.frameElement`。
+///
+/// 页面脚本可能还没取过这个元素，此处就是它的 JS 对象第一次创建。默认环境下必须在元素所在文档的
+/// 环境里创建：建在子框架里会让父页拿到子框架原型的元素，还会以子框架身份通过 `contentDocument`
+/// 的同源检查。
 fn bind_frame_element<'s>(
     host: &mut JsContextHost,
     scope: &mut v8::PinScope<'s, '_>,
     global: v8::Local<'s, v8::Object>,
     handle: crate::document_runtime::DomHandle,
+    default_world: bool,
 ) {
+    let context = if default_world {
+        let owner_scope = host
+            .owner_dispatch_scope_for_node(handle)
+            .unwrap_or(OwnerDispatchScope::Top);
+        let Some((_, context)) = host
+            .current_window_execution_context_owner(owner_scope)
+            .and_then(|owner| host.window_execution_context(scope, owner, owner_scope))
+        else {
+            return;
+        };
+        context
+    } else {
+        scope.get_current_context()
+    };
     let host_ptr = host as *mut JsContextHost;
-    if let Some(frame_element) = host
-        .native_bridge_mut()
-        .wrap_handle(scope, host_ptr, handle)
-        .map(Into::into)
-    {
-        set_private_value(scope, global, "__moliWindowFrameElement", frame_element);
+    let frame_element = {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        host.native_bridge_mut()
+            .wrap_handle(scope, host_ptr, handle)
+    };
+    if let Some(frame_element) = frame_element {
+        set_private_value(
+            scope,
+            global,
+            "__moliWindowFrameElement",
+            frame_element.into(),
+        );
     }
 }
 

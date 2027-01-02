@@ -1203,6 +1203,20 @@ async fn child_document_open_nested_frame_uses_inherited_frame_src_policy() {
         "null",
         "a frame blocked by frame-src shows a cross-origin error page"
     );
+    assert_eq!(
+        vm.eval(
+            r#"
+(() => {
+  const owner = document.getElementById("csp-owner").contentWindow;
+  const nested = owner.document.querySelector("iframe");
+  return [nested instanceof owner.HTMLIFrameElement, nested.constructor === owner.HTMLIFrameElement].join("|");
+})()
+"#,
+        )
+        .expect("nested frame element realm should be observable"),
+        "true|true",
+        "an iframe element first materialized by its child Window belongs to its own document realm"
+    );
 }
 #[tokio::test]
 async fn child_document_write_inline_classic_obeys_inherited_response_csp() {

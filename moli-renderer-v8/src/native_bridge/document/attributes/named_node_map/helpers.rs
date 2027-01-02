@@ -215,6 +215,11 @@ fn indexed_attribute_object<'s>(
         set_attr_cache_entry(scope, cache, &namespace_key, attr);
         return Some(attr);
     }
+    // 其他同源框架的脚本也会读到这里，Attr 仍要建在元素自己的环境里。
+    let context = element
+        .get_creation_context(scope)
+        .unwrap_or_else(|| scope.get_current_context());
+    let scope = &mut v8::ContextScope::new(scope, context);
     let attr = new_attr_object(
         scope,
         &attribute.name,
