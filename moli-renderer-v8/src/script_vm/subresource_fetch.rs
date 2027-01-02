@@ -419,9 +419,9 @@ fn enter_subresource_owner_async_scope<'s>(
     }
 }
 
-/// Leave the Window attribution installed until the selected resource task's
-/// checkpoint. Promise reactions created by Fetch/XHR completion must observe
-/// the same child or popup Window as the body that settled them.
+/// Leave the Window attribution installed until the selected resource task reaches
+/// its checkpoint, where a child marker is removed before any reaction runs:
+/// child reactions are identified by their own realm, popup reactions by the marker.
 fn defer_subresource_owner_async_scope<'s>(
     context_host: &Rc<RefCell<JsContextHost>>,
     scope: &mut v8::PinScope<'s, '_>,
@@ -433,7 +433,7 @@ fn defer_subresource_owner_async_scope<'s>(
             crate::native_bridge::defer_active_child_window_restore(scope, previous);
             context_host
                 .borrow_mut()
-                .defer_child_subresource_request_scope_pop_after_microtasks();
+                .defer_child_subresource_request_scope_pop_until_checkpoint();
         }
         (OwnerDispatchScope::LightweightPopup(_), Some(previous)) => {
             crate::native_bridge::defer_active_lightweight_popup_restore(scope, previous);

@@ -251,7 +251,7 @@ impl JsContextHost {
         }
     }
 
-    pub(crate) fn defer_active_child_window_restore_after_microtasks(
+    pub(crate) fn defer_active_child_window_restore_until_checkpoint(
         &mut self,
         previous: Option<DomHandle>,
     ) {

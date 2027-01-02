@@ -4,8 +4,17 @@ use crate::{
     util::{context_host_ptr_from_global_bridge, get_private_value, set_private_value},
 };
 
+/// 当前代码代表的子框架：宿主代子框架执行时看临时标记，子框架自己的代码看所在 Realm 的登记身份。
 pub(crate) fn active_child_window_handle(scope: &mut v8::PinScope<'_, '_>) -> Option<DomHandle> {
-    child_window_handle_from_slot(scope, ACTIVE_CHILD_WINDOW_HANDLE_SLOT)
+    child_window_handle_from_slot(scope, ACTIVE_CHILD_WINDOW_HANDLE_SLOT).or_else(|| {
+        let context = scope.get_current_context();
+        let host = crate::util::context_host_ptr_from_context_slot(context)?;
+        // SAFETY: 宿主指针由当前 Realm 持有，在本次调用内有效且只读。
+        let host = unsafe { &*host };
+        host.window_execution_context_identity_for_access_check(context)
+            .filter(|identity| host.window_execution_context_identity_is_current(*identity))
+            .and_then(|identity| identity.dispatch_scope().child_window())
+    })
 }
 
 pub(crate) fn entered_child_window_handle(scope: &mut v8::PinScope<'_, '_>) -> Option<DomHandle> {
@@ -43,7 +52,7 @@ pub(crate) fn defer_active_child_window_restore<'s>(
         restore_active_child_window_scope(scope, previous);
         return;
     };
-    unsafe { &mut *host_ptr }.defer_active_child_window_restore_after_microtasks(previous_handle);
+    unsafe { &mut *host_ptr }.defer_active_child_window_restore_until_checkpoint(previous_handle);
 }
 
 pub(crate) fn restore_deferred_active_child_window_scope_if_present(

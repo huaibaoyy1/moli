@@ -207,10 +207,10 @@ impl JsContextHost {
     }
 
     /// Keep the request-attribution stack aligned with the active child
-    /// Window marker until the selected resource task's microtasks have run.
+    /// Window marker until the selected resource task reaches its checkpoint.
     /// Only one selected task can be between body and checkpoint on this
     /// owner-local lane.
-    pub(crate) fn defer_child_subresource_request_scope_pop_after_microtasks(&mut self) {
+    pub(crate) fn defer_child_subresource_request_scope_pop_until_checkpoint(&mut self) {
         assert!(
             !self.pending_child_subresource_request_scope_pop,
             "a second child subresource body cannot precede the selected task checkpoint"
@@ -218,8 +218,8 @@ impl JsContextHost {
         self.pending_child_subresource_request_scope_pop = true;
     }
 
-    /// Consume the deferred request-attribution scope after the task-end
-    /// checkpoint. Returns whether a scope was restored.
+    /// Consume the deferred request-attribution scope before the task-end
+    /// checkpoint runs reactions. Returns whether a scope was restored.
     pub(crate) fn finish_deferred_child_subresource_request_scope_pop(&mut self) -> bool {
         if !std::mem::take(&mut self.pending_child_subresource_request_scope_pop) {
             return false;
