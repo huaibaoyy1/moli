@@ -1304,3 +1304,16 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 还原复现：重度混淆脚本还原 154 步、缺失 0 步，原脚本与还原脚本在 Chrome 156 中画布、文字宽度、SHA-256 相同。
 - `sdk-0.1.3`：构建自 `54d63707e3`（run 52593385568）。linux-arm64 重跑验收通过：7 种未捕获报错与 Chrome 156 逐字相同，与 0.1.2 对照约 3.4 万项无差异，10 套回归脚本通过。linux-x64 与 Windows SDK 通过冒烟测试，Windows 开发版三档日志检查通过。
 - 注意：带日志 V8 的产物只保留 90 天，过期后开发版构建会报错并提示重编；正式包不依赖它。
+
+## S398 页面 WebSocket 改用 wreq，移除 curl（arm64 已验收，待用户决定三平台与发布，2027-01-02 用户批准）
+
+- 原因：网页请求早已走 wreq，只有页面 WebSocket 还用 curl，TLS 指纹与 Chrome 完全不同。
+- 已完成：`moli-fetch/src/wreq_transport/websocket.rs` 负责握手，`moli-websocket/src/frames.rs` 自写帧编解码；删除 `moli-curl` 包和 `curl`、`curl-sys`、`libnghttp2-sys` 等依赖；流式响应不再套 curl 的 `Easy2` 容器。
+- 正式包：run 53228314733（arm64）。此后的提交只删未使用代码、改测试与文档。
+- TLS：与 Chrome 156.0.8078.80 的 ClientHello 比对 4 次，套件与扩展 0 差异，不再发送 17613。
+- 黑盒：`scripts/websocket-regression.cjs` 19 项在新包和 `sdk-0.1.3` 上都通过（收发长度、分片、背压、畸形帧、握手被拒、代理、证书校验、关页断开）。
+- 稳定性：4000 次开关后描述符和线程数回到起点，内存与 0.1.3 相同；占用 1500 个描述符后仍能连接。
+- 旧回归：10 套通过；与 0.1.3 对照约 3.4 万项，除随机值外无差异。
+- 网络单测：`moli-websocket` 78 条全过；`moli-fetch` 387 条通过，17 条失败，改动前就失败，见 [DEBT.md](DEBT.md)。
+- 恢复条件：用户同意后 `platforms=all` 编译，再合并、发布。
+

@@ -1,5 +1,26 @@
 # Moli 更新与维护记录
 
+## 2027-01-02 / S398 WebSocket 指纹对齐 Chrome，移除 curl（arm64 SDK 已验收）
+
+**变化**
+
+- 页面和 Worker 的 `wss://` 与 Chrome 156 的 TLS 指纹一致，跟随 `emulation` 选择的套件。以前由 curl 发出，和 Chrome 完全不同。
+- 握手头的顺序、大小写与 Chrome 一致，补上 `Pragma`、`Cache-Control`、`Accept-Encoding`、`Accept-Language`。
+- 用调试协议中途覆盖 UA 后，页面里的 WebSocket 也改用覆盖值（按代码核对，未实测）。
+- 移除 curl 及其依赖，arm64 库小约 1.5 MB。
+
+**对现有脚本的影响**
+
+- 公开配置、API 与 ABI 没有变化。
+- WebSocket 的客户端证书只接受与网页请求相同的格式：PEM 证书加 PKCS#8 私钥，或 PKCS#12。合并成一个文件的 PEM、DER 和加密的 PEM 私钥不再可用；网页请求本来就不支持这些格式。
+- 调试协议里 WebSocket 握手请求头的名字改为真实大小写。
+
+**已知差异**：不声明 `permessage-deflate`，见 [DEBT.md](../../PLAN/DEBT.md)。
+
+**回归脚本**：`node scripts/websocket-regression.cjs <SDK目录> [<CA> <证书> <私钥>]`。
+
+**验收**：见 [EXECUTION_PLAN.md](../../PLAN/EXECUTION_PLAN.md) 的 S398。
+
 ## 2026-12-29 / S397 开发版完整日志、与 Chrome 比对和还原（arm64 SDK 与 Windows 开发版已验收）
 
 **修复（影响正式包）**
