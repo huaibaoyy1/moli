@@ -1058,9 +1058,9 @@ mod tests {
         let (mut collector, _body_rx) =
             raw_streaming_collector_with_headers(cancel_handle.clone(), &["Content-Length: 4"]);
 
-        assert_eq!(collector.write(b"abc").unwrap(), 3);
+        assert!(collector.write(b"abc"));
         assert!(!cancel_handle.response_completion_is_committed());
-        assert_eq!(collector.write(b"d").unwrap(), 1);
+        assert!(collector.write(b"d"));
         assert!(cancel_handle.response_completion_is_committed());
     }
 
@@ -1074,7 +1074,7 @@ mod tests {
             let (mut collector, _body_rx) =
                 raw_streaming_collector_with_headers(cancel_handle.clone(), &headers);
 
-            assert_eq!(collector.write(b"body").unwrap(), 4);
+            assert!(collector.write(b"body"));
             assert!(!cancel_handle.response_completion_is_committed());
         }
     }

@@ -2342,7 +2342,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d52f4c29e2a68ac30c9087e1b772dc9f44a2b66ed44edf2266cf2be9b03dafc1"
 dependencies = [
  "cc",
- "libc",
  "pkg-config",
  "vcpkg",
 ]

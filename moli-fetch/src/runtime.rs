@@ -2814,6 +2814,7 @@ fn wreq_request_headers_for_observation(
 
 #[cfg(test)]
 mod tests {
+    use crate::blocking::ResponseSink;
     use super::*;
     use crate::ScriptFetchRequestMetadata;
     use moli_cookie_jar::new_shared_browser_cookie_store;
