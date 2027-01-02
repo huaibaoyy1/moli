@@ -9,6 +9,8 @@
 - 修掉两类卡死（载入期间点锚点、跳 `mailto:`）和一处进程崩溃（Trusted Types 加 `document.domain`）。
 - 跨源 iframe 的 `contentDocument` 不再能读到对方内容；`iframe instanceof Node` 等判断恢复正常。
 - `document.domain` 与 `originAgentCluster` 按 Chrome 的规则生效。
+- `eval`、`Function` 被拦时的报错文字与 Chrome 一致；`default` 策略自己抛的错误不再漏给网页。
+- `contentWindow.chrome.app` 在新页面载入时才出现；`setTimeout('')` 返回 0，不建定时器。
 
 **对现有脚本的影响**
 

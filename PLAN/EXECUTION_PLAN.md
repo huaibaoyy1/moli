@@ -1327,7 +1327,7 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 证据：`doc/evidence/s399/full/`，含 Chrome 159 样本，修复后直接比对，不必重新下载 Chrome。
 - 补查：90 格策略交叉表、70 格设置交叉表、850 个漏跑的 WPT 用例，数据在 `doc/evidence/s399/`。WPT 重跑工具：`scripts/wpt-chrome/run.cjs`。
 
-**修复**（arm64 已验收，提交 `2879c36fff`；三平台编译与合并待用户同意）
+**修复**（arm64 已验收，提交 `bd1bf02d30`；三平台编译与合并待用户同意）
 
 | 内容 | 主要提交 |
 | --- | --- |
@@ -1337,10 +1337,12 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 | `Referer`、`document.referrer`、cookie、`srcdoc` 标准模式 | `a05c6d0af8`、`a23ede8a9c`、`0ac87589c5` |
 | 元素归属、跨源 `contentDocument` 泄漏 | `21e264510c` |
 | Trusted Types 按节点所在文档检查 | `2879c36fff` |
+| `eval` 报错文字、默认策略缺回调、空定时器、`chrome.app` 出现时机 | `134beefb89`、`d01dc64fe1`、`bd1bf02d30` |
 
-- 单测：全量通过（Actions 53271460730）；网络包 `moli-cookie-jar` 171 项全过，`moli-fetch` 仍只有改动前就有的 17 条失败。
-- WPT：三组 1459 个用例全过数 873 → 1073，无退步、崩溃、卡死。
+- 单测：全量通过（Actions 53282792775）；网络包 `moli-cookie-jar` 171 项全过，`moli-fetch` 仍只有改动前就有的 17 条失败。
+- WPT：三组 1459 个用例全过数 873 → 1074，无退步、崩溃、卡死。
 - 与 Chrome 159 对照（修复前 → 后的不同项）：`srcdoc` CSP 310 项 88 → 17；载体交叉表 2477 项 576 → 217；`referrer` 498 项 179 → 13；沙箱动作 518 项一致 296 → 444。
+- `default` 策略与 `eval` 10077 项：除按 156 保留放行的 `'trusted-types-eval'` 外一致（对照 Chromium 156.0.8078.79 源码）。
 - 回归：输入 10 项全过；选择器随机页面 85276 条命中与修复前相同。
 - 剩余差异见 [IFRAME_PERMISSIONS_DIFF.md](../doc/references/IFRAME_PERMISSIONS_DIFF.md) 的“没有改的差异”，简化见 [DEBT.md](DEBT.md)。
 - 恢复条件：用户同意后 `platforms=all` 编译，再合并、发布；“没写 `SameSite` 的 cookie”等用户决定。
