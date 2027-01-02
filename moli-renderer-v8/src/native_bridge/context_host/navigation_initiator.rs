@@ -2,6 +2,7 @@
 
 use super::{
     ChildBrowsingContextBootstrap, JsContextHost, OwnerDispatchScope,
+    child_frames::PendingNavigationInitiator,
     window_security_tokens::WindowAccessOrigin,
 };
 use crate::{
@@ -34,7 +35,8 @@ impl JsContextHost {
             .node(element)
             .and_then(Node::owner_document)
             .unwrap_or_else(|| self.document_handle());
-        let suppressed = !dom.is_html_element_named(element, "iframe")
+        let is_iframe = dom.is_html_element_named(element, "iframe");
+        let suppressed = !is_iframe
             && dom.get_attribute(element, "rel").is_some_and(|rel| {
                 rel.split_ascii_whitespace()
                     .any(|token| token.eq_ignore_ascii_case("noreferrer"))
@@ -42,7 +44,10 @@ impl JsContextHost {
         let policy = if suppressed {
             Some("no-referrer".to_owned())
         } else {
-            dom.get_attribute(element, "referrerpolicy")
+            // 与 Chrome 一致，`<frame>`、`<object>`、`<embed>`、`<form>` 没有 `referrerpolicy` 属性。
+            (is_iframe || ["a", "area"].iter().any(|name| dom.is_html_element_named(element, name)))
+                .then(|| dom.get_attribute(element, "referrerpolicy"))
+                .flatten()
                 .as_deref()
                 .and_then(moli_fetch::html_referrer_policy)
                 .map(str::to_owned)
@@ -175,9 +180,19 @@ impl JsContextHost {
         initiator: RendererNavigationInitiator,
     ) {
         let allows_javascript_url = self.javascript_url_scope_can_access(source, frame);
+        let parent = self
+            .owner_dispatch_scope_for_node(frame)
+            .unwrap_or(OwnerDispatchScope::Top);
+        let policy = (source != parent)
+            .then(|| self.inheritable_document_policy(source))
+            .flatten()
+            .map(Box::new);
         if let Some(entry) = self.child_browsing_contexts.get_mut(&frame) {
-            entry.pending_navigation_initiator = Some(initiator);
-            entry.pending_initiator_allows_javascript_url = allows_javascript_url;
+            entry.pending_navigation_initiator = Some(PendingNavigationInitiator {
+                initiator,
+                allows_javascript_url,
+                policy,
+            });
         }
     }
 

@@ -422,11 +422,12 @@ impl JsContextHost {
         {
             // 链接、`window.open` 指向不同源的同名框架时静默不执行；没有记录发起方的是给已有框架改
             // `src`，按框架元素所在文档检查。
-            let allowed = if entry_snapshot.pending_navigation_initiator.is_some() {
-                entry_snapshot.pending_initiator_allows_javascript_url
-            } else {
-                self.check_embedder_javascript_url_navigation(scope, handle, url)
-                    == super::super::JavascriptUrlNavigationCheck::Allowed
+            let allowed = match &entry_snapshot.pending_navigation_initiator {
+                Some(initiator) => initiator.allows_javascript_url,
+                None => {
+                    self.check_embedder_javascript_url_navigation(scope, handle, url)
+                        == super::super::JavascriptUrlNavigationCheck::Allowed
+                }
             };
             if !allowed {
                 let _ = self.cancel_child_javascript_url_navigation_without_execution(
@@ -688,11 +689,23 @@ impl JsContextHost {
                     .map(|document| self.document_url_for_handle(document))
             })
             .unwrap_or_else(|| url.clone());
-        let policy_container = self
+        let mut policy_container = self
             .child_browsing_contexts
             .get(&handle)
             .map(|entry| entry.document_policy_container_snapshot())
             .unwrap_or_default();
+        // 新文档沿用原文档的策略，包括原文档用 `<meta>` 声明的。
+        if !self.bypass_content_security_policy() {
+            let meta = self.document_meta_content_security_policies(
+                self.child_browsing_context_document_handle(handle),
+            );
+            policy_container
+                .response_content_security_policies
+                .extend(meta.iter().cloned());
+            policy_container
+                .document_content_security_policies
+                .extend(meta);
+        }
         let sandbox = self.child_browsing_context_sandbox_policy_from_owner(handle);
         let owner_credentialless = self
             .child_browsing_contexts

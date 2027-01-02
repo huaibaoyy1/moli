@@ -38,7 +38,7 @@ impl JsContextHost {
             })
             .unwrap_or_else(|| self.document_policy_container().clone());
         policy_container.clear_content_security_policies();
-        self.inherit_parent_content_security_policy(handle, &mut policy_container);
+        self.inherit_content_security_policy(handle, None, &mut policy_container);
         policy_container.permissions_policy = self.initial_empty_permissions_policy(handle);
         policy_container.document_referrer =
             self.embedder_navigation_initiator(handle).outgoing_referrer();

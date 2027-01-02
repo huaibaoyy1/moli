@@ -38,6 +38,16 @@ pub(in crate::native_bridge::context_host) use request_scope::{
     url_scheme_has_opaque_document_origin,
 };
 
+/// 已排队导航的发起方，以及发起那一刻的检查结果与可继承策略。
+#[derive(Debug, Clone)]
+pub(super) struct PendingNavigationInitiator {
+    pub(super) initiator: crate::runtime::RendererNavigationInitiator,
+    /// 发起方能否让本框架执行 `javascript:` 地址。
+    pub(super) allows_javascript_url: bool,
+    /// 发起方不是父文档时，`data:` 新文档要继承的策略。
+    pub(super) policy: Option<Box<super::security_policy::InheritableDocumentPolicy>>,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct ChildBrowsingContextEntry {
     frame_id: String,
@@ -62,9 +72,7 @@ pub(super) struct ChildBrowsingContextEntry {
     pending_document_load_id: Option<u64>,
     pub(super) ancestor_origins: std::sync::Arc<super::ancestor_origins::AncestorOriginList>,
     /// 正在排队的导航由谁发起；没有时按框架元素所在文档发起处理。
-    pub(super) pending_navigation_initiator: Option<crate::runtime::RendererNavigationInitiator>,
-    /// 与 `pending_navigation_initiator` 同时记录：该发起方能否让本框架执行 `javascript:` 地址。
-    pub(super) pending_initiator_allows_javascript_url: bool,
+    pub(super) pending_navigation_initiator: Option<PendingNavigationInitiator>,
     pub(super) pending_ancestor_origins: Option<super::ancestor_origins::AncestorOriginSource>,
     classic_script_document_state: classic_scripts::ChildClassicScriptDocumentState,
     document_domain_override: Option<String>,

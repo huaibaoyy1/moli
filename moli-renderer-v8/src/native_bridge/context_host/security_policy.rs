@@ -38,6 +38,17 @@ struct OwnerDocumentPolicySnapshot {
     policy_container: DocumentPolicyContainer,
 }
 
+/// 本地协议新文档从发起方或父文档继承的策略，在发起跳转时取出，之后发起方消失也不受影响。
+#[derive(Debug, Clone)]
+pub(in crate::native_bridge::context_host) struct InheritableDocumentPolicy {
+    referrer_policy: Option<String>,
+    enforced: Vec<String>,
+    report_only: Vec<String>,
+    reporting_endpoints: crate::content_security_policy::ContentSecurityPolicyReportingEndpoints,
+    /// 匹配 `'self'` 用的地址。
+    self_url: url::Url,
+}
+
 const JAVASCRIPT_URL_TRUSTED_TYPES_SINK: &str = "Location href";
 
 fn security_origin_from_serialized(origin: &str) -> url::Origin {
@@ -442,48 +453,74 @@ impl JsContextHost {
         enforced_violation.is_none()
     }
 
-    /// 本地协议子文档（`about:`、`srcdoc`、`blob:`、`data:`）创建时复制父文档当时生效的内容安全策略
-    /// （响应头与 `<meta>`），排在自己的策略之前；之后父文档再加 `<meta>` 不影响它。来源策略同样继承。
-    pub(in crate::native_bridge::context_host) fn inherit_parent_content_security_policy(
+    /// 收集 `owner` 文档可被本地协议（`about:`、`data:` 等）新文档继承的策略，含 `<meta>` 声明的部分。
+    pub(in crate::native_bridge::context_host) fn inheritable_document_policy(
+        &self,
+        owner: OwnerDispatchScope,
+    ) -> Option<InheritableDocumentPolicy> {
+        let source = self.owner_document_policy_snapshot(owner)?;
+        let inherited = source.policy_container;
+        let mut enforced = inherited.response_content_security_policies;
+        enforced.extend(self.document_meta_content_security_policies(source.document_handle));
+        Some(InheritableDocumentPolicy {
+            referrer_policy: inherited.referrer_policy,
+            enforced,
+            report_only: inherited.response_content_security_report_only_policies,
+            reporting_endpoints: inherited.content_security_reporting_endpoints,
+            self_url: source.document_url,
+        })
+    }
+
+    /// 文档用 `<meta>` 声明的内容安全策略；它们记在文档上，不在策略容器里。
+    pub(in crate::native_bridge::context_host) fn document_meta_content_security_policies(
+        &self,
+        document: Option<DomHandle>,
+    ) -> Vec<String> {
+        document
+            .map(|document| {
+                // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+                unsafe { &*self.runtime }.meta_content_security_policy_strings_for_document(document)
+            })
+            .unwrap_or_default()
+    }
+
+    /// 让子框架 `handle` 的本地协议新文档继承策略：`initiator` 为发起跳转的文档的策略，
+    /// 为 `None` 时继承父文档。继承的排在自己的策略之前；之后来源文档再加 `<meta>` 不影响它。
+    pub(in crate::native_bridge::context_host) fn inherit_content_security_policy(
         &self,
         handle: DomHandle,
+        initiator: Option<InheritableDocumentPolicy>,
         policy: &mut crate::document_runtime::DocumentPolicyContainer,
     ) {
-        let owner = self
-            .owner_dispatch_scope_for_node(handle)
-            .unwrap_or(OwnerDispatchScope::Top);
-        let Some(parent) = self.owner_document_policy_snapshot(owner) else {
+        let Some(inherited) = initiator.or_else(|| {
+            self.inheritable_document_policy(
+                self.owner_dispatch_scope_for_node(handle)
+                    .unwrap_or(OwnerDispatchScope::Top),
+            )
+        }) else {
             return;
         };
-        let inherited = parent.policy_container;
         if policy.referrer_policy.is_none() {
-            policy.referrer_policy = inherited.referrer_policy.clone();
+            policy.referrer_policy = inherited.referrer_policy;
         }
         if self.bypass_content_security_policy() {
             return;
-        }
-        let mut enforced = inherited.response_content_security_policies;
-        if let Some(document) = parent.document_handle {
-            // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
-            enforced.extend(
-                unsafe { &*self.runtime }.meta_content_security_policy_strings_for_document(document),
-            );
         }
         if policy.response_content_security_policies.is_empty()
             && policy
                 .response_content_security_report_only_policies
                 .is_empty()
         {
-            policy.content_security_reporting_endpoints =
-                inherited.content_security_reporting_endpoints;
+            policy.content_security_reporting_endpoints = inherited.reporting_endpoints;
         }
+        let mut enforced = inherited.enforced;
         enforced.append(&mut policy.response_content_security_policies);
         policy.document_content_security_policies = enforced.clone();
         policy.response_content_security_policies = enforced;
-        let mut report_only = inherited.response_content_security_report_only_policies;
+        let mut report_only = inherited.report_only;
         report_only.append(&mut policy.response_content_security_report_only_policies);
         policy.response_content_security_report_only_policies = report_only;
-        policy.csp_self_url = Some(parent.document_url);
+        policy.csp_self_url = Some(inherited.self_url);
     }
 
     /// 本次导航要求子文档遵守的策略：iframe 的 `csp` 属性；没写、不合法，
