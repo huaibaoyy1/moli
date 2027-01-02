@@ -612,6 +612,13 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
     }
     // SAFETY: 宿主指针属于当前 Realm，在本次回调内有效且只读；Worker 没有页面宿主。
     let host = context_host_ptr_from_global_bridge(scope).map(|host| unsafe { &*host });
+    // 权限策略不允许或框架跨源时一律拒绝，授权和画像配置都不能放开。
+    if let Some(host) = host && permission_is_denied_to_document(scope, host, &permission_name) {
+        let status = build_permission_status_object(scope, &permission_name, "denied").into();
+        let _ = resolver.resolve(scope, status);
+        rv.set(resolver.get_promise(scope).into());
+        return;
+    }
     // 运行期明确授权优先于画像配置，画像配置优先于 Chrome 默认值。
     // shortcut: 运行期授权不传给 Worker；页面在 Worker 内核对动态授权时再随 Worker 启动参数传入。
     let configured = (!host.is_some_and(|host| host.has_permission_override(&permission_name))).then(|| crate::fingerprint_profile::profile(scope)).flatten()
@@ -621,6 +628,17 @@ pub(in crate::context_bootstrap) fn navigator_permissions_query_callback<'s>(
     let status = build_permission_status_object(scope, &permission_name, &state).into();
     let _ = resolver.resolve(scope, status);
     rv.set(resolver.get_promise(scope).into());
+}
+
+/// 受权限策略控制的权限名，与策略里的功能同名；Chrome 实测传感器、后台同步等不受影响。
+const POLICY_CONTROLLED_PERMISSIONS: &[&str] = &["camera", "captured-surface-control", "clipboard-read", "clipboard-write", "display-capture", "geolocation", "idle-detection", "local-fonts", "local-network", "local-network-access", "loopback-network", "microphone", "midi", "screen-wake-lock", "storage-access", "window-management"];
+
+/// 当前文档所处的框架是否使该权限必定被拒绝。
+fn permission_is_denied_to_document(scope: &mut v8::PinScope<'_, '_>, host: &crate::native_bridge::JsContextHost, name: &str) -> bool {
+    match name {
+        "notifications" | "push" => host.current_document_is_cross_origin_child(scope),
+        _ => POLICY_CONTROLLED_PERMISSIONS.contains(&name) && host.permissions_policy_denies(scope, name),
+    }
 }
 
 /// Chrome 154 认识但默认未开放的权限名对应的报错正文；其余名称返回 None。

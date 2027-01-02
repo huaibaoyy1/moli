@@ -39,15 +39,7 @@ impl JsContextHost {
             .unwrap_or_else(|| self.document_policy_container().clone());
         policy_container.clear_content_security_policies();
         self.inherit_parent_content_security_policy(handle, &mut policy_container);
-        if let Some(parent_document) = self
-            .dom_host()
-            .node(handle)
-            .and_then(crate::dom::native::Node::owner_document)
-            && let Some(permissions_policy) =
-                self.document_permissions_policy_for_document_handle(parent_document)
-        {
-            policy_container.permissions_policy = permissions_policy;
-        }
+        policy_container.permissions_policy = self.initial_empty_permissions_policy(handle);
         policy_container.document_referrer =
             self.document_url_for_child_context(handle).to_string();
         policy_container

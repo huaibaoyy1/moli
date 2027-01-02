@@ -722,36 +722,142 @@ impl JsContextHost {
             Self::child_browsing_context_bootstrap_url(bootstrap)
                 .map_or_else(url::Origin::new_opaque, |url| url.origin())
         };
-        // The container's 'src' allowlist remains bound to its declared source,
-        // while inheritance and default 'self' use the final Document origin.
-        let source = self
-            .child_browsing_context_bootstrap_for_handle(handle)
-            .unwrap_or_else(|| bootstrap.clone());
-        let source_origin = if self
+        let source_origin = self.declared_frame_source_origin(handle, &parent_origin);
+        self.delegated_permissions_policy(
+            handle,
+            &parent_policy,
+            &parent_origin,
+            &source_origin,
+            &child_origin,
+        )
+        .intersect(&response_policy.for_document_origin(&child_origin))
+    }
+
+    /// `featurePolicy` 对象所属文档或框架元素当前的策略，以及计算名单时代表“自己”的来源。
+    ///
+    /// 框架元素按现在的属性计算，还没有重新载入的子文档不受影响。
+    pub(crate) fn permissions_policy_for_feature_policy_owner(
+        &self,
+        owner: DomHandle,
+    ) -> (crate::permissions_policy::DocumentPermissionsPolicy, url::Origin) {
+        let node = self.dom_host().node(owner);
+        let document_policy = |document| {
+            (
+                self.document_permissions_policy_for_document_handle(document)
+                    .unwrap_or_default(),
+                self.document_security_origin(document),
+            )
+        };
+        if node.is_some_and(crate::dom::native::Node::is_document) {
+            return document_policy(owner);
+        }
+        let document = node
+            .and_then(crate::dom::native::Node::owner_document)
+            .unwrap_or_else(|| self.document_handle());
+        let (parent_policy, parent_origin) = document_policy(document);
+        let source_origin = self.declared_frame_source_origin(owner, &parent_origin);
+        let policy = self.delegated_permissions_policy(
+            owner,
+            &parent_policy,
+            &parent_origin,
+            &source_origin,
+            &source_origin,
+        );
+        (policy, source_origin)
+    }
+
+    /// 框架初始空白文档的权限策略；它沿用父文档来源，与 `src` 指向哪里无关。
+    pub(in crate::native_bridge::context_host) fn initial_empty_permissions_policy(
+        &self,
+        handle: DomHandle,
+    ) -> crate::permissions_policy::DocumentPermissionsPolicy {
+        let document = self
+            .dom_host()
+            .node(handle)
+            .and_then(crate::dom::native::Node::owner_document)
+            .unwrap_or_else(|| self.document_handle());
+        let (parent_policy, parent_origin) =
+            self.permissions_policy_for_feature_policy_owner(document);
+        let source_origin = self.declared_frame_source_origin(handle, &parent_origin);
+        let sandboxed = self
+            .child_browsing_context_sandbox_policy_from_owner(handle)
+            .forces_opaque_origin;
+        let child_origin = if sandboxed { &source_origin } else { &parent_origin };
+        self.delegated_permissions_policy(
+            handle,
+            &parent_policy,
+            &parent_origin,
+            &source_origin,
+            child_origin,
+        )
+    }
+
+    /// 按框架元素的属性，把父文档的权限策略交给来源为 `child_origin` 的子文档。
+    fn delegated_permissions_policy(
+        &self,
+        handle: DomHandle,
+        parent_policy: &crate::permissions_policy::DocumentPermissionsPolicy,
+        parent_origin: &url::Origin,
+        source_origin: &url::Origin,
+        child_origin: &url::Origin,
+    ) -> crate::permissions_policy::DocumentPermissionsPolicy {
+        let is_iframe = self.dom_host().is_html_element_named(handle, "iframe");
+        let attribute = |name: &str| {
+            is_iframe
+                .then(|| self.dom_host().get_attribute(handle, name))
+                .flatten()
+        };
+        let allow = attribute("allow");
+        parent_policy.delegated_to_child(
+            parent_origin,
+            child_origin,
+            source_origin,
+            crate::permissions_policy::ContainerPermissions {
+                allow: allow.as_deref(),
+                allow_fullscreen: [
+                    "allowfullscreen",
+                    "webkitallowfullscreen",
+                    "mozallowfullscreen",
+                ]
+                .iter()
+                .any(|name| attribute(name).is_some()),
+                allow_payment: attribute("allowpaymentrequest").is_some(),
+                forbids_fullscreen: !is_iframe,
+            },
+        )
+    }
+
+    /// 框架元素声明的来源，即 `allow` 里 `'src'` 所指；跳转后仍按声明的地址算。
+    fn declared_frame_source_origin(
+        &self,
+        handle: DomHandle,
+        parent_origin: &url::Origin,
+    ) -> url::Origin {
+        if self
             .child_browsing_context_sandbox_policy_from_owner(handle)
             .forces_opaque_origin
         {
-            child_origin.clone()
-        } else if source.security_origin_inherited() {
-            parent_origin.clone()
+            return url::Origin::new_opaque();
+        }
+        let dom = self.dom_host();
+        if dom.is_html_element_named(handle, "iframe")
+            && dom.get_attribute(handle, "srcdoc").is_some()
+        {
+            return parent_origin.clone();
+        }
+        let source = if dom.is_html_element_named(handle, "object") {
+            "data"
         } else {
-            Self::child_browsing_context_bootstrap_url(&source)
-                .map_or_else(url::Origin::new_opaque, |url| url.origin())
+            "src"
         };
-        let is_iframe = self.dom_host().is_html_element_named(handle, "iframe");
-        let allow = is_iframe
-            .then(|| self.dom_host().get_attribute(handle, "allow"))
-            .flatten();
-        let allow_fullscreen = is_iframe && ["allowfullscreen", "webkitallowfullscreen", "mozallowfullscreen"].iter().any(|name| self.dom_host().get_attribute(handle, name).is_some());
-        parent_policy
-            .delegated_to_child(
-                &parent_origin,
-                &child_origin,
-                &source_origin,
-                allow.as_deref(),
-                allow_fullscreen,
-            )
-            .intersect(&response_policy.for_document_origin(&child_origin))
+        dom.get_attribute(handle, source)
+            .and_then(|source| {
+                self.document_base_url_for_child_context(handle)
+                    .join(source.trim())
+                    .ok()
+            })
+            .filter(|url| url.scheme() != "about")
+            .map_or_else(|| parent_origin.clone(), |url| url.origin())
     }
 
     pub(crate) fn child_browsing_context_is_same_origin_with_top(&self, handle: DomHandle) -> bool {

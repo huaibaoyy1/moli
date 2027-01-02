@@ -70,6 +70,12 @@ pub(super) fn xhr_send_callback<'s>(
         }
     };
 
+    if !async_request && host.permissions_policy_denies(scope, "sync-xhr") {
+        let request_url = xhr_state_string_property(scope, xhr, XHR_URL_SLOT).unwrap_or_default();
+        throw_synchronous_xhr_failure(scope, xhr, &request_url, "NetworkError");
+        return;
+    }
+
     cancel_xhr_timeout(scope, xhr);
     set_xhr_state_bool(scope, xhr, XHR_SEND_FLAG_SLOT, true);
     set_xhr_state_bool(scope, xhr, XHR_ABORTED_SLOT, false);

@@ -124,6 +124,28 @@ impl JsContextHost {
         )
     }
 
+    /// 当前 Realm 的文档是否被权限策略禁止使用 `feature`。
+    pub(crate) fn permissions_policy_denies(
+        &self,
+        scope: &mut v8::PinScope<'_, '_>,
+        feature: &str,
+    ) -> bool {
+        self.document_permissions_policy_for_owner(policy_owner_dispatch_scope(scope))
+            .is_some_and(|policy| !policy.allows(feature))
+    }
+
+    /// 当前 Realm 的文档是否在与顶层页面跨源的框架里；通知与推送据此一律拒绝。
+    pub(crate) fn current_document_is_cross_origin_child(
+        &self,
+        scope: &mut v8::PinScope<'_, '_>,
+    ) -> bool {
+        matches!(
+            policy_owner_dispatch_scope(scope),
+            OwnerDispatchScope::Child(handle)
+                if !self.child_browsing_context_is_same_origin_with_top(handle)
+        )
+    }
+
     pub(crate) fn document_permissions_policy_for_owner(
         &self,
         owner: OwnerDispatchScope,

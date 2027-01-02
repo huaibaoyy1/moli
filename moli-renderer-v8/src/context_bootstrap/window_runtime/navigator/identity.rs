@@ -160,6 +160,11 @@ pub(in crate::context_bootstrap) fn navigator_ua_data_get_high_entropy_values_ca
         return;
     }
     let requested = match navigator_ua_data_high_entropy_keys(scope, &args) {
+        // 权限策略不允许时照常兑现，但只给低精度的三项。
+        // SAFETY: 宿主指针属于当前 Realm，在本次回调内有效且只读。
+        Ok(_) if context_host_ptr_from_global_bridge(scope).is_some_and(|host| {
+            unsafe { &*host }.permissions_policy_denies(scope, "ch-ua-high-entropy-values")
+        }) => std::collections::BTreeSet::new(),
         Ok(requested) => requested,
         Err(exception) => {
             let _ = resolver.reject(scope, exception);

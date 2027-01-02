@@ -976,7 +976,9 @@ fn notification_permission_state(scope: &mut v8::PinScope<'_, '_>) -> String {
         return "default".to_owned();
     };
     let host = unsafe { &*host_ptr };
-    if !moli_url::is_potentially_trustworthy_url(host.document_url()) {
+    if !moli_url::is_potentially_trustworthy_url(host.document_url())
+        || host.current_document_is_cross_origin_child(scope)
+    {
         return "denied".to_owned();
     }
     normalize_notification_permission_state(host.permission_state("notifications")).to_owned()

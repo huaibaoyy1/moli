@@ -65,10 +65,12 @@ fn document_body_color_setter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::Fu
     if let Some(body) = unsafe { &*runtime_ptr }.dom_host().document_body_handle_for_document(handle) { crate::native_bridge::element::set_reflected_attribute(scope, runtime_ptr, body, &name, &value); }
 }
 
-/// 没有窗口的文档不能用画中画；其余按画像配置，默认可用。
+/// 没有窗口或权限策略不允许的文档不能用画中画；其余按画像配置，默认可用。
 fn document_picture_in_picture_enabled_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let Some((runtime_ptr, handle)) = document_receiver_runtime_and_handle(scope, args.this()) else { throw_type_error(scope, "Illegal invocation"); return };
-    if !unsafe { &*runtime_ptr }.document_has_browsing_context(handle) { rv.set_bool(false); return; }
+    let runtime = unsafe { &*runtime_ptr };
+    let allowed = runtime.document_has_browsing_context(handle) && runtime.document_permissions_policy_for_document_handle(handle).is_none_or(|policy| policy.allows("picture-in-picture"));
+    if !allowed { rv.set_bool(false); return; }
     match crate::fingerprint_profile::field(scope, "document", "pictureInPictureEnabled") { Some(value) => rv.set(value), None => rv.set_bool(true) }
 }
 
@@ -152,25 +154,15 @@ fn document_value_setter<'s>(
     set_private_value(scope, receiver, &key, args.get(0));
 }
 
-/// 把 `handle` 所在文档的来源记到功能策略对象 `policy` 上，供白名单查询使用。
-fn bind_feature_policy_origin<'s>(scope: &mut v8::PinScope<'s, '_>, policy: v8::Local<'s, v8::Object>, runtime: *const JsContextHost, handle: DomHandle) {
-    let origin = moli_url::origin_ascii_serialization(&unsafe { &*runtime }.document_url_for_handle(handle));
-    if let Some(origin) = v8_string(scope, &origin) {
-        set_private_value(scope, policy, crate::context_bootstrap::feature_policy_profile::ORIGIN_SLOT, origin.into());
-    }
-}
-
-/// `iframe.featurePolicy`：与所在文档相同来源的功能策略对象，同一元素始终返回同一对象；接收者的品牌由声明层校验。
+/// `iframe.featurePolicy`：按元素当前属性计算的功能策略对象，同一元素始终返回同一对象；接收者的品牌由声明层校验。
 pub(in crate::native_bridge) fn iframe_feature_policy_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     const SLOT: &str = "__moliIframeFeaturePolicy";
     let this = args.this();
     if let Some(policy) = crate::util::get_private_value(scope, this, SLOT) { return rv.set(policy); }
-    let Ok((runtime, handle)) = node_runtime_and_handle_from_object_or_detached(scope, this) else { return };
     let policy = v8::Object::new(scope);
     if let Some(prototype) = global_constructor_prototype(scope, "PermissionsPolicy") { let _ = policy.set_prototype(scope, prototype.into()); }
     if let Err(error) = web_api_interfaces::initialize(scope, policy, "PermissionsPolicy") { return throw_type_error(scope, &format!("Failed to create FeaturePolicy: {error}")); }
-    let document = unsafe { &*runtime }.dom_host().node(handle).and_then(crate::dom::native::Node::owner_document).unwrap_or(handle);
-    bind_feature_policy_origin(scope, policy, runtime, document);
+    set_private_value(scope, policy, crate::context_bootstrap::feature_policy_profile::OWNER_SLOT, this.into());
     set_private_value(scope, this, SLOT, policy.into());
     rv.set(policy.into());
 }
@@ -212,8 +204,8 @@ pub(crate) fn document_object<'s>(scope: &mut v8::PinScope<'s, '_>, receiver: v8
         throw_type_error(scope, &format!("Failed to create {interface}: {error}"));
         return None;
     }
-    if key == "featurePolicy" && let Some((runtime, handle)) = document_receiver_runtime_and_handle(scope, receiver) {
-        bind_feature_policy_origin(scope, object, runtime, handle);
+    if key == "featurePolicy" {
+        set_private_value(scope, object, crate::context_bootstrap::feature_policy_profile::OWNER_SLOT, receiver.into());
     }
     set_private_value(scope, receiver, key, object.into());
     Some(object.into())
