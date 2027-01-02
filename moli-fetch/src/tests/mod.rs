@@ -9,7 +9,6 @@ mod tls_credentials;
 mod websocket_transport;
 
 use anyhow::{Context, Result};
-use curl::easy::Handler;
 use moli_browser_profile::DEFAULT_ACCEPT_LANGUAGE;
 use moli_cookie_jar::{NetworkCookieRequestContext, new_shared_browser_cookie_store};
 use moli_http_cache::{HttpCacheEntryMetadata, HttpCacheStore};
@@ -27,6 +26,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};
 use url::Url;
+
+use crate::blocking::ResponseSink;
 
 use crate::{
     BrowserNavigationRequestKind, BrowserRequestMetadata, FetchCancelHandle, FetchClient,
@@ -630,12 +631,7 @@ async fn streaming_response_collector_drops_redirect_body_before_final_response(
     assert!(collector.header(b"Content-Type: text/html; charset=utf-8\r\n"));
     assert!(collector.header(b"\r\n"));
     assert!(!collector.started());
-    assert_eq!(
-        collector
-            .write(b"<a href=\"/final\">Found</a>")
-            .expect("redirect body write should succeed"),
-        26
-    );
+    assert!(collector.write(b"<a href=\"/final\">Found</a>"));
     assert!(matches!(
         start_rx.try_recv(),
         Err(tokio::sync::oneshot::error::TryRecvError::Empty)
@@ -658,12 +654,7 @@ async fn streaming_response_collector_drops_redirect_body_before_final_response(
     assert!(collector.header(b"Content-Type: text/html; charset=utf-8\r\n"));
     assert!(collector.header(b"\r\n"));
     assert!(collector.started());
-    assert_eq!(
-        collector
-            .write(b"<!doctype html><html><body>ok</body></html>")
-            .expect("final body write should succeed"),
-        43
-    );
+    assert!(collector.write(b"<!doctype html><html><body>ok</body></html>"));
     collector.finish_streaming_body();
 
     let started = start_rx.await??;
@@ -704,12 +695,7 @@ async fn streaming_response_collector_treats_connection_established_reason_as_no
     assert!(collector.header(b"Content-Type: text/html; charset=utf-8\r\n"));
     assert!(collector.header(b"\r\n"));
     assert!(collector.started());
-    assert_eq!(
-        collector
-            .write(b"<!doctype html><html><body>ok</body></html>")
-            .expect("final body write should succeed"),
-        43
-    );
+    assert!(collector.write(b"<!doctype html><html><body>ok</body></html>"));
     collector.finish_streaming_body();
 
     let started = start_rx.await??;
@@ -785,12 +771,7 @@ async fn streaming_response_collector_writes_cache_body_only_with_writer() -> Re
     assert!(collector.header(b"HTTP/1.1 200 OK\r\n"));
     assert!(collector.header(b"Content-Type: text/html; charset=utf-8\r\n"));
     assert!(collector.header(b"\r\n"));
-    assert_eq!(
-        collector
-            .write(b"<!doctype html><html><body>ok</body></html>")
-            .expect("streaming body write should succeed"),
-        43
-    );
+    assert!(collector.write(b"<!doctype html><html><body>ok</body></html>"));
     assert_eq!(
         body_rx.recv().await.as_deref(),
         Some("<!doctype html><html><body>ok</body></html>")
@@ -821,12 +802,7 @@ async fn streaming_response_collector_writes_cache_body_only_with_writer() -> Re
     assert!(collector.header(b"HTTP/1.1 200 OK\r\n"));
     assert!(collector.header(b"Content-Type: text/html; charset=utf-8\r\n"));
     assert!(collector.header(b"\r\n"));
-    assert_eq!(
-        collector
-            .write(b"<!doctype html><html><body>cached</body></html>")
-            .expect("cacheable streaming body write should succeed"),
-        47
-    );
+    assert!(collector.write(b"<!doctype html><html><body>cached</body></html>"));
     let cache_body_writer = collector
         .take_cache_body_writer()
         .expect("cache body writer should remain attached");
@@ -875,12 +851,7 @@ async fn streaming_response_collector_caches_original_body_bytes() -> Result<()>
     assert!(collector.header(b"HTTP/1.1 200 OK\r\n"));
     assert!(collector.header(b"Content-Type: application/octet-stream\r\n"));
     assert!(collector.header(b"\r\n"));
-    assert_eq!(
-        collector
-            .write(&body)
-            .expect("binary streaming body write should succeed"),
-        body.len()
-    );
+    assert!(collector.write(&body));
     collector.finish_streaming_body();
 
     let cache_body_writer = collector
@@ -2006,7 +1977,7 @@ fn fetch_client_checks_the_shared_dns_answer_for_domains() {
     config.set_network_blocking(true, vec![]);
 
     let error = fetch_with_config_for_test(&config, Request::get("http://localhost/").unwrap())
-        .expect_err("the shared localhost DNS answer must be rejected before curl connects");
+        .expect_err("the shared localhost DNS answer must be rejected before connecting");
     let error_chain = format!("{error:#}");
 
     assert!(
@@ -2224,7 +2195,7 @@ fn fetch_redirect_reselects_direct_or_proxy_endpoint_per_hop() {
 }
 
 #[test]
-fn fetch_client_applies_selected_no_proxy_route_to_curl() {
+fn fetch_client_applies_selected_no_proxy_route() {
     let server = ScriptedHttpServer::spawn(vec![ScriptedResponse::ok("direct")]);
     let port = Url::parse(&server.url())
         .unwrap()
@@ -2239,7 +2210,7 @@ fn fetch_client_applies_selected_no_proxy_route_to_curl() {
         Request::get(&format!("http://localhost:{port}/direct")).unwrap(),
     )
     .expect(
-        "the selected direct route must use shared origin DNS and disable curl proxy evaluation",
+        "the selected direct route must use shared origin DNS and bypass the proxy",
     );
 
     assert_eq!(response.body_text(), "direct");
@@ -2402,7 +2373,7 @@ fn env_proxy_child_uses_selected_env_proxy_route() -> Result<()> {
 }
 
 #[tokio::test]
-async fn direct_localhost_uses_shared_dns_across_all_curl_transports() -> Result<()> {
+async fn direct_localhost_uses_shared_dns_across_all_transports() -> Result<()> {
     let server = ScriptedHttpServer::spawn(vec![
         ScriptedResponse::ok("buffered-dns"),
         ScriptedResponse::ok("html-dns"),
@@ -2413,7 +2384,7 @@ async fn direct_localhost_uses_shared_dns_across_all_curl_transports() -> Result
         .context("scripted server URL should contain a port")?;
     let mut config = FetchConfig::default();
     // Disable ambient proxy environment variables so this test proves the
-    // direct-origin DNS residence rather than curl's proxy resolver path.
+    // direct-origin DNS residence rather than the proxy resolver path.
     config.set_http_proxy(Some(String::new()));
     let client = FetchClient::new(&config, new_shared_browser_cookie_store());
 
@@ -5422,7 +5393,7 @@ fn fetch_runtime_wakes_active_owner_for_new_parallel_request() -> Result<()> {
     assert_eq!(
         server.hits(),
         2,
-        "active curl wait should wake and start newly submitted transfer"
+        "active transport wait should wake and start newly submitted transfer"
     );
 
     assert_eq!(fast_rx.blocking_recv()??.body_text(), "fast");
@@ -6008,27 +5979,6 @@ fn request_path(request: &str) -> &str {
 }
 
 #[test]
-fn curl_build_reports_brotli_and_http2_support() {
-    let version = curl::Version::get();
-
-    assert!(
-        version.feature_http2(),
-        "libcurl is missing HTTP/2 support: {:?}",
-        version
-    );
-    assert!(
-        version.feature_brotli(),
-        "libcurl is missing Brotli support: {:?}",
-        version
-    );
-    assert!(
-        version.brotli_version().is_some(),
-        "libcurl reports Brotli feature but no Brotli version: {:?}",
-        version
-    );
-}
-
-#[test]
 fn dropping_fetch_runtime_cancels_inflight_requests_without_waiting_for_request_timeout() {
     let server = ScriptedHttpServer::spawn(vec![ScriptedResponse::ok("slow").with_delay_ms(2_000)]);
     let mut config = FetchConfig::default();
@@ -6052,7 +6002,7 @@ fn dropping_fetch_runtime_cancels_inflight_requests_without_waiting_for_request_
         "fetch runtime owner never started the in-flight request"
     );
 
-    // Dropping the runtime while a request is still running should signal curl
+    // Dropping the runtime while a request is still running should signal the transport
     // cancellation and then join the owner, rather than waiting for network
     // completion or the configured request timeout.
     let drop_started = Instant::now();

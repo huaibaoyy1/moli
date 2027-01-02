@@ -698,7 +698,7 @@ async fn send_malformed_http2_response(
     let _ = tokio::io::AsyncWriteExt::write_all(stream, &response).await;
     let _ = tokio::io::AsyncWriteExt::flush(stream).await;
 
-    // Keep the connection alive until libcurl has classified the malformed
+    // Keep the connection alive until the client has classified the malformed
     // response. A wall-clock delay is racy under load and can turn the
     // intended HTTP/2 protocol error into a peer-reset error instead.
     wait_for_http2_client_error(stream, stream_id).await;

@@ -13,8 +13,11 @@ mod cors;
 mod error;
 mod fetch_url_list;
 mod headers;
+mod host_resolve;
 pub mod interception;
 mod network_fetch_result;
+mod network_policy;
+mod proxy;
 mod referrer_policy;
 mod request;
 mod request_policy;
@@ -24,6 +27,7 @@ mod runtime;
 mod streaming_response;
 #[cfg(test)]
 mod tests;
+mod tls_config;
 mod url_pattern;
 mod wreq_transport;
 mod wreq_runtime;
@@ -54,8 +58,7 @@ pub use headers::{
     split_http_header_list,
 };
 pub use moli_cookie_jar::SharedBrowserCookieStore as SharedCookieStore;
-pub use moli_curl::websocket::CurlWebSocketConnector;
-pub use moli_curl::{CurlTlsConfig, validate_http_host_resolve_entries};
+pub use host_resolve::validate_http_host_resolve_entries;
 pub use moli_header_field::HeaderFields as RequestHeaders;
 pub use moli_header_field::HeaderFields as ResponseHeaders;
 pub use moli_header_field::{
@@ -90,7 +93,12 @@ pub use runtime::{
     FetchRuntimeIdentity, FetchRuntimeJoinReport, FetchRuntimeJoinStatus, FetchRuntimePanicReport,
 };
 pub use streaming_response::{StreamingHtmlResponse, StreamingRawResponse};
+pub use tls_config::TlsConfig;
 pub use url_pattern::url_pattern_matches;
+pub use wreq_transport::websocket::{
+    WebSocketConnector, WebSocketHandshake, WebSocketIo, WebSocketRequest, WebSocketRuntime,
+    WebSocketShutdown,
+};
 pub mod request_timing;
 mod response_observer;
 pub mod navigation_approval;

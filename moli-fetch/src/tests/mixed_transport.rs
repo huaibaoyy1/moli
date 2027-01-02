@@ -1,7 +1,5 @@
 use super::*;
-use moli_curl::websocket::{
-    CurlWebSocketConnection, CurlWebSocketEvent, CurlWebSocketRequest, CurlWebSocketSend, WsFlags,
-};
+use futures_util::{SinkExt, StreamExt};
 use std::io::Write;
 use tokio_rustls::rustls;
 use tokio_tungstenite::tungstenite::{self, Message};
@@ -51,13 +49,6 @@ fn ws_peer<S: Read + Write>(stream: S, sent: oneshot::Sender<()>, shutdown: bool
         }))
         .unwrap();
     assert!(matches!(socket.read().unwrap(), Message::Close(_)));
-}
-
-async fn event(connection: &mut CurlWebSocketConnection) -> CurlWebSocketEvent {
-    tokio::time::timeout(DEADLINE, connection.recv())
-        .await
-        .unwrap()
-        .unwrap()
 }
 
 async fn mixed_http2_and_websocket(tls: bool, shutdown: bool) -> Result<()> {
@@ -126,8 +117,7 @@ async fn mixed_http2_and_websocket(tls: bool, shutdown: bool) -> Result<()> {
     });
     let mut config = FetchConfig::default();
     config.set_tls_verify_host(false);
-    // One H2 socket and one WS/WSS socket fill the shared total budget. The
-    // concurrent H2 streams below must reuse their single physical connection.
+    // The concurrent H2 streams below must reuse their single physical connection.
     config.set_transport_connection_limits(Some(1), Some(2), Some(8));
     let client = FetchClient::new(&config, new_shared_browser_cookie_store());
     let handle = client.handle();
@@ -135,14 +125,16 @@ async fn mixed_http2_and_websocket(tls: bool, shutdown: bool) -> Result<()> {
     let held = tokio::spawn(async move { handle.fetch(Request::get(&held_url)?).await });
     tokio::time::timeout(DEADLINE, held_rx).await??;
 
-    let mut request = CurlWebSocketRequest::new(ws_url);
+    let mut request = super::websocket_transport::websocket_request(&ws_url);
     request.tls.verify = !tls;
-    let mut connection = client.handle().websocket_connector().connect(request)?;
-    assert!(matches!(
-        event(&mut connection).await,
-        CurlWebSocketEvent::Handshake { result: Ok(()), .. }
-    ));
-    // The server has queued a payload, but this connection is still paused.
+    let mut connection = tokio::time::timeout(
+        DEADLINE,
+        client.handle().websocket_connector().connect(request),
+    )
+    .await??;
+    assert_eq!(connection.status, 101);
+    let io = connection.io.take().unwrap();
+    // The server has queued a payload, but this connection is not read yet.
     tokio::time::timeout(DEADLINE, sent_rx).await??;
     let fast = tokio::time::timeout(
         DEADLINE,
@@ -159,10 +151,9 @@ async fn mixed_http2_and_websocket(tls: bool, shutdown: bool) -> Result<()> {
     if shutdown {
         drop(client);
         assert!(tokio::time::timeout(DEADLINE, held).await??.is_err());
-        assert!(matches!(
-            event(&mut connection).await,
-            CurlWebSocketEvent::Closed { result: Err(_) }
-        ));
+        // The owner signals its connections; whoever holds the stream drops it.
+        tokio::time::timeout(DEADLINE, connection.shutdown.wait()).await?;
+        drop(io);
         ws_task.join().unwrap();
         assert_eq!(
             tokio::time::timeout(DEADLINE, h2_task).await??,
@@ -171,35 +162,19 @@ async fn mixed_http2_and_websocket(tls: bool, shutdown: bool) -> Result<()> {
         return Ok(());
     }
 
-    connection.sender().set_reading(true);
-    let mut payload = Vec::new();
-    while payload.len() < 64 * 1024 {
-        let CurlWebSocketEvent::Chunk { data, .. } = event(&mut connection).await else {
-            panic!("expected data");
-        };
-        payload.extend(data);
-    }
-    assert_eq!(payload, vec![7; 64 * 1024]);
-    connection
-        .sender()
-        .send_frame(CurlWebSocketSend {
-            flags: WsFlags::TEXT,
-            data: b"client".to_vec(),
-        })
-        .await?;
-    let CurlWebSocketEvent::Chunk { data, frame } = event(&mut connection).await else {
-        panic!("expected Close");
-    };
-    assert!(frame.flags().contains(WsFlags::CLOSE));
-    assert_eq!(data, 1000_u16.to_be_bytes());
-    connection
-        .sender()
-        .send_frame(CurlWebSocketSend {
-            flags: WsFlags::CLOSE,
-            data,
-        })
-        .await?;
-    drop(connection);
+    let mut socket = tokio_tungstenite::WebSocketStream::from_raw_socket(
+        io,
+        tungstenite::protocol::Role::Client,
+        None,
+    )
+    .await;
+    let payload = tokio::time::timeout(DEADLINE, socket.next()).await?.unwrap()?;
+    assert_eq!(payload, Message::Binary(vec![7; 64 * 1024].into()));
+    socket.send(Message::Text("client".into())).await?;
+    let close = tokio::time::timeout(DEADLINE, socket.next()).await?.unwrap()?;
+    assert!(matches!(close, Message::Close(_)));
+    socket.flush().await?;
+    drop(socket);
     ws_task.join().unwrap();
 
     // WS close does not complete or cancel either HTTP/2 stream.

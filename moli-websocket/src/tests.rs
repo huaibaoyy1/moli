@@ -6,7 +6,6 @@ use crate::{
         MAX_PENDING_WEBSOCKET_HANDSHAKES, MAX_WEBSOCKET_CONNECTIONS_PER_RUNTIME,
         acquire_limited_websocket_slot,
     },
-    proxy::websocket_proxy_route_with_env,
     request::prepare_websocket_request,
     test_support::*,
 };
@@ -207,124 +206,6 @@ fn websocket_request_preparation_rejects_blocked_ports() {
 }
 
 #[test]
-fn websocket_proxy_url_uses_env_http_proxy_for_ws_when_unset() {
-    let context = test_websocket_context();
-    let uri = "ws://target.test/socket".parse().unwrap();
-    let proxy = test_websocket_proxy_url_with_env(
-        &uri,
-        &context,
-        &[("http_proxy", "http://127.0.0.1:8080")],
-    );
-
-    assert_eq!(proxy.as_deref(), Some("http://127.0.0.1:8080/"));
-}
-
-#[test]
-fn websocket_proxy_url_uses_env_https_proxy_for_wss_when_unset() {
-    let context = test_websocket_context();
-    let uri = "wss://target.test/socket".parse().unwrap();
-    let proxy = test_websocket_proxy_url_with_env(
-        &uri,
-        &context,
-        &[("HTTPS_PROXY", "http://127.0.0.1:8443")],
-    );
-
-    assert_eq!(proxy.as_deref(), Some("http://127.0.0.1:8443/"));
-}
-
-#[test]
-fn websocket_proxy_url_ignores_uppercase_http_proxy_for_ws() {
-    let context = test_websocket_context();
-    let uri = "ws://target.test/socket".parse().unwrap();
-    let proxy = test_websocket_proxy_url_with_env(
-        &uri,
-        &context,
-        &[("HTTP_PROXY", "http://127.0.0.1:8080")],
-    );
-
-    assert_eq!(proxy, None);
-}
-
-#[test]
-fn websocket_proxy_url_uses_all_proxy_fallback() {
-    let context = test_websocket_context();
-    let uri = "wss://target.test/socket".parse().unwrap();
-    let proxy = test_websocket_proxy_url_with_env(
-        &uri,
-        &context,
-        &[("ALL_PROXY", "http://127.0.0.1:9000")],
-    );
-
-    assert_eq!(proxy.as_deref(), Some("http://127.0.0.1:9000/"));
-}
-
-#[test]
-fn websocket_proxy_url_respects_env_no_proxy() {
-    let context = test_websocket_context();
-    let uri = "ws://api.example.com/socket".parse().unwrap();
-    let proxy = test_websocket_proxy_url_with_env(
-        &uri,
-        &context,
-        &[
-            ("http_proxy", "http://127.0.0.1:8080"),
-            ("NO_PROXY", ".example.com"),
-        ],
-    );
-
-    assert_eq!(proxy, None);
-}
-
-#[test]
-fn websocket_proxy_url_explicit_empty_proxy_disables_env_fallback() {
-    let mut context = test_websocket_context();
-    context.http_proxy = Some(String::new());
-    let uri = "ws://target.test/socket".parse().unwrap();
-    let proxy = test_websocket_proxy_url_with_env(
-        &uri,
-        &context,
-        &[("http_proxy", "http://127.0.0.1:8080")],
-    );
-
-    assert_eq!(proxy, None);
-}
-
-#[test]
-fn websocket_proxy_route_normalizes_chromium_socks_schemes() {
-    let uri = "wss://target.test/socket".parse().unwrap();
-    for (scheme, curl_scheme) in [
-        ("socks", "socks5h"),
-        ("socks5", "socks5h"),
-        ("socks4", "socks4a"),
-    ] {
-        let mut context = test_websocket_context();
-        context.http_proxy = Some(format!("{scheme}://proxy.test:1080"));
-        let route = websocket_proxy_route_with_env(&uri, &context, |_| None).unwrap();
-        let proxy = route.proxy().expect("SOCKS route should use a proxy");
-        assert_eq!(url::Url::parse(proxy.url()).unwrap().scheme(), scheme);
-        assert_eq!(
-            url::Url::parse(proxy.curl_url()).unwrap().scheme(),
-            curl_scheme
-        );
-    }
-}
-
-#[test]
-fn websocket_https_proxy_domain_selects_shared_endpoint_dns() {
-    let uri = Url::parse("wss://target.test/socket").unwrap();
-    let mut context = test_websocket_context();
-    context.http_proxy = Some("https://proxy.test:8443".to_owned());
-    let route = websocket_proxy_route_with_env(&uri, &context, |_| None).unwrap();
-    let endpoint = route
-        .connection_dns_endpoint(&uri, &moli_curl::HostResolveOverrides::default())
-        .unwrap()
-        .expect("proxy domain must use shared endpoint DNS");
-
-    assert_eq!(endpoint.role(), moli_curl::ConnectionEndpointRole::Proxy);
-    assert_eq!(endpoint.target().host(), "proxy.test");
-    assert_eq!(endpoint.target().port(), 8443);
-}
-
-#[test]
 fn websocket_request_preparation_applies_context_protocols_and_cookie() {
     let mut context = test_websocket_context();
     context.extra_headers = vec![
@@ -507,7 +388,7 @@ async fn websocket_rejected_handshake_or_open_event_releases_transport() {
             assert!(terminal.is_none() || terminal.is_some_and(|result| result.is_err()));
         };
         let client = crate::connection::run_websocket_connection(
-            crate::runtime::standalone_connector().unwrap(),
+            crate::runtime::standalone_connector(),
             64,
             url,
             Vec::new(),
@@ -548,7 +429,7 @@ async fn websocket_rejected_message_event_releases_transport_and_writer() {
         assert!(terminal.is_none() || terminal.is_some_and(|result| result.is_err()));
     };
     let client = crate::connection::run_websocket_connection(
-        crate::runtime::standalone_connector().unwrap(),
+        crate::runtime::standalone_connector(),
         65,
         url,
         Vec::new(),
@@ -899,7 +780,7 @@ async fn websocket_transport_handshake_applies_context_headers_and_preserves_con
     let mut context = test_websocket_context();
     context.extra_headers = vec![
         ("X-Moli-Trace".to_owned(), "socket".to_owned()),
-        // Protocol control headers are generated by libcurl and should not
+        // Protocol control headers are generated by the transport and should not
         // be overridden by embedding-layer extra headers.
         ("Sec-WebSocket-Version".to_owned(), "999".to_owned()),
     ]
@@ -1070,7 +951,7 @@ async fn websocket_transport_rejects_non_200_http_proxy_connect() {
         "unexpected CONNECT request: {proxy_request:?}"
     );
     assert!(
-        message.contains("HTTP/1.1 204 No Content"),
+        message.contains("204 No Content"),
         "unexpected proxy CONNECT error: {message}"
     );
 }

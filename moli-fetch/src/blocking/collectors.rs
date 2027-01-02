@@ -1,7 +1,6 @@
 use std::str;
 
 use anyhow::{Error, Result};
-use curl::easy::{Handler, WriteError};
 use moli_cookie_jar::{
     NetworkCookieRequestContext, SharedBrowserCookieStore, StoredCookieQueryReport,
     StoredCookieSetReport,
@@ -23,6 +22,14 @@ use super::{
     StreamingHtmlResponseStart, create_streaming_cache_body_writer_for_response_parts,
     next_redirect_url_from_parts, store_response_cookies,
 };
+
+/// 传输层交付响应的入口；返回 `false` 表示收集器已取消、超出大小上限或拒绝该响应，传输应停止。
+pub(crate) trait ResponseSink {
+    /// 收到一行响应头（含状态行与结尾空行）。
+    fn header(&mut self, line: &[u8]) -> bool;
+    /// 收到一段已解码的响应体。
+    fn write(&mut self, data: &[u8]) -> bool;
+}
 
 fn is_interim_response_status(status: u16) -> bool {
     (100..200).contains(&status) && status != 101
@@ -295,7 +302,7 @@ impl StreamingResponseCollector {
             self.status != 0 && !is_interim_response_status(self.status),
             "response ended without final HTTP headers"
         );
-        // Curl may accept EOF after complete header lines without delivering
+        // The transport may accept EOF after complete header lines without delivering
         // the empty separator. Run the usual cookie/cache/client-hint policy
         // before the owner decides whether to publish or retry this response.
         self.finalize_headers();
@@ -852,26 +859,23 @@ impl RawStreamingResponseCollector {
     }
 }
 
-impl Handler for StreamingResponseCollector {
-    fn write(&mut self, data: &[u8]) -> std::result::Result<usize, WriteError> {
+impl ResponseSink for StreamingResponseCollector {
+    fn write(&mut self, data: &[u8]) -> bool {
         if self.cancel_handle.is_cancelled() {
-            return Ok(0);
+            return false;
         }
 
         if let Some(limit) = self.max_response_size
             && self.response_bytes_received + data.len() > limit
         {
             self.response_too_large = true;
-            return Ok(0);
+            return false;
         }
 
         self.response_bytes_received += data.len();
         self.write_cache_body_bytes(data);
         self.stream_body_bytes(data);
-        if self.cancel_handle.is_cancelled() {
-            return Ok(0);
-        }
-        Ok(data.len())
+        !self.cancel_handle.is_cancelled()
     }
 
     fn header(&mut self, data: &[u8]) -> bool {
@@ -919,23 +923,19 @@ impl Handler for StreamingResponseCollector {
         self.headers.push((name, value));
         true
     }
-
-    fn progress(&mut self, _: f64, _: f64, _: f64, _: f64) -> bool {
-        !self.cancel_handle.is_cancelled()
-    }
 }
 
-impl Handler for RawStreamingResponseCollector {
-    fn write(&mut self, data: &[u8]) -> std::result::Result<usize, WriteError> {
+impl ResponseSink for RawStreamingResponseCollector {
+    fn write(&mut self, data: &[u8]) -> bool {
         if self.cancel_handle.is_cancelled() {
-            return Ok(0);
+            return false;
         }
 
         if let Some(limit) = self.max_response_size
             && self.response_bytes_received + data.len() > limit
         {
             self.response_too_large = true;
-            return Ok(0);
+            return false;
         }
 
         self.response_bytes_received += data.len();
@@ -944,10 +944,7 @@ impl Handler for RawStreamingResponseCollector {
         }
         self.write_cache_body_bytes(data);
         self.send_chunk(data);
-        if self.cancel_handle.is_cancelled() {
-            return Ok(0);
-        }
-        Ok(data.len())
+        !self.cancel_handle.is_cancelled()
     }
 
     fn header(&mut self, data: &[u8]) -> bool {
@@ -994,10 +991,6 @@ impl Handler for RawStreamingResponseCollector {
 
         self.headers.push((name, value));
         true
-    }
-
-    fn progress(&mut self, _: f64, _: f64, _: f64, _: f64) -> bool {
-        !self.cancel_handle.is_cancelled()
     }
 }
 

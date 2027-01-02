@@ -15,10 +15,7 @@ use tokio_tungstenite::tungstenite::{
     protocol::{CloseFrame, Message},
 };
 
-use crate::{
-    ConnectOptions, Event, FrameOpcode, proxy::websocket_proxy_route_with_env,
-    spawn_standalone_connection,
-};
+use crate::{ConnectOptions, Event, FrameOpcode, spawn_standalone_connection};
 
 struct InfallibleHandshakeCallback<F>(F);
 
@@ -35,28 +32,16 @@ pub fn test_websocket_context() -> ConnectOptions {
     ConnectOptions {
         origin: "https://example.com".to_owned(),
         user_agent: "Moli-WebSocket-Test/1.0".to_owned(),
+        accept_language: "en-US,en;q=0.9".to_owned(),
         extra_headers: Default::default(),
         http_proxy: None,
         http_no_proxy: None,
         http_host_resolve: Vec::new(),
         proxy_bearer_token: None,
         tls: Default::default(),
+        emulation: Default::default(),
         cookie_header: None,
     }
-}
-
-pub fn test_websocket_proxy_url_with_env(
-    url: &url::Url,
-    context: &ConnectOptions,
-    env: &[(&str, &str)],
-) -> Option<String> {
-    websocket_proxy_route_with_env(url, context, |name| {
-        env.iter()
-            .find_map(|(env_name, value)| (*env_name == name).then(|| (*value).to_owned()))
-    })
-    .expect("websocket proxy url should resolve")
-    .proxy()
-    .map(|proxy| proxy.url().to_owned())
 }
 
 pub async fn websocket_raw_handshake_failure_message(

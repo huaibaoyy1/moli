@@ -18,12 +18,7 @@ impl std::error::Error for FetchCancelled {}
 /// Recognizes cancellation through typed causes, including shared body errors.
 pub fn is_fetch_cancelled(error: &anyhow::Error) -> bool {
     error.is::<FetchCancelled>()
-        || error.chain().any(|cause| {
-            cause.is::<FetchCancelled>()
-                || cause
-                    .downcast_ref::<curl::Error>()
-                    .is_some_and(curl::Error::is_aborted_by_callback)
-        })
+        || error.chain().any(|cause| cause.is::<FetchCancelled>())
 }
 
 pub(crate) fn browser_network_error_text(error: &anyhow::Error) -> &'static str {
@@ -53,31 +48,7 @@ pub(crate) fn browser_network_error_text(error: &anyhow::Error) -> &'static str 
         return "net::ERR_FAILED";
     }
 
-    let Some(error) = error.downcast_ref::<curl::Error>() else {
-        return "net::ERR_FAILED";
-    };
-    if error.is_couldnt_resolve_host() {
-        "net::ERR_NAME_NOT_RESOLVED"
-    } else if error.is_couldnt_resolve_proxy() {
-        "net::ERR_PROXY_CONNECTION_FAILED"
-    } else if error.is_couldnt_connect() {
-        "net::ERR_CONNECTION_REFUSED"
-    } else if error.is_operation_timedout() {
-        "net::ERR_TIMED_OUT"
-    } else if error.is_recv_error() {
-        "net::ERR_CONNECTION_RESET"
-    } else if error.is_got_nothing() {
-        "net::ERR_EMPTY_RESPONSE"
-    } else if error.is_too_many_redirects() {
-        "net::ERR_TOO_MANY_REDIRECTS"
-    } else if error.is_peer_failed_verification()
-        || error.is_ssl_cacert()
-        || error.is_ssl_certproblem()
-    {
-        "net::ERR_CERT_AUTHORITY_INVALID"
-    } else {
-        "net::ERR_FAILED"
-    }
+    "net::ERR_FAILED"
 }
 
 pub fn ensure_http_status_success(
@@ -112,8 +83,6 @@ mod tests {
                 .context("transport stopped")
                 .context("failed to prepare page"),
             anyhow::anyhow!("inner detail").context(FetchCancelled),
-            anyhow::Error::new(curl::Error::new(curl_sys::CURLE_ABORTED_BY_CALLBACK))
-                .context("arbitrary diagnostic"),
         ] {
             assert!(is_fetch_cancelled(&error), "{error:#}");
             assert_eq!(
@@ -129,25 +98,6 @@ mod tests {
             let error = anyhow::anyhow!(message).context("failed to fetch");
             assert!(!is_fetch_cancelled(&error));
             assert_eq!(browser_network_error_text(&error), "net::ERR_FAILED");
-
-            let error =
-                anyhow::Error::new(curl::Error::new(curl_sys::CURLE_RECV_ERROR)).context(message);
-            assert!(!is_fetch_cancelled(&error));
-            assert_eq!(
-                browser_network_error_text(&error),
-                "net::ERR_CONNECTION_RESET"
-            );
         }
-    }
-
-    #[test]
-    fn curl_receive_failure_maps_to_browser_connection_reset() {
-        let error = anyhow::Error::new(curl::Error::new(curl_sys::CURLE_RECV_ERROR))
-            .context("curl request failed");
-
-        assert_eq!(
-            browser_network_error_text(&error),
-            "net::ERR_CONNECTION_RESET"
-        );
     }
 }

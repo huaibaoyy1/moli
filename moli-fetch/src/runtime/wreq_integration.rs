@@ -3,6 +3,7 @@ use moli_cookie_jar::{StoredCookieQueryReport, advance_cookie_request_context};
 
 use super::*;
 use crate::{
+    blocking::ResponseSink,
     wreq_runtime::{WreqCompletedResponse, WreqRuntimeEvent},
     wreq_transport::WreqResponseHead,
 };
@@ -25,11 +26,11 @@ impl RuntimeOwner {
             }
             WreqRuntimeEvent::StreamingHeaders(Ok(head)) => {
                 let result = match state.wreq_pending.get_mut(&completion.id) {
-                    Some(ActiveWreqTransferContext::Streaming { easy, .. }) => {
-                        feed_wreq_headers(easy, head)
+                    Some(ActiveWreqTransferContext::Streaming { collector, .. }) => {
+                        feed_wreq_headers(collector, head)
                     }
-                    Some(ActiveWreqTransferContext::StreamingRaw { easy, .. }) => {
-                        feed_wreq_headers(easy, head)
+                    Some(ActiveWreqTransferContext::StreamingRaw { collector, .. }) => {
+                        feed_wreq_headers(collector, head)
                     }
                     _ => return,
                 };
@@ -42,9 +43,11 @@ impl RuntimeOwner {
             }
             WreqRuntimeEvent::StreamingChunk(chunk) => {
                 let result = match state.wreq_pending.get_mut(&completion.id) {
-                    Some(ActiveWreqTransferContext::Streaming { easy, .. })
-                    | Some(ActiveWreqTransferContext::StreamingRaw { easy, .. }) => {
-                        feed_wreq_chunk(easy, &chunk)
+                    Some(ActiveWreqTransferContext::Streaming { collector, .. }) => {
+                        feed_wreq_chunk(collector, &chunk)
+                    }
+                    Some(ActiveWreqTransferContext::StreamingRaw { collector, .. }) => {
+                        feed_wreq_chunk(collector, &chunk)
                     }
                     _ => return,
                 };
@@ -64,11 +67,8 @@ impl RuntimeOwner {
         };
         state.active_transfers = state.active_transfers.saturating_sub(1);
         match context {
-            ActiveWreqTransferContext::Streaming { mut context, easy } => {
-                let response_started = easy
-                    .get_ref()
-                    .streaming()
-                    .is_some_and(StreamingResponseCollector::started);
+            ActiveWreqTransferContext::Streaming { mut context, collector } => {
+                let response_started = collector.started();
                 if response_started && !context.job.cancel_handle.is_cancelled() && let (Some(attempt), Err(error)) = (&context.job.request.page_http_attempt, &result) { attempt.report(error, true); }
                 if !response_started
                     && let Err(error) = &result
@@ -80,7 +80,7 @@ impl RuntimeOwner {
                     )
                 {
                     context.job.http_version = RequestHttpVersion::Http1Only;
-                    context.job.easy = Some(easy);
+                    context.job.collector = Some(collector);
                     self.start_streaming_job_or_reply(state, context.job);
                     return;
                 }
@@ -108,17 +108,14 @@ impl RuntimeOwner {
                     context.job.origin_key = origin_key_for_url(&context.job.current_url);
                     context.job.empty_http_https_upgrade_attempted = true;
                     context.job.http_version = RequestHttpVersion::PreferHttp2;
-                    context.job.easy = Some(easy);
+                    context.job.collector = Some(collector);
                     self.start_streaming_job_or_reply(state, context.job);
                     return;
                 }
-                self.finish_streaming_transfer(state, Some(easy), result, context);
+                self.finish_streaming_transfer(state, collector, result, context);
             }
-            ActiveWreqTransferContext::StreamingRaw { mut context, easy } => {
-                let response_started = easy
-                    .get_ref()
-                    .raw_streaming()
-                    .is_some_and(RawStreamingResponseCollector::started);
+            ActiveWreqTransferContext::StreamingRaw { mut context, collector } => {
+                let response_started = collector.started();
                 if response_started && !context.job.cancel_handle.is_cancelled() && let (Some(attempt), Err(error)) = (&context.job.request.page_http_attempt, &result) { attempt.report(error, true); }
                 if !response_started
                     && let Err(error) = &result
@@ -130,7 +127,7 @@ impl RuntimeOwner {
                     )
                 {
                     context.job.http_version = RequestHttpVersion::Http1Only;
-                    context.job.easy = Some(easy);
+                    context.job.collector = Some(collector);
                     self.start_raw_streaming_job_or_reply(state, context.job);
                     return;
                 }
@@ -158,11 +155,11 @@ impl RuntimeOwner {
                     context.job.origin_key = origin_key_for_url(&context.job.current_url);
                     context.job.empty_http_https_upgrade_attempted = true;
                     context.job.http_version = RequestHttpVersion::PreferHttp2;
-                    context.job.easy = Some(easy);
+                    context.job.collector = Some(collector);
                     self.start_raw_streaming_job_or_reply(state, context.job);
                     return;
                 }
-                self.finish_raw_streaming_transfer(state, Some(easy), result, context);
+                self.finish_raw_streaming_transfer(state, collector, result, context);
             }
             ActiveWreqTransferContext::Buffered(context) => {
                 send_response(
@@ -361,36 +358,31 @@ impl RuntimeOwner {
 }
 
 fn feed_wreq_headers(
-    easy: &mut curl::easy::Easy2<FetchTransferHandler>,
+    collector: &mut impl ResponseSink,
     head: WreqResponseHead,
 ) -> Result<()> {
-    let handler = easy.get_mut();
     let status_line = format!(
         "{} {} {}\r\n",
         wreq_version_text(head.version),
         head.status,
         http_status_reason(head.status),
     );
-    handler.header(status_line.as_bytes());
+    collector.header(status_line.as_bytes());
     for (name, value) in head.headers.iter() {
         let mut line = Vec::with_capacity(name.as_str().len() + value.len() + 4);
         line.extend_from_slice(name.as_str().as_bytes());
         line.extend_from_slice(b": ");
         line.extend_from_slice(value.as_bytes());
         line.extend_from_slice(b"\r\n");
-        handler.header(&line);
+        collector.header(&line);
     }
-    handler.header(b"\r\n");
+    collector.header(b"\r\n");
     Ok(())
 }
 
-fn feed_wreq_chunk(easy: &mut curl::easy::Easy2<FetchTransferHandler>, chunk: &[u8]) -> Result<()> {
-    let written = easy
-        .get_mut()
-        .write(chunk)
-        .map_err(|error| anyhow!("wreq response body callback failed: {error:?}"))?;
-    if written != chunk.len() {
-        return Err(anyhow!("wreq response body callback accepted only {written} of {} bytes", chunk.len()));
+fn feed_wreq_chunk(collector: &mut impl ResponseSink, chunk: &[u8]) -> Result<()> {
+    if !collector.write(chunk) {
+        return Err(anyhow!("wreq response body was rejected by its collector"));
     }
     Ok(())
 }
@@ -532,10 +524,9 @@ pub(super) fn empty_http_navigation_https_upgrade_url(
             || request.method.eq_ignore_ascii_case("HEAD"))
         || current_url.scheme() != "http"
         || !error.chain().any(|cause| {
-            cause.downcast_ref::<curl::Error>().is_some_and(curl::Error::is_got_nothing)
-                || cause
-                    .downcast_ref::<wreq_proto::Error>()
-                    .is_some_and(wreq_proto::Error::is_incomplete_message)
+            cause
+                .downcast_ref::<wreq_proto::Error>()
+                .is_some_and(wreq_proto::Error::is_incomplete_message)
         })
     {
         return None;

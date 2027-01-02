@@ -1,5 +1,6 @@
 //! Browser handshake validation, independent of the socket transport.
 use base64::{Engine, engine::general_purpose::STANDARD};
+use moli_header_field::HeaderFields;
 
 fn derive_accept_key(key: &[u8]) -> String {
     let mut value = key.to_vec();
@@ -9,56 +10,8 @@ fn derive_accept_key(key: &[u8]) -> String {
 
 pub(crate) type HandshakeResponse = http::Response<()>;
 
-pub(crate) fn parse_handshake_response(raw_headers: &[u8]) -> Result<HandshakeResponse, String> {
-    let mut lines = raw_headers
-        .split(|byte| *byte == b'\n')
-        .map(|line| line.strip_suffix(b"\r").unwrap_or(line));
-    let status_line = lines
-        .next()
-        .ok_or_else(|| "WebSocket handshake response is missing status line".to_owned())?;
-    let status_line = std::str::from_utf8(status_line)
-        .map_err(|error| format!("WebSocket handshake status is not ASCII: {error}"))?;
-    let mut status_parts = status_line.splitn(3, ' ');
-    let version = status_parts.next().unwrap_or_default();
-    if version != "HTTP/1.1" && version != "HTTP/1.0" {
-        return Err(format!(
-            "WebSocket handshake response has unsupported HTTP version `{version}`"
-        ));
-    }
-    let status = status_parts
-        .next()
-        .ok_or_else(|| "WebSocket handshake response is missing status code".to_owned())?
-        .parse::<u16>()
-        .map_err(|error| format!("WebSocket handshake response has invalid status: {error}"))?;
-    let mut response = HandshakeResponse::new(());
-    *response.status_mut() = http::StatusCode::from_u16(status)
-        .map_err(|error| format!("WebSocket handshake response has invalid status: {error}"))?;
-
-    for line in lines {
-        if line.is_empty() {
-            continue;
-        }
-        let Some(separator) = line.iter().position(|byte| *byte == b':') else {
-            return Err(format!(
-                "WebSocket handshake response has malformed header {line:?}"
-            ));
-        };
-        let (name, value) = line.split_at(separator);
-        let value = value[1..].trim_ascii();
-        let name = http::header::HeaderName::from_bytes(name).map_err(|error| {
-            format!("WebSocket handshake response has invalid header name: {error}")
-        })?;
-        let value = http::header::HeaderValue::from_bytes(value).map_err(|error| {
-            format!("WebSocket handshake response has invalid header value: {error}")
-        })?;
-        response.headers_mut().append(name, value);
-    }
-
-    Ok(response)
-}
-
 pub(crate) fn validate_handshake_response(
-    request: &http::HeaderMap,
+    request: &HeaderFields,
     response: &HandshakeResponse,
 ) -> Result<(), String> {
     if response.status() != http::StatusCode::SWITCHING_PROTOCOLS {
@@ -73,11 +26,10 @@ pub(crate) fn validate_handshake_response(
     if !header_values_contain_token(response.headers(), http::header::CONNECTION, "upgrade") {
         return Err("WebSocket handshake response is missing `Connection: Upgrade`".to_owned());
     }
-    let key = request
-        .get(http::header::SEC_WEBSOCKET_KEY)
-        .and_then(|value| value.to_str().ok())
+    let key = request_values(request, "sec-websocket-key")
+        .next()
         .ok_or_else(|| "WebSocket request is missing Sec-WebSocket-Key".to_owned())?;
-    let expected_accept = derive_accept_key(key.as_bytes());
+    let expected_accept = derive_accept_key(key);
     let accept = response
         .headers()
         .get(http::header::SEC_WEBSOCKET_ACCEPT)
@@ -120,7 +72,7 @@ fn header_values_contain_token(
 }
 
 fn validate_response_subprotocol(
-    request: &http::HeaderMap,
+    request: &HeaderFields,
     response: &HandshakeResponse,
 ) -> Result<(), String> {
     let selected_protocols = response
@@ -158,11 +110,17 @@ fn validate_response_subprotocol(
     }
 }
 
-fn requested_subprotocols(request: &http::HeaderMap) -> Result<Vec<String>, String> {
+fn request_values<'a>(request: &'a HeaderFields, name: &str) -> impl Iterator<Item = &'a [u8]> {
+    request
+        .iter()
+        .filter(move |(key, _)| key.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.as_slice())
+}
+
+fn requested_subprotocols(request: &HeaderFields) -> Result<Vec<String>, String> {
     let mut protocols = Vec::new();
-    for value in request.get_all(http::header::SEC_WEBSOCKET_PROTOCOL).iter() {
-        let value = value
-            .to_str()
+    for value in request_values(request, "sec-websocket-protocol") {
+        let value = std::str::from_utf8(value)
             .map_err(|error| format!("WebSocket request protocol is invalid: {error}"))?;
         protocols.extend(
             value

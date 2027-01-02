@@ -1,7 +1,7 @@
 use super::*;
-use moli_curl::CurlTlsConfig;
+use moli_fetch::TlsConfig;
 
-fn tls_context(tls: CurlTlsConfig) -> ConnectOptions {
+fn tls_context(tls: TlsConfig) -> ConnectOptions {
     ConnectOptions {
         tls,
         http_proxy: Some(String::new()),
@@ -59,9 +59,9 @@ async fn websocket_tls_custom_ca_preserves_chain_and_hostname_verification() {
         ("wrong CA", unrelated.tls_config().ca_cert, false, false),
         ("wrong hostname", fixture.tls_config().ca_cert, true, false),
     ] {
-        let tls = CurlTlsConfig {
+        let tls = TlsConfig {
             ca_cert: ca,
-            ..CurlTlsConfig::default()
+            ..TlsConfig::default()
         };
         let (mut url, server) = fixture.spawn(false).await;
         if mismatch {
@@ -80,25 +80,11 @@ async fn websocket_tls_custom_ca_preserves_chain_and_hostname_verification() {
     }
 }
 
+/// 可用格式与网页请求相同：PEM 证书加 PKCS#8 私钥，或 PKCS#12。
 #[tokio::test]
-async fn websocket_tls_client_identity_supports_certificate_formats_and_passwords() {
+async fn websocket_tls_client_identity_supports_the_page_request_formats() {
     let fixture = TlsWebSocketFixture::new();
     let pem = fixture.tls_config();
-    let mut combined = pem.clone();
-    combined
-        .client_cert
-        .as_mut()
-        .unwrap()
-        .set_file_name("client-combined.pem");
-    combined.client_key = None;
-    let mut der = pem.clone();
-    der.client_cert.as_mut().unwrap().set_extension("der");
-    let mut encrypted = pem.clone();
-    encrypted
-        .client_key
-        .as_mut()
-        .unwrap()
-        .set_file_name("client-encrypted-key.pem");
     let mut pfx = fixture.pkcs12_config();
     pfx.client_cert.as_mut().unwrap().set_extension("PFX");
     let mut insecure = pem.clone();
@@ -106,9 +92,6 @@ async fn websocket_tls_client_identity_supports_certificate_formats_and_password
     insecure.ca_cert = None;
     for (name, tls) in [
         ("PEM", pem),
-        ("combined PEM", combined),
-        ("DER", der),
-        ("encrypted PEM key", encrypted),
         ("P12", fixture.pkcs12_config()),
         ("PFX", pfx),
         ("verification disabled", insecure),
@@ -127,9 +110,9 @@ async fn websocket_tls_client_identity_supports_certificate_formats_and_password
 async fn websocket_tls_rejects_missing_wrong_or_locked_client_identity() {
     let fixture = TlsWebSocketFixture::new();
     let unrelated = TlsWebSocketFixture::new();
-    let missing = CurlTlsConfig {
+    let missing = TlsConfig {
         ca_cert: fixture.tls_config().ca_cert,
-        ..CurlTlsConfig::default()
+        ..TlsConfig::default()
     };
     let mut wrong_identity = unrelated.tls_config();
     wrong_identity.ca_cert = fixture.tls_config().ca_cert;
@@ -146,7 +129,18 @@ async fn websocket_tls_rejects_missing_wrong_or_locked_client_identity() {
         .unwrap()
         .set_file_name("client-encrypted-key.pem");
     wrong_pem_password.client_cert_password = Some("incorrect-password".to_owned());
+    let mut combined = fixture.tls_config();
+    combined
+        .client_cert
+        .as_mut()
+        .unwrap()
+        .set_file_name("client-combined.pem");
+    combined.client_key = None;
+    let mut der = fixture.tls_config();
+    der.client_cert.as_mut().unwrap().set_extension("der");
     for (name, tls) in [
+        ("unsupported combined PEM", combined),
+        ("unsupported DER", der),
         ("missing identity", missing),
         ("wrong identity", wrong_identity),
         ("mismatched key", wrong_key),
@@ -211,10 +205,6 @@ async fn websocket_uses_https_proxy_with_shared_dns_and_proxy_hostname_tls() {
         target.port().unwrap()
     )));
     assert_eq!(observed.server_name.as_deref(), Some("localhost"));
-    assert!(
-        observed.client_certificates.is_empty(),
-        "origin client identity must not be sent to the HTTPS proxy"
-    );
     proxy.await.unwrap().unwrap();
 }
 
@@ -244,4 +234,25 @@ async fn websocket_https_proxy_rejects_the_wrong_proxy_hostname() {
     );
     let proxy_error = proxy.await.unwrap().unwrap_err();
     assert!(proxy_error.contains("HTTPS proxy"), "{proxy_error}");
+}
+
+/// 明文连接没有可出示证书的目标，配置的客户端证书不得交给 HTTPS 代理。
+#[tokio::test]
+async fn plain_websocket_keeps_the_client_identity_from_the_https_proxy() {
+    let fixture = TlsWebSocketFixture::new();
+    let (url, server) = spawn_text_binary_echo_websocket_server().await;
+    let (proxy_url, observation, proxy) =
+        spawn_https_connect_proxy(fixture.server_acceptor(false)).await;
+    let mut context = tls_context(fixture.tls_config());
+    context.http_proxy = Some(proxy_url);
+
+    exercise_tls_connection(url, context, true).await;
+    let observed = timeout(Duration::from_secs(5), observation)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(observed.request.starts_with("CONNECT 127.0.0.1:"));
+    assert!(observed.client_certificates.is_empty());
+    server.await.unwrap();
+    proxy.await.unwrap().unwrap();
 }

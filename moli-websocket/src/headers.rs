@@ -22,6 +22,9 @@ pub(crate) fn apply_connect_context_headers(
     }
     insert_header_if_absent(headers, http::header::ORIGIN, &context.origin)?;
     insert_header_if_absent(headers, http::header::USER_AGENT, &context.user_agent)?;
+    insert_header_if_absent(headers, http::header::PRAGMA, "no-cache")?;
+    insert_header_if_absent(headers, http::header::CACHE_CONTROL, "no-cache")?;
+    insert_header_if_absent(headers, http::header::ACCEPT_LANGUAGE, &context.accept_language)?;
     Ok(())
 }
 

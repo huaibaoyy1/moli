@@ -113,9 +113,26 @@ pub(super) fn build(source: &TransportEmulation, global_max_streams: Option<u32>
     Ok(native)
 }
 
+/// WebSocket 握手所用套件：与网页请求相同，但不发 ALPS 扩展。Chrome 只在可能协商 HTTP/2 的连接上发送它。
+pub(super) fn build_websocket(source: &TransportEmulation) -> Result<wreq::Emulation> {
+    let mut native = build(source, None)?;
+    if let Some(tls) = native.tls_options.as_mut() { tls.alps_protocols = None; }
+    Ok(native)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WebSocket 只去掉 ALPS，其余套件不变。
+    #[test]
+    fn websocket_only_drops_alps() {
+        let source = ChromeEmulation::default().into();
+        let (page, socket) = (build(&source, None).unwrap().tls_options.unwrap(), build_websocket(&source).unwrap().tls_options.unwrap());
+        assert!(page.alps_protocols.is_some() && socket.alps_protocols.is_none());
+        assert_eq!(page.cipher_list, socket.cipher_list); assert_eq!(page.curves_list, socket.curves_list); assert_eq!(page.enable_ech_grease, socket.enable_ech_grease);
+    }
+
     /// 验证跨年代与默认映射，无参数，断言失败panic；真实握手由生产Core回归验证。
     #[test]
     fn selects_the_actual_profile() { assert_eq!(profile(ChromeEmulation::Chrome100), wreq_util::Profile::Chrome100); assert_eq!(profile(ChromeEmulation::default()), wreq_util::Profile::Chrome154); assert_eq!(profile(ChromeEmulation::Chrome154), wreq_util::Profile::Chrome154); }

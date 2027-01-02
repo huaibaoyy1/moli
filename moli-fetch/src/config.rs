@@ -2,9 +2,8 @@ use std::{num::NonZeroU32, path::PathBuf};
 
 use cidr::AnyIpCidr;
 use moli_browser_profile::{BrowserIdentityProfile, DEFAULT_ACCEPT_LANGUAGE};
-use moli_curl::{CurlTlsConfig, NetworkAddressPolicy};
 
-use crate::WebBotAuthSigner;
+use crate::{TlsConfig, WebBotAuthSigner, network_policy::NetworkAddressPolicy};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FetchConfig {
@@ -35,7 +34,7 @@ pub struct FetchConfig {
     http_max_response_size: Option<usize>,
     block_private_networks: bool,
     block_cidrs: Vec<AnyIpCidr>,
-    tls: CurlTlsConfig,
+    tls: TlsConfig,
     web_bot_auth: Option<WebBotAuthSigner>,
 }
 
@@ -147,8 +146,12 @@ impl FetchConfig {
         self.tls.verify = tls_verify_host;
     }
 
-    pub fn tls_config(&self) -> &CurlTlsConfig {
+    pub fn tls_config(&self) -> &TlsConfig {
         &self.tls
+    }
+
+    pub(crate) fn set_tls_config(&mut self, tls: TlsConfig) {
+        self.tls = tls;
     }
 
     /// Configure TLS trust and mutual-TLS credentials for this fetch runtime,
@@ -325,7 +328,7 @@ impl Default for FetchConfig {
             http_max_response_size: None,
             block_private_networks: false,
             block_cidrs: Vec::new(),
-            tls: CurlTlsConfig::default(),
+            tls: TlsConfig::default(),
             web_bot_auth: None,
         }
     }

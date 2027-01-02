@@ -17,12 +17,10 @@ use std::{
 
 use anyhow::{Context, Result, anyhow};
 use crossbeam_channel::{Receiver, Sender};
-use curl::easy::{Easy2, Handler, WriteError};
 use moli_cookie_jar::{
     NetworkCookieRequestContext, SharedBrowserCookieStore, StoredCookieQueryReport,
     advance_cookie_request_context,
 };
-use moli_curl::{CurlMultiRuntime, CurlMultiRuntimeConfig};
 use moli_url_policy::ensure_http_network_transport_url;
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot};
@@ -149,7 +147,7 @@ pub(crate) struct FetchRuntimeHandle {
 
 #[derive(Debug)]
 struct FetchRuntimeInner {
-    websocket_connector: crate::CurlWebSocketConnector,
+    websocket_connector: crate::WebSocketConnector,
     request_tx: Sender<RuntimeCommand>,
     shutdown_requested: Arc<AtomicBool>,
     #[cfg(test)]
@@ -374,11 +372,8 @@ impl FetchRuntimeOwner {
         let shutdown_requested = Arc::new(AtomicBool::new(false));
         #[cfg(test)]
         let owner_started = Arc::new(AtomicBool::new(false));
-        let curl_runtime = CurlMultiRuntime::new(websocket_runtime_config())
-            .expect("failed to start fetch WebSocket curl runtime");
-        let websocket_connector = curl_runtime
-            .websocket_connector()
-            .with_network_address_policy(config.network_address_policy());
+        let websocket_runtime = crate::WebSocketRuntime::new(config);
+        let websocket_connector = websocket_runtime.connector();
         let (wreq_completion_tx, wreq_completion_rx) = crossbeam_channel::unbounded();
         let wreq_runtime = WreqRuntime::new(config, move |completion| {
             let _ = wreq_completion_tx.send(completion);
@@ -389,7 +384,7 @@ impl FetchRuntimeOwner {
             cookie_store,
             client_hint_preferences,
             request_rx,
-            curl_runtime,
+            websocket_runtime,
             wreq_runtime,
             wreq_completion_rx,
             shutdown_requested: Arc::clone(&shutdown_requested),
@@ -531,7 +526,7 @@ fn panic_report(
 }
 
 impl FetchRuntimeHandle {
-    pub(crate) fn websocket_connector(&self) -> crate::CurlWebSocketConnector {
+    pub(crate) fn websocket_connector(&self) -> crate::WebSocketConnector {
         self.inner.websocket_connector.clone()
     }
 
@@ -698,7 +693,7 @@ struct RuntimeOwner {
     cookie_store: SharedBrowserCookieStore,
     client_hint_preferences: SharedClientHintPreferences,
     request_rx: Receiver<RuntimeCommand>,
-    curl_runtime: CurlMultiRuntime,
+    websocket_runtime: crate::WebSocketRuntime,
     wreq_runtime: WreqRuntime,
     wreq_completion_rx: Receiver<WreqCompletion>,
     shutdown_requested: Arc<AtomicBool>,
@@ -773,11 +768,11 @@ impl RuntimeOwner {
                 ActiveWreqTransferContext::Buffered(context) => {
                     send_response(context.job.response_tx, Err(error));
                 }
-                ActiveWreqTransferContext::Streaming { context, easy } => {
-                    fail_streaming_job_with_easy(context.job, Some(easy), error);
+                ActiveWreqTransferContext::Streaming { context, collector } => {
+                    fail_streaming_job_with_collector(context.job, Some(collector), error);
                 }
-                ActiveWreqTransferContext::StreamingRaw { context, easy } => {
-                    fail_raw_streaming_job_with_easy(context.job, Some(easy), error);
+                ActiveWreqTransferContext::StreamingRaw { context, collector } => {
+                    fail_raw_streaming_job_with_collector(context.job, Some(collector), error);
                 }
             }
             state.active_transfers = state.active_transfers.saturating_sub(1);
@@ -856,7 +851,7 @@ impl RuntimeOwner {
                 }
             }
         }
-        self.curl_runtime.shutdown();
+        self.websocket_runtime.shutdown();
         self.wreq_runtime.shutdown_and_join();
     }
 
@@ -988,7 +983,7 @@ impl RuntimeOwner {
         match self.start_streaming_job_attempt(state, job) {
             Ok(StreamingJobOutcome::Submitted) => state.active_transfers += 1,
             Ok(StreamingJobOutcome::Complete) => {}
-            Err((job, easy, error)) => fail_streaming_job_with_easy(*job, easy, error),
+            Err((job, collector, error)) => fail_streaming_job_with_collector(*job, collector, error),
         }
     }
 
@@ -1000,7 +995,7 @@ impl RuntimeOwner {
         StreamingJobOutcome,
         (
             Box<StreamingRuntimeJob>,
-            Option<Easy2<FetchTransferHandler>>,
+            Option<StreamingResponseCollector>,
             anyhow::Error,
         ),
     > {
@@ -1056,21 +1051,18 @@ impl RuntimeOwner {
             Err(error) => return Err((Box::new(job), None, error)),
         }
 
-        let mut easy = job.easy.take().unwrap_or_else(|| {
-            Easy2::new(FetchTransferHandler::new_streaming(
-                StreamingResponseCollector::new(
-                    Arc::clone(&self.cookie_store),
-                    job.started_tx
-                        .take()
-                        .expect("initial streaming job should have start sender"),
-                    job.body_tx
-                        .take()
-                        .expect("initial streaming job should have body sender"),
-                    job.cancel_handle.clone(),
-                ),
-            ))
+        let mut collector = job.collector.take().unwrap_or_else(|| {
+            StreamingResponseCollector::new(
+                Arc::clone(&self.cookie_store),
+                job.started_tx
+                    .take()
+                    .expect("initial streaming job should have start sender"),
+                job.body_tx
+                    .take()
+                    .expect("initial streaming job should have body sender"),
+                job.cancel_handle.clone(),
+            )
         });
-        easy.reset();
         let cache_plan = Some(StreamingCachePlan::new(
             self.config.clone(),
             prepared_request.request.clone(),
@@ -1089,7 +1081,7 @@ impl RuntimeOwner {
                 &prepared_request.request,
                 headers,
             ),
-            Err(error) => return Err((Box::new(job), Some(easy), error)),
+            Err(error) => return Err((Box::new(job), Some(collector), error)),
         };
         record_wreq_request_headers(
             &job.request,
@@ -1108,10 +1100,6 @@ impl RuntimeOwner {
             request_cookie_report.clone(),
             request_extra_info.as_ref(),
         );
-        let collector = easy
-            .get_mut()
-            .streaming_mut()
-            .expect("streaming request should use streaming collector");
         collector.begin_request_with_cache_plan(
             self.config.http_max_response_size(),
             job.current_url.clone(),
@@ -1145,11 +1133,11 @@ impl RuntimeOwner {
             response_mode: WreqResponseMode::Streaming,
         };
         if let Err(error) = self.wreq_runtime.submit(wreq_job) {
-            return Err((Box::new(context.job), Some(easy), error));
+            return Err((Box::new(context.job), Some(collector), error));
         }
         state.wreq_pending.insert(
             id,
-            ActiveWreqTransferContext::Streaming { context, easy },
+            ActiveWreqTransferContext::Streaming { context, collector },
         );
         Ok(StreamingJobOutcome::Submitted)
     }
@@ -1173,7 +1161,7 @@ impl RuntimeOwner {
         match self.start_raw_streaming_job_attempt(state, job) {
             Ok(StreamingJobOutcome::Submitted) => state.active_transfers += 1,
             Ok(StreamingJobOutcome::Complete) => {}
-            Err((job, easy, error)) => fail_raw_streaming_job_with_easy(*job, easy, error),
+            Err((job, collector, error)) => fail_raw_streaming_job_with_collector(*job, collector, error),
         }
     }
 
@@ -1185,7 +1173,7 @@ impl RuntimeOwner {
         StreamingJobOutcome,
         (
             Box<StreamingRawRuntimeJob>,
-            Option<Easy2<FetchTransferHandler>>,
+            Option<RawStreamingResponseCollector>,
             anyhow::Error,
         ),
     > {
@@ -1245,21 +1233,18 @@ impl RuntimeOwner {
             Err(error) => return Err((Box::new(job), None, error)),
         }
 
-        let mut easy = job.easy.take().unwrap_or_else(|| {
-            Easy2::new(FetchTransferHandler::new_raw_streaming(
-                RawStreamingResponseCollector::new(
-                    Arc::clone(&self.cookie_store),
-                    job.started_tx
-                        .take()
-                        .expect("initial raw streaming job should have start sender"),
-                    job.body_tx
-                        .take()
-                        .expect("initial raw streaming job should have body sender"),
-                    job.cancel_handle.clone(),
-                ),
-            ))
+        let mut collector = job.collector.take().unwrap_or_else(|| {
+            RawStreamingResponseCollector::new(
+                Arc::clone(&self.cookie_store),
+                job.started_tx
+                    .take()
+                    .expect("initial raw streaming job should have start sender"),
+                job.body_tx
+                    .take()
+                    .expect("initial raw streaming job should have body sender"),
+                job.cancel_handle.clone(),
+            )
         });
-        easy.reset();
         let cache_plan = Some(StreamingCachePlan::new(
             self.config.clone(),
             prepared_request.request.clone(),
@@ -1286,7 +1271,7 @@ impl RuntimeOwner {
                     &transport_request,
                     headers,
                 ),
-                Err(error) => return Err((Box::new(job), Some(easy), error)),
+                Err(error) => return Err((Box::new(job), Some(collector), error)),
             };
         record_wreq_request_headers(
             &job.request,
@@ -1305,10 +1290,6 @@ impl RuntimeOwner {
             request_cookie_report.clone(),
             request_extra_info.as_ref(),
         );
-        let collector = easy
-            .get_mut()
-            .raw_streaming_mut()
-            .expect("raw streaming request should use raw streaming collector");
         collector.begin_request_with_cache_plan(
             self.config.http_max_response_size(),
             job.current_url.clone(),
@@ -1344,11 +1325,11 @@ impl RuntimeOwner {
             response_mode: WreqResponseMode::Streaming,
         };
         if let Err(error) = self.wreq_runtime.submit(wreq_job) {
-            return Err((Box::new(context.job), Some(easy), error));
+            return Err((Box::new(context.job), Some(collector), error));
         }
         state.wreq_pending.insert(
             id,
-            ActiveWreqTransferContext::StreamingRaw { context, easy },
+            ActiveWreqTransferContext::StreamingRaw { context, collector },
         );
         Ok(StreamingJobOutcome::Submitted)
     }
@@ -1356,7 +1337,7 @@ impl RuntimeOwner {
     fn finish_streaming_transfer(
         &self,
         state: &mut OwnerState,
-        easy: Option<Easy2<FetchTransferHandler>>,
+        mut collector: StreamingResponseCollector,
         result: Result<()>,
         context: ActiveStreamingTransferContext,
     ) {
@@ -1368,62 +1349,28 @@ impl RuntimeOwner {
             effective_request,
         } = context;
 
-        let Some(mut easy) = easy else {
-            fail_streaming_job(
-                job,
-                anyhow!(
-                    "wreq runtime completed streaming request without returning its collector"
-                ),
-            );
-            return;
-        };
-
-        if easy.get_ref().streaming().is_none() {
-            fail_streaming_job(
-                job,
-                    anyhow!("wreq runtime returned an invalid streaming collector"),
-            );
-            return;
-        }
-
         if self.shutdown_requested.load(Ordering::SeqCst) {
-            fail_streaming_job_with_easy(
+            fail_streaming_job_with_collector(
                 job,
-                Some(easy),
+                Some(collector),
                 anyhow::Error::new(crate::FetchCancelled)
                     .context("fetch runtime streaming request cancelled during shutdown"),
             );
             return;
         }
 
-        let result = result.and_then(|()| {
-            easy.get_mut()
-                .streaming_mut()
-                .expect("streaming request should use streaming collector")
-                .finish_headers_at_eof()
-        });
+        let result = result.and_then(|()| collector.finish_headers_at_eof());
 
-        if !job.cancel_handle.is_cancelled()
-            && easy
-                .get_ref()
-                .streaming()
-                .is_some_and(StreamingResponseCollector::client_hint_restart_requested)
-        {
+        if !job.cancel_handle.is_cancelled() && collector.client_hint_restart_requested() {
             tracing::debug!(
                 url = %job.current_url,
                 "restarting streaming navigation before response commit for missing Critical-CH headers"
             );
-            let (status, headers, cookie_set_reports) = {
-                let collector = easy
-                    .get_mut()
-                    .streaming_mut()
-                    .expect("streaming request should use streaming collector");
-                (
-                    collector.status(),
-                    collector.headers().to_vec(),
-                    collector.take_cookie_set_reports(),
-                )
-            };
+            let (status, headers, cookie_set_reports) = (
+                collector.status(),
+                collector.headers().to_vec(),
+                collector.take_cookie_set_reports(),
+            );
             job.request
                 .redirect_chain
                 .push(critical_client_hint_restart_redirect_info(
@@ -1438,20 +1385,16 @@ impl RuntimeOwner {
                     ),
                 ));
             job.http_version = RequestHttpVersion::PreferHttp2;
-            job.easy = Some(easy);
+            job.collector = Some(collector);
             self.start_streaming_job_or_reply(state, job);
             return;
         }
 
-        if let Some(limit) = easy
-            .get_ref()
-            .streaming()
-            .and_then(StreamingResponseCollector::response_too_large_limit)
-        {
+        if let Some(limit) = collector.response_too_large_limit() {
             let current_url = job.current_url.clone();
-            fail_streaming_job_with_easy(
+            fail_streaming_job_with_collector(
                 job,
-                Some(easy),
+                Some(collector),
                 anyhow!(
                     "response exceeded configured limit of {limit} bytes for {}",
                     current_url
@@ -1461,10 +1404,7 @@ impl RuntimeOwner {
         }
 
         if let Err(error) = result {
-            let response_started = easy
-                .get_ref()
-                .streaming()
-                .is_some_and(StreamingResponseCollector::started);
+            let response_started = collector.started();
             if !response_started
                 && !job.cancel_handle.is_cancelled()
                 && should_retry_wreq_http2_failure_over_http1(
@@ -1479,7 +1419,7 @@ impl RuntimeOwner {
                     "retrying safe streaming request over HTTP/1.1 after HTTP/2 protocol error"
                 );
                 job.http_version = RequestHttpVersion::Http1Only;
-                job.easy = Some(easy);
+                job.collector = Some(collector);
                 self.start_streaming_job_or_reply(state, job);
                 return;
             }
@@ -1512,39 +1452,28 @@ impl RuntimeOwner {
                 job.origin_key = origin_key_for_url(&job.current_url);
                 job.empty_http_https_upgrade_attempted = true;
                 job.http_version = RequestHttpVersion::PreferHttp2;
-                job.easy = Some(easy);
+                job.collector = Some(collector);
                 self.start_streaming_job_or_reply(state, job);
                 return;
             }
-            let header_terminated = easy
-                .get_ref()
-                .streaming()
-                .is_some_and(StreamingResponseCollector::header_terminated);
+            let header_terminated = collector.header_terminated();
             if !header_terminated {
-                let error = easy
-                    .get_mut()
-                    .streaming_mut()
-                    .and_then(StreamingResponseCollector::take_callback_error)
+                let error = collector
+                    .take_callback_error()
                     .map(anyhow::Error::msg)
                     .unwrap_or(error);
-                fail_streaming_job_with_easy(job, Some(easy), error);
+                fail_streaming_job_with_collector(job, Some(collector), error);
                 return;
             }
         }
 
         let final_url = job.current_url.clone();
-        let (status, headers, cookie_set_reports, collector_http_version) = {
-            let streaming = easy
-                .get_mut()
-                .streaming_mut()
-                .expect("streaming request should use streaming collector");
-            (
-                streaming.status(),
-                streaming.headers().to_vec(),
-                streaming.take_cookie_set_reports(),
-                streaming.negotiated_http_version(),
-            )
-        };
+        let (status, headers, cookie_set_reports, collector_http_version) = (
+            collector.status(),
+            collector.headers().to_vec(),
+            collector.take_cookie_set_reports(),
+            collector.negotiated_http_version(),
+        );
         let negotiated_http_version = collector_http_version;
         log_request_completion(
             &job.request.method,
@@ -1562,18 +1491,14 @@ impl RuntimeOwner {
         ) {
             Ok(next_url) => next_url,
             Err(error) => {
-                fail_streaming_job_with_easy(job, Some(easy), error);
+                fail_streaming_job_with_collector(job, Some(collector), error);
                 return;
             }
         };
         if let Some(next_url) = next_url
             && job.request.follow_redirects
         {
-            let cache_body_writer = easy
-                .get_mut()
-                .streaming_mut()
-                .expect("streaming request should use streaming collector")
-                .take_cache_body_writer();
+            let cache_body_writer = collector.take_cache_body_writer();
             if let Some(cache_body_writer) = cache_body_writer
                 && let Err(error) = finish_streaming_cached_response(
                     &self.config,
@@ -1622,19 +1547,13 @@ impl RuntimeOwner {
             job.origin_key = origin_key_for_url(&job.current_url);
             job.redirect_count += 1;
             job.http_version = RequestHttpVersion::PreferHttp2;
-            job.easy = Some(easy);
+            job.collector = Some(collector);
             self.start_streaming_job_or_reply(state, job);
             return;
         }
 
-        let cache_body_writer = {
-            let streaming = easy
-                .get_mut()
-                .streaming_mut()
-                .expect("streaming request should use streaming collector");
-            streaming.finish_streaming_body();
-            streaming.take_cache_body_writer()
-        };
+        collector.finish_streaming_body();
+        let cache_body_writer = collector.take_cache_body_writer();
 
         if let Some(cache_body_writer) = cache_body_writer
             && let Err(error) = finish_streaming_cached_response(
@@ -1657,7 +1576,7 @@ impl RuntimeOwner {
     fn finish_raw_streaming_transfer(
         &self,
         state: &mut OwnerState,
-        easy: Option<Easy2<FetchTransferHandler>>,
+        mut collector: RawStreamingResponseCollector,
         result: Result<()>,
         context: ActiveRawStreamingTransferContext,
     ) {
@@ -1670,62 +1589,28 @@ impl RuntimeOwner {
             effective_request,
         } = context;
 
-        let Some(mut easy) = easy else {
-            fail_raw_streaming_job(
-                job,
-                anyhow!(
-                    "wreq runtime completed raw streaming request without returning its collector"
-                ),
-            );
-            return;
-        };
-
-        if easy.get_ref().raw_streaming().is_none() {
-            fail_raw_streaming_job(
-                job,
-                    anyhow!("wreq runtime returned an invalid raw streaming collector"),
-            );
-            return;
-        }
-
         if self.shutdown_requested.load(Ordering::SeqCst) {
-            fail_raw_streaming_job_with_easy(
+            fail_raw_streaming_job_with_collector(
                 job,
-                Some(easy),
+                Some(collector),
                 anyhow::Error::new(crate::FetchCancelled)
                     .context("fetch runtime raw streaming request cancelled during shutdown"),
             );
             return;
         }
 
-        let result = result.and_then(|()| {
-            easy.get_mut()
-                .raw_streaming_mut()
-                .expect("raw streaming request should use raw streaming collector")
-                .finish_headers_at_eof()
-        });
+        let result = result.and_then(|()| collector.finish_headers_at_eof());
 
-        if !job.cancel_handle.is_cancelled()
-            && easy
-                .get_ref()
-                .raw_streaming()
-                .is_some_and(RawStreamingResponseCollector::client_hint_restart_requested)
-        {
+        if !job.cancel_handle.is_cancelled() && collector.client_hint_restart_requested() {
             tracing::debug!(
                 url = %job.current_url,
                 "restarting raw navigation before response commit for missing Critical-CH headers"
             );
-            let (status, headers, cookie_set_reports) = {
-                let collector = easy
-                    .get_mut()
-                    .raw_streaming_mut()
-                    .expect("raw streaming request should use raw streaming collector");
-                (
-                    collector.status(),
-                    collector.headers().to_vec(),
-                    collector.take_cookie_set_reports(),
-                )
-            };
+            let (status, headers, cookie_set_reports) = (
+                collector.status(),
+                collector.headers().to_vec(),
+                collector.take_cookie_set_reports(),
+            );
             job.request
                 .redirect_chain
                 .push(critical_client_hint_restart_redirect_info(
@@ -1740,20 +1625,16 @@ impl RuntimeOwner {
                     ),
                 ));
             job.http_version = RequestHttpVersion::PreferHttp2;
-            job.easy = Some(easy);
+            job.collector = Some(collector);
             self.start_raw_streaming_job_or_reply(state, job);
             return;
         }
 
-        if let Some(limit) = easy
-            .get_ref()
-            .raw_streaming()
-            .and_then(RawStreamingResponseCollector::response_too_large_limit)
-        {
+        if let Some(limit) = collector.response_too_large_limit() {
             let current_url = job.current_url.clone();
-            fail_raw_streaming_job_with_easy(
+            fail_raw_streaming_job_with_collector(
                 job,
-                Some(easy),
+                Some(collector),
                 anyhow!(
                     "response exceeded configured limit of {limit} bytes for {}",
                     current_url
@@ -1763,10 +1644,7 @@ impl RuntimeOwner {
         }
 
         if let Err(error) = result {
-            let response_started = easy
-                .get_ref()
-                .raw_streaming()
-                .is_some_and(RawStreamingResponseCollector::started);
+            let response_started = collector.started();
             if !response_started
                 && !job.cancel_handle.is_cancelled()
                 && should_retry_wreq_http2_failure_over_http1(
@@ -1781,7 +1659,7 @@ impl RuntimeOwner {
                     "retrying safe raw streaming request over HTTP/1.1 after HTTP/2 protocol error"
                 );
                 job.http_version = RequestHttpVersion::Http1Only;
-                job.easy = Some(easy);
+                job.collector = Some(collector);
                 self.start_raw_streaming_job_or_reply(state, job);
                 return;
             }
@@ -1814,39 +1692,28 @@ impl RuntimeOwner {
                 job.origin_key = origin_key_for_url(&job.current_url);
                 job.empty_http_https_upgrade_attempted = true;
                 job.http_version = RequestHttpVersion::PreferHttp2;
-                job.easy = Some(easy);
+                job.collector = Some(collector);
                 self.start_raw_streaming_job_or_reply(state, job);
                 return;
             }
-            let header_terminated = easy
-                .get_ref()
-                .raw_streaming()
-                .is_some_and(RawStreamingResponseCollector::header_terminated);
+            let header_terminated = collector.header_terminated();
             if !header_terminated {
-                let error = easy
-                    .get_mut()
-                    .raw_streaming_mut()
-                    .and_then(RawStreamingResponseCollector::take_callback_error)
+                let error = collector
+                    .take_callback_error()
                     .map(anyhow::Error::msg)
                     .unwrap_or(error);
-                fail_raw_streaming_job_with_easy(job, Some(easy), error);
+                fail_raw_streaming_job_with_collector(job, Some(collector), error);
                 return;
             }
         }
 
         let final_url = job.current_url.clone();
-        let (status, headers, cookie_set_reports, collector_http_version) = {
-            let streaming = easy
-                .get_mut()
-                .raw_streaming_mut()
-                .expect("raw streaming request should use raw streaming collector");
-            (
-                streaming.status(),
-                streaming.headers().to_vec(),
-                streaming.take_cookie_set_reports(),
-                streaming.negotiated_http_version(),
-            )
-        };
+        let (status, headers, cookie_set_reports, collector_http_version) = (
+            collector.status(),
+            collector.headers().to_vec(),
+            collector.take_cookie_set_reports(),
+            collector.negotiated_http_version(),
+        );
         let negotiated_http_version = collector_http_version;
         log_request_completion(
             &job.request.method,
@@ -1867,7 +1734,7 @@ impl RuntimeOwner {
                 ) {
                     tracing::debug!(url = %job.current_url, "failed to remove oversized revalidated disk cache entry: {error}");
                 }
-                job.easy = Some(easy);
+                job.collector = Some(collector);
                 self.start_raw_streaming_job_or_reply(state, job);
                 return;
             }
@@ -1894,7 +1761,7 @@ impl RuntimeOwner {
                     ) {
                         tracing::debug!(url = %job.current_url, "failed to remove unreadable revalidated disk cache entry: {error}");
                     }
-                    job.easy = Some(easy);
+                    job.collector = Some(collector);
                     self.start_raw_streaming_job_or_reply(state, job);
                     return;
                 }
@@ -1909,11 +1776,7 @@ impl RuntimeOwner {
             {
                 tracing::debug!(url = %job.current_url, "failed to remove no-store revalidated disk cache entry: {error}");
             }
-            let (started_tx, body_tx) = easy
-                .get_mut()
-                .raw_streaming_mut()
-                .expect("raw streaming request should use raw streaming collector")
-                .take_response_channels();
+            let (started_tx, body_tx) = collector.take_response_channels();
             job.started_tx = started_tx;
             job.body_tx = body_tx;
             if let Err((job, error)) = self.complete_cached_streaming_raw_redirect_or_response(
@@ -1936,17 +1799,13 @@ impl RuntimeOwner {
         ) {
             Ok(next_url) => next_url,
             Err(error) => {
-                fail_raw_streaming_job_with_easy(job, Some(easy), error);
+                fail_raw_streaming_job_with_collector(job, Some(collector), error);
                 return;
             }
         };
         if let Some(next_url) = next_url {
             if job.request.follow_redirects {
-                let cache_body_writer = easy
-                    .get_mut()
-                    .raw_streaming_mut()
-                    .expect("raw streaming request should use raw streaming collector")
-                    .take_cache_body_writer();
+                let cache_body_writer = collector.take_cache_body_writer();
                 if let Some(cache_body_writer) = cache_body_writer
                     && let Err(error) = finish_streaming_cached_response(
                         &self.config,
@@ -1995,21 +1854,15 @@ impl RuntimeOwner {
                 job.origin_key = origin_key_for_url(&job.current_url);
                 job.redirect_count += 1;
                 job.http_version = RequestHttpVersion::PreferHttp2;
-                job.easy = Some(easy);
+                job.collector = Some(collector);
                 self.start_raw_streaming_job_or_reply(state, job);
                 return;
             }
 
             job.cancel_handle.mark_response_terminal();
-            let (started_tx, cache_body_writer) = {
-                let streaming = easy
-                    .get_mut()
-                    .raw_streaming_mut()
-                    .expect("raw streaming request should use raw streaming collector");
-                streaming.finish_streaming_body();
-                let (started_tx, _) = streaming.take_response_channels();
-                (started_tx, streaming.take_cache_body_writer())
-            };
+            collector.finish_streaming_body();
+            let (started_tx, _) = collector.take_response_channels();
+            let cache_body_writer = collector.take_cache_body_writer();
             if let Some(cache_body_writer) = cache_body_writer
                 && let Err(error) = finish_streaming_cached_response(
                     &self.config,
@@ -2044,14 +1897,8 @@ impl RuntimeOwner {
         }
 
         job.cancel_handle.mark_response_terminal();
-        let cache_body_writer = {
-            let streaming = easy
-                .get_mut()
-                .raw_streaming_mut()
-                .expect("raw streaming request should use raw streaming collector");
-            streaming.finish_streaming_body();
-            streaming.take_cache_body_writer()
-        };
+        collector.finish_streaming_body();
+        let cache_body_writer = collector.take_cache_body_writer();
 
         if let Some(cache_body_writer) = cache_body_writer
             && let Err(error) = finish_streaming_cached_response(
@@ -2249,7 +2096,7 @@ struct StreamingRuntimeJob {
     body_tx: Option<mpsc::UnboundedSender<String>>,
     completion_tx: RuntimeStreamingCompletionTx,
     cancel_handle: FetchCancelHandle,
-    easy: Option<Easy2<FetchTransferHandler>>,
+    collector: Option<StreamingResponseCollector>,
     http_version: RequestHttpVersion,
     empty_http_https_upgrade_attempted: bool,
     client_hint_navigation_restarts: SharedNavigationClientHintRestarts,
@@ -2274,7 +2121,7 @@ impl StreamingRuntimeJob {
             body_tx: Some(body_tx),
             completion_tx,
             cancel_handle,
-            easy: None,
+            collector: None,
             http_version: RequestHttpVersion::PreferHttp2,
             empty_http_https_upgrade_attempted: false,
             client_hint_navigation_restarts: Arc::new(Mutex::new(BTreeSet::new())),
@@ -2292,7 +2139,7 @@ struct StreamingRawRuntimeJob {
     body_tx: Option<mpsc::UnboundedSender<Vec<u8>>>,
     completion_tx: RuntimeStreamingCompletionTx,
     cancel_handle: FetchCancelHandle,
-    easy: Option<Easy2<FetchTransferHandler>>,
+    collector: Option<RawStreamingResponseCollector>,
     http_version: RequestHttpVersion,
     empty_http_https_upgrade_attempted: bool,
     client_hint_navigation_restarts: SharedNavigationClientHintRestarts,
@@ -2317,7 +2164,7 @@ impl StreamingRawRuntimeJob {
             body_tx: Some(body_tx),
             completion_tx,
             cancel_handle,
-            easy: None,
+            collector: None,
             http_version: RequestHttpVersion::PreferHttp2,
             empty_http_https_upgrade_attempted: false,
             client_hint_navigation_restarts: Arc::new(Mutex::new(BTreeSet::new())),
@@ -2347,86 +2194,6 @@ struct ActiveRawStreamingTransferContext {
     request_cookie_header: Option<String>,
     stale_cached_lookup: Option<CachedStreamingResponseLookup>,
     effective_request: Request,
-}
-
-pub(crate) struct FetchTransferHandler {
-    response: FetchResponseCollector,
-}
-
-enum FetchResponseCollector {
-    Streaming(StreamingResponseCollector),
-    StreamingRaw(RawStreamingResponseCollector),
-}
-
-impl FetchTransferHandler {
-    fn new_streaming(collector: StreamingResponseCollector) -> Self {
-        Self::new(FetchResponseCollector::Streaming(collector))
-    }
-
-    fn new_raw_streaming(collector: RawStreamingResponseCollector) -> Self {
-        Self::new(FetchResponseCollector::StreamingRaw(collector))
-    }
-
-    fn new(response: FetchResponseCollector) -> Self {
-        Self { response }
-    }
-
-    fn streaming_mut(&mut self) -> Option<&mut StreamingResponseCollector> {
-        match &mut self.response {
-            FetchResponseCollector::Streaming(collector) => Some(collector),
-            FetchResponseCollector::StreamingRaw(_) => None,
-        }
-    }
-
-    fn streaming(&self) -> Option<&StreamingResponseCollector> {
-        match &self.response {
-            FetchResponseCollector::Streaming(collector) => Some(collector),
-            FetchResponseCollector::StreamingRaw(_) => None,
-        }
-    }
-
-    fn raw_streaming_mut(&mut self) -> Option<&mut RawStreamingResponseCollector> {
-        match &mut self.response {
-            FetchResponseCollector::StreamingRaw(collector) => Some(collector),
-            FetchResponseCollector::Streaming(_) => None,
-        }
-    }
-
-    fn raw_streaming(&self) -> Option<&RawStreamingResponseCollector> {
-        match &self.response {
-            FetchResponseCollector::StreamingRaw(collector) => Some(collector),
-            FetchResponseCollector::Streaming(_) => None,
-        }
-    }
-
-}
-
-impl Handler for FetchTransferHandler {
-    fn write(&mut self, data: &[u8]) -> std::result::Result<usize, WriteError> {
-        match &mut self.response {
-            FetchResponseCollector::Streaming(collector) => collector.write(data),
-            FetchResponseCollector::StreamingRaw(collector) => collector.write(data),
-        }
-    }
-
-    fn header(&mut self, data: &[u8]) -> bool {
-        match &mut self.response {
-            FetchResponseCollector::Streaming(collector) => collector.header(data),
-            FetchResponseCollector::StreamingRaw(collector) => collector.header(data),
-        }
-    }
-
-    fn progress(&mut self, dltotal: f64, dlnow: f64, ultotal: f64, ulnow: f64) -> bool {
-        match &mut self.response {
-            FetchResponseCollector::Streaming(collector) => {
-                collector.progress(dltotal, dlnow, ultotal, ulnow)
-            }
-            FetchResponseCollector::StreamingRaw(collector) => {
-                collector.progress(dltotal, dlnow, ultotal, ulnow)
-            }
-        }
-    }
-
 }
 
 enum JobOutcome {
@@ -2914,14 +2681,6 @@ fn origin_key_for_url(url: &Url) -> Option<WreqOriginKey> {
     })
 }
 
-fn websocket_runtime_config() -> CurlMultiRuntimeConfig {
-    CurlMultiRuntimeConfig {
-        poll_interval: RUNTIME_POLL_INTERVAL,
-        thread_name: "lm-net-multi".to_owned(),
-        ..CurlMultiRuntimeConfig::default()
-    }
-}
-
 fn send_response(response_tx: RuntimeResponseTx, response: Result<CompletedBufferedResponse>) {
     response_tx.send(response);
 }
@@ -2930,21 +2689,21 @@ enum ActiveWreqTransferContext {
     Buffered(ActiveBufferedTransferContext),
     Streaming {
         context: ActiveStreamingTransferContext,
-        easy: Easy2<FetchTransferHandler>,
+        collector: StreamingResponseCollector,
     },
     StreamingRaw {
         context: ActiveRawStreamingTransferContext,
-        easy: Easy2<FetchTransferHandler>,
+        collector: RawStreamingResponseCollector,
     },
 }
 
 fn fail_streaming_job(job: StreamingRuntimeJob, error: anyhow::Error) {
-    fail_streaming_job_with_easy(job, None, error);
+    fail_streaming_job_with_collector(job, None, error);
 }
 
-fn fail_streaming_job_with_easy(
+fn fail_streaming_job_with_collector(
     job: StreamingRuntimeJob,
-    mut easy: Option<Easy2<FetchTransferHandler>>,
+    mut collector: Option<StreamingResponseCollector>,
     error: anyhow::Error,
 ) {
     let error = network_fetch_failure_for_request(
@@ -2953,8 +2712,7 @@ fn fail_streaming_job_with_easy(
         &job.request.redirect_chain,
         error,
     );
-    if let Some(easy) = easy.as_mut()
-        && let Some(streaming) = easy.get_mut().streaming_mut()
+    if let Some(streaming) = collector.as_mut()
     {
         if streaming.started() {
             streaming.abort_started_body();
@@ -2977,12 +2735,12 @@ fn fail_streaming_job_with_easy(
 }
 
 fn fail_raw_streaming_job(job: StreamingRawRuntimeJob, error: anyhow::Error) {
-    fail_raw_streaming_job_with_easy(job, None, error);
+    fail_raw_streaming_job_with_collector(job, None, error);
 }
 
-fn fail_raw_streaming_job_with_easy(
+fn fail_raw_streaming_job_with_collector(
     job: StreamingRawRuntimeJob,
-    mut easy: Option<Easy2<FetchTransferHandler>>,
+    mut collector: Option<RawStreamingResponseCollector>,
     error: anyhow::Error,
 ) {
     let error = network_fetch_failure_for_request(
@@ -2992,8 +2750,7 @@ fn fail_raw_streaming_job_with_easy(
         error,
     );
     job.cancel_handle.mark_response_terminal();
-    if let Some(easy) = easy.as_mut()
-        && let Some(streaming) = easy.get_mut().raw_streaming_mut()
+    if let Some(streaming) = collector.as_mut()
     {
         if streaming.started() {
             streaming.abort_started_body();
@@ -3074,11 +2831,24 @@ mod tests {
         }
     }
 
-    #[test]
-    fn empty_http_navigation_upgrade_policy_is_narrow() {
-        let empty_reply = anyhow::Error::new(curl::Error::new(curl_sys::CURLE_GOT_NOTHING))
-            .context("curl request failed");
-        let other_error = anyhow::Error::new(curl::Error::new(curl_sys::CURLE_RECV_ERROR));
+    /// 服务器读完请求后不答复就断开时，传输层给出的真实错误。
+    async fn empty_reply_error() -> anyhow::Error {
+        use tokio::io::AsyncReadExt;
+        let (client, mut server) = tokio::io::duplex(1024);
+        let (mut sender, connection) = wreq_proto::conn::http1::Builder::default()
+            .handshake::<_, wreq::Body>(client)
+            .await
+            .unwrap();
+        tokio::spawn(connection);
+        tokio::spawn(async move { server.read(&mut [0; 1024]).await });
+        let request = http::Request::new(wreq::Body::default());
+        sender.try_send_request(request).await.unwrap_err().into_error().into()
+    }
+
+    #[tokio::test]
+    async fn empty_http_navigation_upgrade_policy_is_narrow() {
+        let empty_reply = empty_reply_error().await.context("wreq request failed");
+        let other_error = anyhow!("connection reset");
         let get = Request::get("http://www.example.org/path").unwrap();
         let head = Request::new("HEAD", "http://www.example.org/path", None, Vec::new())
             .unwrap()
@@ -3120,9 +2890,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn empty_http_navigation_upgrade_rejects_non_public_hosts() {
-        let empty_reply = anyhow::Error::new(curl::Error::new(curl_sys::CURLE_GOT_NOTHING));
+    #[tokio::test]
+    async fn empty_http_navigation_upgrade_rejects_non_public_hosts() {
+        let empty_reply = empty_reply_error().await;
         for url in [
             "http://localhost/path",
             "http://127.0.0.1/path",
@@ -3435,8 +3205,7 @@ mod tests {
         assert!(collector.header(b"\r\n"));
         assert!(collector.started());
 
-        let easy = Easy2::new(FetchTransferHandler::new_streaming(collector));
-        fail_streaming_job_with_easy(job, Some(easy), anyhow!("transfer failed after start"));
+        fail_streaming_job_with_collector(job, Some(collector), anyhow!("transfer failed after start"));
 
         let started = start_rx.await??;
         assert_eq!(started.status, 200);

@@ -1,22 +1,24 @@
-//! Browser session state on top of the native frame transport.
+//! Browser session state on top of the frame codec.
 use crate::{
     Command, Event, FrameOpcode,
     commands::{
         CommandReceiver, MAX_QUEUED_BYTES, MAX_QUEUED_MESSAGES, QueuedCommand, Reservation,
     },
     events::{EventResult, EventSender, send_event},
-    frames::{Assembler, Received, close_payload},
-};
-use moli_curl::websocket::{
-    CurlWebSocketConnection, CurlWebSocketEvent, CurlWebSocketSend, MAX_SEND_FRAME_BYTES, WsFlags,
+    frames::{
+        FrameWriter, MAX_SEND_FRAME_BYTES, Opcode, OutgoingFrame, Received, close_payload,
+    },
+    transport::Connection,
 };
 use std::{collections::VecDeque, future::Future, pin::Pin};
 use tokio::time::{Duration, Instant};
 
 type Delivery = Pin<Box<dyn Future<Output = EventResult> + Send>>;
-type Sending = Pin<Box<dyn Future<Output = Result<Flight, String>> + Send>>;
+// 写端随发送移入移出，同一时刻只可能有一帧在写。
+type Sending = Pin<Box<dyn Future<Output = (FrameWriter, Result<Flight, String>)> + Send>>;
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
-// Browser delivery budget, independent of native queue capacity.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
+// Browser delivery budget, independent of transport buffering.
 const MAX_PENDING_INCOMING_MESSAGES: usize = 9;
 
 #[cfg(test)]
@@ -47,10 +49,11 @@ struct Closing {
 }
 
 enum Activity {
-    Sent(Result<Flight, String>),
+    Sent((FrameWriter, Result<Flight, String>)),
     Delivered(EventResult),
     Command(Option<QueuedCommand>),
-    Native(Option<CurlWebSocketEvent>),
+    Received(Result<Option<Received>, String>),
+    OwnerClosed,
     CloseTimeout,
 }
 
@@ -59,26 +62,27 @@ struct Session {
     outbox: VecDeque<Event>,
     outgoing: VecDeque<Outgoing>,
     pending_pong: Option<Vec<u8>>,
-    assembler: Assembler,
     closing: Closing,
     terminal: bool,
 }
 
 pub(super) async fn run_open_session(
     socket_id: u64,
-    mut connection: CurlWebSocketConnection,
+    connection: Connection,
     mut commands: CommandReceiver,
     event_tx: EventSender,
 ) -> EventResult {
-    let sender = connection.sender();
-    let mut reading = true;
-    sender.set_reading(reading);
+    let Connection {
+        mut reader,
+        writer,
+        mut shutdown,
+    } = connection;
+    let mut writer = Some(writer);
     let mut session = Session {
         socket_id,
         outbox: VecDeque::new(),
         outgoing: VecDeque::new(),
         pending_pong: None,
-        assembler: Assembler::default(),
         closing: Closing::default(),
         terminal: false,
     };
@@ -94,22 +98,17 @@ pub(super) async fn run_open_session(
         if sending.is_none()
             && let Some((frame, next_flight)) = session.next_frame()
         {
-            let sender = sender.clone();
+            let mut writer = writer.take().expect("writer is idle when nothing is sending");
             sending = Some(Box::pin(async move {
-                sender
-                    .send_frame(frame)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                Ok(next_flight)
+                let result = writer.send(frame).await.map(|()| next_flight);
+                (writer, result)
             }));
         }
         // Pause reads at the source while application delivery is backpressured.
-        let should_read = (delivery.is_none() && session.outbox.is_empty())
-            || session.closing.requested.is_some();
-        if reading != should_read {
-            reading = should_read;
-            sender.set_reading(reading);
-        }
+        // Nothing may follow a peer Close, so only our reply remains after it.
+        let should_read = session.closing.received.is_none()
+            && ((delivery.is_none() && session.outbox.is_empty())
+                || session.closing.requested.is_some());
         let deadline = session
             .closing
             .deadline
@@ -123,21 +122,22 @@ pub(super) async fn run_open_session(
                 tokio::select! {
                     result = async { delivery.as_mut().expect("delivery exists").await }, if delivery.is_some() => Activity::Delivered(result),
                     command = commands.recv() => Activity::Command(command),
-                    event = connection.recv(), if should_read => Activity::Native(event),
+                    received = reader.recv(), if should_read => Activity::Received(received),
+                    () = shutdown.wait() => Activity::OwnerClosed,
                     _ = tokio::time::sleep_until(deadline), if session.closing.deadline.is_some() => Activity::CloseTimeout,
                 }
             } => activity,
         };
-        // The owner publishes a frame's completion before reading its echo. It
-        // can finish between the select's send poll and its receive poll, so
-        // recheck completion before turning native input into browser events.
-        if matches!(activity, Activity::Native(_))
+        // A write can finish between the select's send poll and its receive poll,
+        // so recheck completion before turning input into browser events.
+        if matches!(activity, Activity::Received(_))
             && let Some(pending) = sending.as_mut()
         {
             let completion =
                 std::future::poll_fn(|cx| std::task::Poll::Ready(pending.as_mut().poll(cx))).await;
-            if let std::task::Poll::Ready(result) = completion {
+            if let std::task::Poll::Ready((idle, result)) = completion {
                 sending = None;
+                writer = Some(idle);
                 match result {
                     Ok(completed) => session.sent(completed),
                     Err(error) => session.fail(error),
@@ -148,8 +148,9 @@ pub(super) async fn run_open_session(
             }
         }
         match activity {
-            Activity::Sent(result) => {
+            Activity::Sent((idle, result)) => {
                 sending = None;
+                writer = Some(idle);
                 match result {
                     Ok(completed) => session.sent(completed),
                     Err(error) => session.fail(error),
@@ -161,31 +162,12 @@ pub(super) async fn run_open_session(
             }
             Activity::Command(Some(command)) => session.command(command),
             Activity::Command(None) => return Ok(()),
-            Activity::Native(Some(CurlWebSocketEvent::Chunk { data, frame })) => {
-                match session.assembler.push(data, frame) {
-                    Ok(Some(received)) => session.received(received),
-                    Ok(None) => {}
-                    Err(error) => session.fail(error),
-                }
-            }
-            Activity::Native(Some(CurlWebSocketEvent::Closed { result })) => {
-                // Closure can race the first poll above. Terminal delivery
-                // settles the pending write and rejects new sends before this await.
-                if let Some(pending) = sending.take()
-                    && let Ok(completed) = pending.await
-                {
-                    session.sent(completed);
-                }
-                if !session.terminal {
-                    session.fail(result.err().unwrap_or_else(|| {
-                        "WebSocket closed without completing the closing handshake".to_owned()
-                    }));
-                }
-            }
-            Activity::Native(Some(CurlWebSocketEvent::Handshake { .. })) => {
-                session.fail("WebSocket received a duplicate handshake".to_owned())
-            }
-            Activity::Native(None) => session.fail("WebSocket transport stopped".to_owned()),
+            Activity::Received(Ok(Some(received))) => session.received(received),
+            Activity::Received(Ok(None)) => session.fail(
+                "WebSocket closed without completing the closing handshake".to_owned(),
+            ),
+            Activity::Received(Err(error)) => session.fail(error),
+            Activity::OwnerClosed => session.fail("WebSocket runtime stopped".to_owned()),
             Activity::CloseTimeout => {
                 session.fail("WebSocket closing handshake timed out".to_owned())
             }
@@ -196,8 +178,10 @@ pub(super) async fn run_open_session(
     // last events remain backpressured. Only delivery and the outbox survive.
     let outbox = std::mem::take(&mut session.outbox);
     drop(commands);
-    drop(connection);
-    drop(sender);
+    if let Some(mut writer) = writer {
+        let _ = tokio::time::timeout(SHUTDOWN_TIMEOUT, writer.shutdown()).await;
+    }
+    drop(reader);
     drop(sending);
     drop(session);
     if let Some(delivery) = delivery {
@@ -254,18 +238,12 @@ impl Session {
         }
     }
 
-    fn next_frame(&mut self) -> Option<(CurlWebSocketSend, Flight)> {
+    fn next_frame(&mut self) -> Option<(OutgoingFrame, Flight)> {
         if let Some(data) = self.pending_pong.take() {
-            return Some((
-                CurlWebSocketSend {
-                    flags: WsFlags::PONG,
-                    data,
-                },
-                Flight::Pong,
-            ));
+            return Some((OutgoingFrame::control(Opcode::Pong, data), Flight::Pong));
         }
         if let Some(message) = self.outgoing.front() {
-            // Native completion releases the data reservation, but its browser
+            // Write completion releases the data reservation, but its browser
             // notifications can still be blocked. Bound that separate residence
             // at message boundaries so a fragmented message always finishes.
             if message.offset == 0
@@ -280,16 +258,18 @@ impl Session {
             }
             let end = (message.offset + MAX_SEND_FRAME_BYTES).min(message.data.len());
             let last = end == message.data.len();
-            let mut flags = match message.opcode {
-                FrameOpcode::Text => WsFlags::TEXT,
-                FrameOpcode::Binary => WsFlags::BINARY,
+            let opcode = match message.opcode {
+                _ if message.offset != 0 => Opcode::Continuation,
+                FrameOpcode::Text => Opcode::Text,
+                FrameOpcode::Binary => Opcode::Binary,
             };
-            if !last {
-                flags |= WsFlags::CONT;
-            }
             let data = message.data[message.offset..end].to_vec();
             return Some((
-                CurlWebSocketSend { flags, data },
+                OutgoingFrame {
+                    opcode,
+                    fin: last,
+                    data,
+                },
                 Flight::Data {
                     count: end - message.offset,
                     last,
@@ -304,13 +284,7 @@ impl Session {
             self.closing
                 .deadline
                 .get_or_insert_with(|| Instant::now() + CLOSE_TIMEOUT);
-            return Some((
-                CurlWebSocketSend {
-                    flags: WsFlags::CLOSE,
-                    data,
-                },
-                Flight::Close,
-            ));
+            return Some((OutgoingFrame::control(Opcode::Close, data), Flight::Close));
         }
         None
     }
@@ -322,7 +296,7 @@ impl Session {
             Received::Binary(data) => self.queue_message(Event::BinaryMessage { socket_id, data }),
             Received::Ping(data) if !self.closing.sent => {
                 // RFC 6455 permits replying only to the latest pending Ping.
-                // A Pong already submitted to native I/O owns its payload.
+                // A Pong already being written owns its payload.
                 self.pending_pong = Some(data);
             }
             Received::Close {
@@ -353,7 +327,7 @@ impl Session {
                 _ => None,
             }
         }
-        // Preserve chunks already admitted when native reads paused. Closing
+        // Preserve chunks already decoded when reads paused. Closing
         // also keeps reading control frames; its message backlog stays bounded.
         let (count, bytes) = self
             .outbox
@@ -384,7 +358,7 @@ impl Session {
                             opcode: message.opcode,
                             payload_length: message.data.len(),
                         });
-                        // The admission reservation drops only at native completion.
+                        // The admission reservation drops only at write completion.
                     }
                 }
             }

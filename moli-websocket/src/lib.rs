@@ -8,7 +8,6 @@ mod handshake;
 mod headers;
 mod limits;
 mod protocol;
-mod proxy;
 mod request;
 mod runtime;
 mod session;

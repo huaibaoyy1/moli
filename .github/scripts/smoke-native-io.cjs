@@ -30,7 +30,7 @@ async function startServer() {
 
 const echo = `(url, text) => new Promise((resolve, reject) => { const ws = new WebSocket(url); let got; ws.onopen = () => ws.send(text); ws.onmessage = event => { got = event.data; ws.close(1000); }; ws.onerror = () => reject(new Error('websocket error')); ws.onclose = () => resolve(got); })`;
 
-/** 覆盖由 libcurl 与 libc 分配、由本库释放的路径；每项对应一次曾经或可能出现的跨分配器释放。 */
+/** 覆盖由 C 依赖库与 libc 分配、由本库释放的路径；每项对应一次曾经或可能出现的跨分配器释放。 */
 const cases = {
   async websocket(browser, port) {
     const page = await browser.newPage();

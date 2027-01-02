@@ -11,9 +11,6 @@ use std::{
 use anyhow::{Context, Result, bail};
 use http::{HeaderMap, HeaderValue};
 use moli_browser_profile::TransportEmulation;
-use moli_curl::{
-    HostResolveOverrides, NetworkAddressPolicy, ProxyRoute, select_proxy_route,
-};
 use moli_dns_resolver::{DnsCachePartition, DnsResolverService, DnsTarget};
 use parking_lot::Mutex;
 use tokio::sync::oneshot;
@@ -25,9 +22,13 @@ use crate::{
         enforce_request_target_address_policy, outgoing_request_header_bytes_for_url_with_auth,
         proxy_header_authorization, RequestHttpVersion,
     },
+    host_resolve::HostResolveOverrides,
+    network_policy::NetworkAddressPolicy,
+    proxy::{ProxyRoute, select_proxy_route},
 };
 
 mod emulation;
+pub(crate) mod websocket;
 mod wire_headers;
 
 /// Response metadata and a still-streaming body returned by wreq.
@@ -158,7 +159,7 @@ impl WreqClientPools {
     }
 }
 
-/// Minimal wreq transport used as the migration boundary from curl.
+/// wreq transport for page HTTP requests.
 ///
 /// The client owns no CookieStore. Moli's cookie jar remains authoritative and
 /// callers must inject/consume cookie headers around this transport.
@@ -214,7 +215,7 @@ impl WreqTransport {
         if !route.is_proxy() {
             enforce_request_target_address_policy(&self.config, request_url)?;
         }
-        validate_route_dns_policy(&route, request_url, &self.host_resolve)?;
+        route.validate_host_resolve(request_url, &self.host_resolve)?;
         let client = self.client_for(request, request_url, &route, http_version)?;
         let method = request
             .method
@@ -431,14 +432,27 @@ fn build_client(
 ) -> Result<wreq::Client> {
     // 请求头由Page身份统一生成，避免TLS套件的默认UA/Client Hints补写成另一个版本。
     let emulation = emulation::build(emulation, config.http2_max_concurrent_streams().filter(|value| *value > 0).map(u32::from))?;
+    client_builder(config, address_policy, identity, host_resolve, http_version, emulation, managed_retries)?.build().context("failed to build wreq client")
+}
+
+fn http1_options() -> wreq::http1::Http1Options {
+    wreq::http1::Http1Options::builder().allow_obsolete_multiline_headers_in_responses(true).build()
+}
+
+/// 网页请求与 WebSocket 共用的客户端配置；参数同 `build_client`，套件须已映射为传输库选项。返回可继续调整的构建器或证书读取错误。
+fn client_builder(
+    config: &FetchConfig,
+    address_policy: Option<NetworkAddressPolicy>,
+    identity: Option<&wreq::tls::trust::Identity>,
+    host_resolve: Option<(&str, u16, &[IpAddr])>,
+    http_version: RequestHttpVersion,
+    emulation: wreq::Emulation,
+    managed_retries: bool,
+) -> Result<wreq::ClientBuilder> {
     let mut builder = wreq::Client::builder()
         .no_proxy()
         .emulation(emulation)
-        .http1_options(
-            wreq::http1::Http1Options::builder()
-                .allow_obsolete_multiline_headers_in_responses(true)
-                .build(),
-        )
+        .http1_options(http1_options())
         .redirect(wreq::redirect::Policy::none())
         .dns_resolver(MoliDnsResolver::new(address_policy));
     // 只有配置匹配的请求使用专门的客户端，确保协议 NACK 不绕过 Page 的尝试次数。
@@ -485,7 +499,7 @@ fn build_client(
     if let Some(identity) = identity {
         builder = builder.tls_identity(identity.clone());
     }
-    builder.build().context("failed to build wreq client")
+    Ok(builder)
 }
 
 fn custom_cert_store_requested(cert_file: Option<&OsStr>, cert_dir: Option<&OsStr>) -> bool {
@@ -552,15 +566,6 @@ fn select_request_route(
     }
 }
 
-fn validate_route_dns_policy(
-    route: &ProxyRoute,
-    request_url: &Url,
-    host_resolve: &HostResolveOverrides,
-) -> Result<()> {
-    route.connection_dns_endpoint(request_url, host_resolve)?;
-    Ok(())
-}
-
 fn route_endpoint<'a>(route: &'a ProxyRoute, request_url: &'a Url) -> Result<(&'a str, u16)> {
     match route {
         ProxyRoute::Direct => Ok((
@@ -593,8 +598,8 @@ fn configure_request_proxy(
     {
         bail!("Proxy-Authorization headers require an HTTP(S) proxy");
     }
-    let mut wreq_proxy = wreq::Proxy::all(proxy.curl_url())
-        .with_context(|| format!("invalid request proxy `{}`", proxy.curl_url()))?;
+    let mut wreq_proxy = wreq::Proxy::all(proxy.transport_url())
+        .with_context(|| format!("invalid request proxy `{}`", proxy.transport_url()))?;
     if let Some(token) = config.proxy_bearer_token() {
         wreq_proxy = wreq_proxy.custom_http_auth(
             HeaderValue::from_str(&format!("Bearer {token}"))
@@ -773,7 +778,7 @@ mod tests {
         let transport = WreqTransport::new(&config).expect("default transport");
         assert_eq!(transport.clients.lock().entries.len(), 0);
         let request = Request::get("https://example.test/").unwrap().with_emulation(moli_browser_profile::ChromeEmulation::Chrome100);
-        let route = moli_curl::ProxyRoute::Direct;
+        let route = super::ProxyRoute::Direct;
         transport.client_for(&request, &request.url, &route, RequestHttpVersion::PreferHttp2).expect("chrome100 pool");
         transport.client_for(&request, &request.url, &route, RequestHttpVersion::PreferHttp2).expect("reuse chrome100 pool");
         assert_eq!(transport.clients.lock().entries.len(), 1);
@@ -788,7 +793,7 @@ mod tests {
         let mut config = FetchConfig::default(); config.set_tls_credentials(Some(std::path::PathBuf::from("moli-missing-ca-fixture/no-ca.pem")), None, None, None);
         let transport = WreqTransport::new(&config).expect("configuration defers CA initialization");
         let request = Request::get("https://example.test/").unwrap();
-        assert!(transport.client_for(&request, &request.url, &moli_curl::ProxyRoute::Direct, RequestHttpVersion::PreferHttp2).is_err());
+        assert!(transport.client_for(&request, &request.url, &super::ProxyRoute::Direct, RequestHttpVersion::PreferHttp2).is_err());
         assert!(transport.clients.lock().entries.is_empty()); assert!(transport.clients.lock().order.is_empty());
     }
 

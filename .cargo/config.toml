@@ -19,7 +19,7 @@ rustflags = [
 # exact request/response behavior. In this environment, inheriting the
 # shell proxy settings would route those test requests through the host
 # proxy and cause broad unrelated failures, so test builds explicitly
-# clear curl's proxy when no proxy override was requested.
+# clear the proxy when no proxy override was requested.
 [env]
 all_proxy = { value = "", force = true }
 http_proxy = { value = "", force = true }
@@ -45,9 +45,3 @@ LIBSQLITE3_FLAGS = """
     -USQLITE_ENABLE_LOAD_EXTENSION
     -DSQLITE_OMIT_LOAD_EXTENSION
 """
-
-# libcurl 8.16 起只认 HAVE_POLL，而 curl-sys 的构建脚本仍定义旧名 HAVE_POLL_FINE，
-# 结果退回 select()：进程占用的描述符超过 1024 后，WebSocket 等连接一律失败。
-# 其余 C 依赖不读取这个宏。curl-rust 升到含该修复的版本（9b1ce6195c）后删除。
-CFLAGS_aarch64_unknown_linux_gnu = "-DHAVE_POLL"
-CFLAGS_x86_64_unknown_linux_gnu = "-DHAVE_POLL"

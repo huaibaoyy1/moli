@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           rustup toolchain install "$(tr -d '[:space:]' < rust-toolchain)" --profile minimal --no-self-update
           bash .github/scripts/install-linux-clang.sh lld-22
-      # 第 1 轮：未改动代码的基线
+      # 第 2 轮：换成 wreq 之后
       - name: Test
         shell: bash
-        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-fetch -p moli-websocket --no-fail-fast
+        run: CARGO_BUILD_JOBS="$(nproc)" cargo test --locked -p moli-url -p moli-fetch -p moli-websocket --no-fail-fast

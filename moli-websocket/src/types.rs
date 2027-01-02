@@ -2,12 +2,15 @@
 pub struct ConnectOptions {
     pub origin: String,
     pub user_agent: String,
+    pub accept_language: String,
     pub extra_headers: moli_header_field::HeaderFields,
     pub http_proxy: Option<String>,
     pub http_no_proxy: Option<String>,
     pub http_host_resolve: Vec<String>,
     pub proxy_bearer_token: Option<String>,
-    pub tls: moli_curl::CurlTlsConfig,
+    pub tls: moli_fetch::TlsConfig,
+    /// 与页面请求相同的 TLS 套件。
+    pub emulation: moli_browser_profile::TransportEmulation,
     pub cookie_header: Option<String>,
 }
 

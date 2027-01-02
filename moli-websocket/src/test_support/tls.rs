@@ -9,7 +9,7 @@ use std::{
 };
 
 use futures_util::{SinkExt, StreamExt};
-use moli_curl::CurlTlsConfig;
+use moli_fetch::TlsConfig;
 use openssl::{pkcs12::Pkcs12, pkey::PKey, symm::Cipher, x509::X509};
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair,
@@ -117,18 +117,18 @@ impl TlsWebSocketFixture {
         fixture
     }
 
-    pub fn tls_config(&self) -> CurlTlsConfig {
-        CurlTlsConfig {
+    pub fn tls_config(&self) -> TlsConfig {
+        TlsConfig {
             ca_cert: Some(self.dir.join("ca.pem")),
             client_cert: Some(self.dir.join("client.pem")),
             client_key: Some(self.dir.join("client-key.pem")),
             client_cert_password: Some("moli-tls-test-password".to_owned()),
-            ..CurlTlsConfig::default()
+            ..TlsConfig::default()
         }
     }
 
-    pub fn pkcs12_config(&self) -> CurlTlsConfig {
-        CurlTlsConfig {
+    pub fn pkcs12_config(&self) -> TlsConfig {
+        TlsConfig {
             client_cert: Some(self.dir.join("client.p12")),
             client_key: None,
             ..self.tls_config()

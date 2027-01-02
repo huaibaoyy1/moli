@@ -1,118 +1,75 @@
+use moli_fetch::{WebSocketConnector, WebSocketRequest, WebSocketShutdown};
+use moli_header_field::HeaderFields;
+
 use crate::{
     ConnectOptions,
-    handshake::{HandshakeResponse, parse_handshake_response, validate_handshake_response},
-    headers::header_map_entries,
-    proxy::websocket_proxy_route,
+    frames::{FrameReader, FrameWriter},
+    handshake::{HandshakeResponse, validate_handshake_response},
     request::PreparedWebSocketRequest,
 };
-use moli_curl::{
-    CurlDnsResolution, HostResolveOverrides,
-    websocket::{
-        CurlWebSocketConnection, CurlWebSocketConnector, CurlWebSocketEvent, CurlWebSocketRequest,
-    },
-};
 
-pub(crate) struct HandshakeInfo {
-    pub request_headers: http::HeaderMap,
-    pub response: HandshakeResponse,
+/// 已打开的连接；丢弃即断开。
+pub(crate) struct Connection {
+    pub reader: FrameReader,
+    pub writer: FrameWriter,
+    /// 所属网络运行时的关闭信号。
+    pub shutdown: WebSocketShutdown,
 }
 
 pub(crate) struct OpenedConnection {
-    pub connection: CurlWebSocketConnection,
-    pub handshake: HandshakeInfo,
+    pub connection: Connection,
+    pub request_headers: HeaderFields,
+    pub response: HandshakeResponse,
 }
 
 pub(crate) async fn open_websocket_connection(
-    connector: &CurlWebSocketConnector,
+    connector: &WebSocketConnector,
     request: PreparedWebSocketRequest,
     context: &ConnectOptions,
 ) -> Result<OpenedConnection, String> {
-    let proxy_route = websocket_proxy_route(&request.url, context)?;
-    let host_resolve = HostResolveOverrides::parse(&context.http_host_resolve)
-        .map_err(|error| error.to_string())?;
-    // Resolve exactly the endpoint this process will connect to: the target
-    // when direct, or the proxy when target DNS belongs to that proxy.
-    let dns_endpoint = proxy_route
-        .connection_dns_endpoint(&request.url, &host_resolve)
-        .map_err(|error| error.to_string())?;
-    let resolve_entries = host_resolve.normalized_entries();
-    let mut native = CurlWebSocketRequest::new(request.url.to_string());
-    native.headers = header_map_entries(&request.headers);
-    native.proxy = proxy_route.proxy().map(|proxy| proxy.curl_url().to_owned());
-    native.resolve_entries = resolve_entries.clone();
+    // 页面自定义头保留原写法；其余头的大小写与顺序由传输层按 Chrome 排列。
+    let headers = request
+        .headers
+        .iter()
+        .map(|(name, value)| {
+            let name = context
+                .extra_headers
+                .iter()
+                .find(|(extra, _)| extra.eq_ignore_ascii_case(name.as_str()))
+                .map_or(name.as_str(), |(extra, _)| extra.as_str());
+            (name.to_owned(), value.as_bytes().to_vec())
+        })
+        .collect();
     // WebSocket opening handshakes use credentials=include, including across
     // origins: https://websockets.spec.whatwg.org/#opening-handshake
-    native.tls = context.tls.clone();
-    if let Some(proxy) = proxy_route.proxy() {
-        if proxy.scheme().uses_http_headers() {
-            native
-                .proxy_headers
-                .push(("User-Agent".to_owned(), context.user_agent.clone()));
-            if let Some(token) = &context.proxy_bearer_token {
-                native
-                    .proxy_headers
-                    .push(("Proxy-Authorization".to_owned(), format!("Bearer {token}")));
-            }
-        } else if context.proxy_bearer_token.is_some() {
-            return Err("proxy bearer authentication requires an HTTP(S) proxy".to_owned());
-        }
-    }
-    if let Some(endpoint) = dns_endpoint {
-        native.dns_resolution =
-            CurlDnsResolution::resolve_endpoint(endpoint.target().clone(), resolve_entries);
-    }
-    let mut connection = connector
-        .connect(native)
-        .map_err(|error| error.to_string())?;
-    match connection.recv().await {
-        Some(CurlWebSocketEvent::Handshake {
-            request: actual,
-            response,
-            result,
-        }) => {
-            if response.is_empty() {
-                return Err(result
-                    .err()
-                    .unwrap_or_else(|| "WebSocket handshake response is empty".to_owned()));
-            }
-            let response = parse_handshake_response(&response)?;
-            let request_headers = actual_request_headers(&actual)?;
-            validate_handshake_response(&request_headers, &response)?;
-            result?;
-            Ok(OpenedConnection {
-                connection,
-                handshake: HandshakeInfo {
-                    request_headers,
-                    response,
-                },
-            })
-        }
-        Some(CurlWebSocketEvent::Closed { result }) => Err(result
-            .err()
-            .unwrap_or_else(|| "WebSocket closed during handshake".to_owned())),
-        _ => Err("WebSocket transport stopped during handshake".to_owned()),
-    }
-}
-
-fn actual_request_headers(raw: &[u8]) -> Result<http::HeaderMap, String> {
-    if !raw.starts_with(b"GET ") {
-        return Err("WebSocket native request headers are missing".to_owned());
-    }
-    let mut headers = http::HeaderMap::new();
-    for line in raw.split(|byte| *byte == b'\n').skip(1) {
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
-        if line.is_empty() {
-            continue;
-        }
-        let separator = line
-            .iter()
-            .position(|byte| *byte == b':')
-            .ok_or_else(|| "malformed WebSocket request header".to_owned())?;
-        let (name, value) = line.split_at(separator);
-        let name = http::header::HeaderName::from_bytes(name).map_err(|error| error.to_string())?;
-        let value = http::header::HeaderValue::from_bytes(value[1..].trim_ascii())
-            .map_err(|error| error.to_string())?;
-        headers.append(name, value);
-    }
-    Ok(headers)
+    let handshake = connector
+        .connect(WebSocketRequest {
+            url: request.url,
+            headers: HeaderFields::from_bytes(headers),
+            http_proxy: context.http_proxy.clone(),
+            http_no_proxy: context.http_no_proxy.clone(),
+            http_host_resolve: context.http_host_resolve.clone(),
+            proxy_bearer_token: context.proxy_bearer_token.clone(),
+            tls: context.tls.clone(),
+            emulation: context.emulation.clone(),
+        })
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    let mut response = HandshakeResponse::new(());
+    *response.status_mut() = handshake.status;
+    *response.headers_mut() = handshake.response_headers;
+    validate_handshake_response(&handshake.request_headers, &response)?;
+    let io = handshake
+        .io
+        .ok_or_else(|| "WebSocket server did not switch protocols".to_owned())?;
+    let (reader, writer) = tokio::io::split(io);
+    Ok(OpenedConnection {
+        connection: Connection {
+            reader: FrameReader::new(reader),
+            writer: FrameWriter(writer),
+            shutdown: handshake.shutdown,
+        },
+        request_headers: handshake.request_headers,
+        response,
+    })
 }

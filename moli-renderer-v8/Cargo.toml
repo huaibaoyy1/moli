@@ -115,7 +115,6 @@ moli-webmcp = { path = "../moli-webmcp" }
 moli-window-features = { path = "../moli-window-features" }
 moli-websocket = { path = "../moli-websocket" }
 moli-xpath = { path = "../moli-xpath" }
-curl = { version = "0.4.49", default-features = false, features = ["brotli", "http2", "poll_7_68_0", "ssl", "static-curl"] }
 http = "1"
 httpdate = "1.0.3"
 html-escape = "0.2.13"
@@ -146,7 +145,7 @@ wasm_dep_analyzer = { git = "https://github.com/ldm0/wasm_dep_analyzer", branch 
 # rusty_v8 publishes pointer-compressed archives for these targets. Those
 # archives also provide the process-wide PartitionAlloc allocator shim.
 # linux-x64 刻意不用：该 shim 在动态库里只接管本库的 malloc/free，glibc 的 strdup、realpath
-# 仍从系统堆分配，libcurl 释放这些内存时 PartitionAlloc 会终止整个进程。
+# 仍从系统堆分配，C 依赖库释放这些内存时 PartitionAlloc 会终止整个进程。
 [target.'cfg(all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
 v8 = { version = "158.1.0", features = ["v8_enable_pointer_compression"] }
 

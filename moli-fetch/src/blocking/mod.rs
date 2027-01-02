@@ -9,7 +9,6 @@ use moli_cookie_jar::{
     NetworkCookieRequestContext, SharedBrowserCookieStore, StoredCookieQueryReport,
     StoredCookieSetReport, same_site_urls,
 };
-use moli_curl::HostResolveOverrides;
 use moli_url::is_potentially_trustworthy_url;
 use url::{Host, Url};
 
@@ -26,12 +25,13 @@ pub use self::cache::{
     clear_http_cache_root_for_origin, http_cache_stats, trim_http_cache,
 };
 pub(crate) use self::collectors::{
-    RawStreamingResponseCollector, StreamingCachePlan, log_request_completion,
+    RawStreamingResponseCollector, ResponseSink, StreamingCachePlan, log_request_completion,
 };
 
 use crate::{
     BrowserRequestMetadata, FetchConfig, NegotiatedHttpVersion, NetworkRequestExtraInfo,
     RedirectInfo, Request, RequestAuthScheme, RequestAuthTarget, ResponseHead,
+    host_resolve::HostResolveOverrides,
 };
 
 const MAX_REDIRECTS: usize = 10;
@@ -654,10 +654,12 @@ pub(crate) fn resolve_host_resolve_override_ips(
         .map(<[IpAddr]>::to_vec))
 }
 
-fn encode_basic_auth(username: &str, password: &str) -> String {
+pub(crate) fn encode_basic_auth(username: &str, password: &str) -> String {
+    encode_base64(format!("{username}:{password}").as_bytes())
+}
+
+pub(crate) fn encode_base64(bytes: &[u8]) -> String {
     const BASE64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let input = format!("{username}:{password}");
-    let bytes = input.as_bytes();
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let b0 = chunk[0];

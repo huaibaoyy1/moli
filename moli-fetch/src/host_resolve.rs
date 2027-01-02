@@ -17,23 +17,15 @@ struct HostResolveEntry {
 impl HostResolveOverrides {
     /// Parse only permanent address overrides owned by Moli.
     ///
-    /// libcurl also accepts `+` temporary cache entries and `-` removals. Moli
-    /// deliberately excludes both: expiry or removal could return a direct
-    /// request hostname to libcurl's resolver after the routing and address
-    /// admission decision was made.
+    /// `+` temporary entries and `-` removals are deliberately excluded: expiry
+    /// or removal could return a direct request hostname to the system resolver
+    /// after the routing and address admission decision was made.
     pub fn parse(entries: &[String]) -> Result<Self> {
         entries
             .iter()
             .map(|entry| parse_entry(entry))
             .collect::<Result<Vec<_>>>()
             .map(|entries| Self { entries })
-    }
-
-    pub fn normalized_entries(&self) -> Vec<String> {
-        self.entries
-            .iter()
-            .map(HostResolveEntry::curl_entry)
-            .collect()
     }
 
     pub fn addresses_for(&self, host: &str, port: u16) -> Option<&[IpAddr]> {
@@ -55,18 +47,6 @@ impl HostResolveOverrides {
 
 pub fn validate_http_host_resolve_entries(entries: &[String]) -> Result<()> {
     HostResolveOverrides::parse(entries).map(|_| ())
-}
-
-impl HostResolveEntry {
-    fn curl_entry(&self) -> String {
-        let addresses = self
-            .addresses
-            .iter()
-            .map(format_ip)
-            .collect::<Vec<_>>()
-            .join(",");
-        format!("{}:{}:{addresses}", format_host(&self.host), self.port)
-    }
 }
 
 fn parse_entry(entry: &str) -> Result<HostResolveEntry> {
@@ -129,21 +109,6 @@ fn split_entry(entry: &str) -> Result<(&str, &str, &str)> {
     Ok((host, port, address))
 }
 
-fn format_host(host: &str) -> String {
-    if host != "*" && host.contains(':') {
-        format!("[{host}]")
-    } else {
-        host.to_owned()
-    }
-}
-
-fn format_ip(ip: &IpAddr) -> String {
-    match ip {
-        IpAddr::V4(ip) => ip.to_string(),
-        IpAddr::V6(ip) => format!("[{ip}]"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,12 +123,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            overrides.normalized_entries(),
-            [
-                "*:443:192.0.2.1",
-                "example.test:443:198.51.100.1,[2001:db8::1]",
-                "[2001:db8::2]:80:203.0.113.1",
-            ]
+            overrides.addresses_for("2001:db8::2", 80).unwrap(),
+            ["203.0.113.1".parse::<IpAddr>().unwrap()]
         );
         assert_eq!(
             overrides.addresses_for("EXAMPLE.TEST", 443).unwrap(),
@@ -179,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn curl_prefix_syntax_is_rejected() {
+    fn temporary_and_removal_prefixes_are_rejected() {
         for entry in [
             "+example.test:443:93.184.216.34",
             "-example.test:443",

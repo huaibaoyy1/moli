@@ -4,10 +4,10 @@ use url::Url;
 use crate::{
     ConnectOptions,
     headers::{apply_connect_context_headers, insert_header_if_absent},
-    validate_subprotocols,
+    validate_subprotocols, websocket_url_is_potentially_trustworthy,
 };
 
-/// Browser connection intent. Libcurl generates the HTTP upgrade fields.
+/// Browser connection intent. The transport generates the HTTP upgrade fields.
 #[derive(Debug)]
 pub(crate) struct PreparedWebSocketRequest {
     pub url: Url,
@@ -26,7 +26,16 @@ pub(crate) fn prepare_websocket_request(
     }
     reject_blocked_websocket_port(&url)?;
     let mut headers = http::HeaderMap::new();
+    // Chrome 只对可信来源声明 br 与 zstd。
+    let encodings = if websocket_url_is_potentially_trustworthy(&url) {
+        "gzip, deflate, br, zstd"
+    } else {
+        "gzip, deflate"
+    };
     apply_connect_context_headers(&mut headers, context)
+        .and_then(|()| {
+            insert_header_if_absent(&mut headers, http::header::ACCEPT_ENCODING, encodings)
+        })
         .map_err(|error| format!("failed to build WebSocket handshake headers: {error}"))?;
     apply_subprotocol_header(&mut headers, protocols)?;
     apply_basic_auth_header(&mut headers, &url)?;
@@ -69,10 +78,10 @@ fn apply_basic_auth_header(headers: &mut http::HeaderMap, url: &Url) -> Result<(
     if url.username().is_empty() && url.password().is_none() {
         return Ok(());
     }
-    let username = percent_decode_userinfo_component(url.username());
+    let username = moli_url::percent_decode_userinfo(url.username());
     let password = url
         .password()
-        .map(percent_decode_userinfo_component)
+        .map(moli_url::percent_decode_userinfo)
         .unwrap_or_default();
     let value = format!("Basic {}", encode_basic_auth(&username, &password));
     insert_header_if_absent(headers, http::header::AUTHORIZATION, &value)
@@ -87,34 +96,6 @@ fn reject_blocked_websocket_port(url: &Url) -> Result<(), String> {
         return Err(format!("WebSocket target port `{port}` is blocked"));
     }
     Ok(())
-}
-
-fn percent_decode_userinfo_component(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%'
-            && let (Some(high), Some(low)) = (bytes.get(index + 1), bytes.get(index + 2))
-            && let (Some(high), Some(low)) = (hex_value(*high), hex_value(*low))
-        {
-            out.push((high << 4) | low);
-            index += 3;
-            continue;
-        }
-        out.push(bytes[index]);
-        index += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn hex_value(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
 }
 
 fn encode_basic_auth(username: &str, password: &str) -> String {

@@ -40,7 +40,7 @@ impl FetchClientHandle {
     /// Creates native WebSockets on this client's HTTP owner and Multi. The
     /// capability does not keep the FetchClient owner alive; shutdown closes
     /// its WebSockets and makes future connection attempts fail.
-    pub fn websocket_connector(&self) -> crate::CurlWebSocketConnector {
+    pub fn websocket_connector(&self) -> crate::WebSocketConnector {
         self.runtime.websocket_connector()
     }
 
@@ -203,7 +203,7 @@ impl FetchClientHandle {
         self.config.tls_verify_host()
     }
 
-    pub fn tls_config(&self) -> &moli_curl::CurlTlsConfig {
+    pub fn tls_config(&self) -> &crate::TlsConfig {
         self.config.tls_config()
     }
 

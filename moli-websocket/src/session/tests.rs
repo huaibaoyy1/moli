@@ -175,16 +175,15 @@ async fn native_fragmented_sends_complete_while_incoming_sink_is_blocked() {
 
 #[tokio::test]
 async fn completed_send_notifications_bound_further_message_scheduling() {
-    use super::{Assembler, Closing, Session};
+    use super::{Closing, Session};
     use crate::commands::{MAX_QUEUED_MESSAGES, command_channel};
-    use moli_curl::websocket::MAX_SEND_FRAME_BYTES;
+    use crate::frames::MAX_SEND_FRAME_BYTES;
 
     let mut session = Session {
         socket_id: 83,
         outbox: Default::default(),
         outgoing: Default::default(),
         pending_pong: Default::default(),
-        assembler: Assembler::default(),
         closing: Closing::default(),
         terminal: false,
     };

@@ -271,7 +271,7 @@ while a changed token triggers one fresh frame. Paint results are never reused.
 Moli is a standalone browser kernel, not a Chromium wrapper. It is built in
 Rust, has its own ownership and lifecycle rules, and relies on:
 
-- `libcurl` — network transport and multi-request runtime
+- `wreq` — HTTP and WebSocket transport
 - `html5ever` — HTML parsing
 - `rusty_v8` / V8 — JavaScript execution
 - Servo/Stylo — selectors, cascade, computed style

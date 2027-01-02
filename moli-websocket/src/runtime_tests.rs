@@ -2,7 +2,7 @@ use crate::{
     Event, SendError, spawn_connection,
     test_support::{spawn_text_echo_websocket_server, test_websocket_context},
 };
-use moli_curl::websocket::CurlWebSocketRuntime;
+use moli_fetch::{FetchConfig, WebSocketRuntime};
 use tokio::{
     sync::mpsc,
     time::{Duration, timeout},
@@ -16,9 +16,9 @@ async fn next(events: &mut mpsc::Receiver<Event>) -> Event {
 }
 
 #[tokio::test]
-async fn provided_native_connector_shutdown_ends_browser_session() {
+async fn provided_connector_shutdown_ends_browser_session() {
     let (url, server) = spawn_text_echo_websocket_server().await;
-    let runtime = CurlWebSocketRuntime::new().unwrap();
+    let runtime = WebSocketRuntime::new(&FetchConfig::default());
     let context = test_websocket_context();
     let connector = runtime.connector();
     let (events, mut incoming) = mpsc::channel(8);
@@ -51,14 +51,14 @@ async fn closed_provided_connector_never_falls_back_to_global_owner() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let url = format!("ws://{}/must-not-connect", listener.local_addr().unwrap());
-    let runtime = CurlWebSocketRuntime::new().unwrap();
+    let runtime = WebSocketRuntime::new(&FetchConfig::default());
     let context = test_websocket_context();
     let connector = runtime.connector();
     drop(runtime);
     let (events, mut incoming) = mpsc::channel(8);
     let handle = spawn_connection(connector, 1001, url, Vec::new(), context, events);
     assert!(
-        matches!(next(&mut incoming).await, Event::Error { message, .. } if message.contains("curl WebSocket runtime is closed"))
+        matches!(next(&mut incoming).await, Event::Error { message, .. } if message.contains("WebSocket runtime is closed"))
     );
     assert!(matches!(
         next(&mut incoming).await,

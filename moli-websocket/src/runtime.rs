@@ -1,4 +1,4 @@
-use moli_curl::websocket::{CurlWebSocketConnector, CurlWebSocketRuntime};
+use moli_fetch::{FetchConfig, WebSocketConnector, WebSocketRuntime};
 use std::sync::OnceLock;
 
 use crate::commands::command_channel;
@@ -10,7 +10,7 @@ use crate::{
 };
 
 pub fn spawn_connection(
-    connector: CurlWebSocketConnector,
+    connector: WebSocketConnector,
     socket_id: u64,
     url: String,
     protocols: Vec<String>,
@@ -18,7 +18,7 @@ pub fn spawn_connection(
     event_tx: impl Into<EventSender>,
 ) -> ConnectionHandle {
     spawn_native_connection(
-        Ok(connector),
+        connector,
         socket_id,
         url,
         protocols,
@@ -30,7 +30,7 @@ pub fn spawn_connection(
 
 /// Starts a native connection whose browser Open awaits one explicit decision.
 pub fn spawn_connection_with_handshake_pause(
-    connector: CurlWebSocketConnector,
+    connector: WebSocketConnector,
     socket_id: u64,
     url: String,
     protocols: Vec<String>,
@@ -39,7 +39,7 @@ pub fn spawn_connection_with_handshake_pause(
 ) -> (ConnectionHandle, HandshakeController) {
     let (decision, receiver) = tokio::sync::oneshot::channel();
     let connection = spawn_native_connection(
-        Ok(connector),
+        connector,
         socket_id,
         url,
         protocols,
@@ -89,17 +89,15 @@ pub fn spawn_standalone_connection_with_handshake_pause(
     (connection, HandshakeController::new(decision))
 }
 
-pub(super) fn standalone_connector() -> Result<CurlWebSocketConnector, String> {
-    static RUNTIME: OnceLock<Result<CurlWebSocketRuntime, String>> = OnceLock::new();
+pub(super) fn standalone_connector() -> WebSocketConnector {
+    static RUNTIME: OnceLock<WebSocketRuntime> = OnceLock::new();
     RUNTIME
-        .get_or_init(|| CurlWebSocketRuntime::new().map_err(|error| error.to_string()))
-        .as_ref()
-        .map(CurlWebSocketRuntime::connector)
-        .map_err(Clone::clone)
+        .get_or_init(|| WebSocketRuntime::new(&FetchConfig::default()))
+        .connector()
 }
 
 fn spawn_native_connection(
-    connector: Result<CurlWebSocketConnector, String>,
+    connector: WebSocketConnector,
     socket_id: u64,
     url: String,
     protocols: Vec<String>,
@@ -109,14 +107,6 @@ fn spawn_native_connection(
 ) -> ConnectionHandle {
     let (command_tx, command_rx) = command_channel();
     let task = websocket_runtime().spawn(async move {
-        let connector = match connector {
-            Ok(connector) => connector,
-            Err(error) => {
-                drop(command_rx);
-                let _ = send_error_and_close(&event_tx, socket_id, error).await;
-                return;
-            }
-        };
         let _ = run_websocket_connection(
             connector, socket_id, url, protocols, context, command_rx, event_tx, decision,
         )

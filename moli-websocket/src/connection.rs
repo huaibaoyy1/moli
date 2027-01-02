@@ -10,7 +10,7 @@ use crate::{
 };
 
 pub(crate) async fn run_websocket_connection(
-    connector: moli_curl::websocket::CurlWebSocketConnector,
+    connector: moli_fetch::WebSocketConnector,
     socket_id: u64,
     url: String,
     protocols: Vec<String>,
@@ -78,7 +78,8 @@ pub(crate) async fn run_websocket_connection(
     drop(pending_handshake_slot);
     let OpenedConnection {
         connection,
-        handshake,
+        request_headers,
+        response,
     } = match opened {
         Ok(opened) => opened,
         Err(error) => {
@@ -88,9 +89,8 @@ pub(crate) async fn run_websocket_connection(
         }
     };
 
-    let request_headers = header_map_entries(&handshake.request_headers);
-    let mut response_status = handshake.response.status().as_u16();
-    let mut response_headers = header_map_entries(handshake.response.headers());
+    let mut response_status = response.status().as_u16();
+    let mut response_headers = header_map_entries(response.headers());
     if let Some(mut decision) = decision {
         send_event(
             &event_tx,

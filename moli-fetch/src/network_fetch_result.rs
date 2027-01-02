@@ -332,7 +332,7 @@ pub struct NetworkFetchFailureContext {
 /// Request and redirect state owned by the fetch runtime when a transfer fails.
 ///
 /// This remains separate from the raw transport observation journal: the
-/// journal records what libcurl put on the wire, while this context records the
+/// journal records what the transport put on the wire, while this context records the
 /// browser-facing request chain that selected those exchanges.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NetworkFetchFailureRequestContext {
@@ -421,7 +421,7 @@ impl NetworkFetchFailureContext {
 
     /// Returns the human-readable transport or policy error chain captured
     /// before this machine-readable context was attached, including the
-    /// underlying curl error code and detailed error buffer when available.
+    /// underlying typed cause and its detailed message when available.
     pub fn reason(&self) -> &str {
         &self.reason
     }
@@ -542,57 +542,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn network_failure_reason_preserves_curl_code_and_details() {
-        for (code, detail, network_error_text) in [
-            (
-                curl_sys::CURLE_ABORTED_BY_CALLBACK,
-                "transfer cancelled",
-                crate::NET_ERR_ABORTED_ERROR_TEXT,
-            ),
-            (
-                curl_sys::CURLE_PEER_FAILED_VERIFICATION,
-                "SSL certificate problem: unable to get local issuer certificate",
-                "net::ERR_CERT_AUTHORITY_INVALID",
-            ),
-            (
-                curl_sys::CURLE_COULDNT_RESOLVE_HOST,
-                "Could not resolve host: example.test",
-                "net::ERR_NAME_NOT_RESOLVED",
-            ),
-            (
-                curl_sys::CURLE_COULDNT_CONNECT,
-                "Failed to connect to example.test: Connection refused",
-                "net::ERR_CONNECTION_REFUSED",
-            ),
-        ] {
-            for with_request_context in [false, true] {
-                let mut curl_error = curl::Error::new(code);
-                curl_error.set_extra(detail.to_owned());
-                let source = anyhow::Error::new(curl_error).context("curl request failed");
-                let journal = NetworkObservationJournal::default();
-                let error = if with_request_context {
-                    NetworkFetchFailureContext::attach_with_request_context(
-                        source,
-                        journal,
-                        NetworkFetchFailureRequestContext::new(
-                            Url::parse("https://example.test/").unwrap(),
-                            "GET".to_owned(),
-                            None,
-                            Vec::new().into(),
-                            Vec::new(),
-                        ),
-                    )
-                } else {
-                    NetworkFetchFailureContext::attach(source, journal)
-                };
-                let failure = error.downcast_ref::<NetworkFetchFailureContext>().unwrap();
-                let reason = failure.reason();
-                assert!(reason.starts_with("curl request failed: "), "{reason}");
-                assert!(reason.contains(&format!("[{code}]")), "{reason}");
-                assert!(reason.contains(detail), "{reason}");
-                assert_eq!(failure.network_error_text(), network_error_text);
-                assert_eq!(error.downcast_ref::<curl::Error>().unwrap().code(), code);
-            }
+    fn network_failure_reason_keeps_the_typed_cause_and_details() {
+        for with_request_context in [false, true] {
+            let source = anyhow::Error::new(crate::FetchCancelled).context("wreq request failed");
+            let journal = NetworkObservationJournal::default();
+            let error = if with_request_context {
+                NetworkFetchFailureContext::attach_with_request_context(
+                    source,
+                    journal,
+                    NetworkFetchFailureRequestContext::new(
+                        Url::parse("https://example.test/").unwrap(),
+                        "GET".to_owned(),
+                        None,
+                        Vec::new().into(),
+                        Vec::new(),
+                    ),
+                )
+            } else {
+                NetworkFetchFailureContext::attach(source, journal)
+            };
+            let failure = error.downcast_ref::<NetworkFetchFailureContext>().unwrap();
+            assert_eq!(failure.reason(), "wreq request failed: net::ERR_ABORTED");
+            assert_eq!(failure.network_error_text(), crate::NET_ERR_ABORTED_ERROR_TEXT);
+            assert!(error.downcast_ref::<crate::FetchCancelled>().is_some());
         }
     }
 

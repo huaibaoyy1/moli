@@ -2,39 +2,9 @@ use std::net::IpAddr;
 
 use anyhow::{Context, Result, bail};
 use cidr::AnyIpCidr;
-use moli_dns_resolver::DnsTarget;
-use url::{Host, Position, Url};
+use url::{Position, Url};
 
-use crate::HostResolveOverrides;
-
-/// How an accepted proxy resolves the request target hostname.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProxyTargetResolution {
-    /// The target hostname is sent to the proxy without a local DNS lookup.
-    Proxy,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConnectionEndpointRole {
-    RequestTarget,
-    Proxy,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConnectionDnsEndpoint {
-    target: DnsTarget,
-    role: ConnectionEndpointRole,
-}
-
-impl ConnectionDnsEndpoint {
-    pub fn target(&self) -> &DnsTarget {
-        &self.target
-    }
-
-    pub fn role(&self) -> ConnectionEndpointRole {
-        self.role
-    }
-}
+use crate::host_resolve::HostResolveOverrides;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProxyScheme {
@@ -55,8 +25,8 @@ impl ProxyScheme {
 pub struct SelectedProxy {
     /// Proxy URL as configured by the caller, retained for diagnostics.
     url: Url,
-    /// Equivalent remote-DNS URL understood by libcurl.
-    curl_url: String,
+    /// 交给传输库的等价地址，端口总是写明，域名解析固定在代理端。
+    transport_url: String,
     scheme: ProxyScheme,
     endpoint_port: u16,
 }
@@ -71,12 +41,12 @@ impl SelectedProxy {
         let url = Url::parse(&normalized)
             .with_context(|| format!("failed to parse proxy URL `{raw}`"))?;
         // Chromium's public `socks`/`socks5` spelling always sends the target
-        // hostname to the proxy. libcurl assigns local-DNS semantics to
+        // hostname to the proxy. The transport assigns local-DNS semantics to
         // `socks5`, so use its explicit `socks5h` spelling internally. The
         // analogous SOCKS4 hostname form is `socks4a`. Keeping `url` unchanged
-        // preserves useful diagnostics while `curl_url` carries this semantic
-        // translation to the transport.
-        let (scheme, curl_scheme) = match url.scheme() {
+        // preserves useful diagnostics while `transport_url` carries this
+        // semantic translation.
+        let (scheme, transport_scheme) = match url.scheme() {
             "http" => (ProxyScheme::Http, "http"),
             "https" => (ProxyScheme::Https, "https"),
             "socks" | "socks5" | "socks5h" => (ProxyScheme::Socks5h, "socks5h"),
@@ -88,8 +58,8 @@ impl SelectedProxy {
         if url.host().is_none() {
             bail!("proxy URL `{raw}` is missing a host");
         }
-        // libcurl's parse_proxy() defaults to 443 for HTTPS and 1080 for
-        // HTTP/SOCKS (see CURLOPT_PROXYPORT). Read the explicit port from the
+        // 未写端口时 HTTPS 代理用 443，HTTP 与 SOCKS 用 1080，与已有配置的含义一致。
+        // Read the explicit port from the
         // original authority because `url::Url` deliberately drops explicit
         // default ports such as `:80` and `:443`.
         let default_port = match scheme {
@@ -97,25 +67,24 @@ impl SelectedProxy {
             _ => 1080,
         };
         let endpoint_port = explicit_proxy_port(&normalized)?.unwrap_or(default_port);
-        let mut curl_url = url.clone();
-        curl_url
-            .set_scheme(curl_scheme)
-            .map_err(|()| anyhow::anyhow!("failed to normalize proxy URL `{raw}` for curl"))?;
-        curl_url
+        let mut transport_url = url.clone();
+        transport_url
+            .set_scheme(transport_scheme)
+            .map_err(|()| anyhow::anyhow!("failed to normalize proxy URL `{raw}` for the transport"))?;
+        transport_url
             .set_port(None)
-            .map_err(|()| anyhow::anyhow!("failed to normalize proxy URL `{raw}` for curl"))?;
+            .map_err(|()| anyhow::anyhow!("failed to normalize proxy URL `{raw}` for the transport"))?;
         // Always spell out the chosen port. Apart from preserving explicit
-        // `:80`/`:443`, this makes CURLOPT_RESOLVE and CURLOPT_PROXY name the
-        // exact same connection endpoint and prevents curl from applying a
-        // different implicit port after Moli has pinned DNS.
-        let curl_url = format!(
+        // `:80`/`:443`, this keeps DNS pinning and the proxy connection on the
+        // exact same endpoint.
+        let transport_url = format!(
             "{}:{endpoint_port}{}",
-            &curl_url[..Position::AfterHost],
-            &curl_url[Position::AfterHost..]
+            &transport_url[..Position::AfterHost],
+            &transport_url[Position::AfterHost..]
         );
         Ok(Self {
             url,
-            curl_url,
+            transport_url,
             scheme,
             endpoint_port,
         })
@@ -125,9 +94,17 @@ impl SelectedProxy {
         self.url.as_str()
     }
 
-    /// Proxy URL passed to libcurl after applying Moli's remote-DNS semantics.
-    pub fn curl_url(&self) -> &str {
-        &self.curl_url
+    /// Proxy URL passed to the transport after applying Moli's remote-DNS semantics.
+    pub fn transport_url(&self) -> &str {
+        &self.transport_url
+    }
+
+    /// 代理地址中的用户名与密码（已解码）；两者都未写时返回 `None`。
+    pub fn credentials(&self) -> Option<(String, String)> {
+        let (username, password) = (self.url.username(), self.url.password());
+        (!username.is_empty() || password.is_some()).then(|| {
+            (moli_url::percent_decode_userinfo(username), moli_url::percent_decode_userinfo(password.unwrap_or_default()))
+        })
     }
 
     pub fn scheme(&self) -> ProxyScheme {
@@ -140,24 +117,8 @@ impl SelectedProxy {
             .expect("selected proxy was validated with a host")
     }
 
-    pub fn endpoint_ip(&self) -> Option<IpAddr> {
-        match self
-            .url
-            .host()
-            .expect("selected proxy was validated with a host")
-        {
-            Host::Ipv4(address) => Some(address.into()),
-            Host::Ipv6(address) => Some(address.into()),
-            Host::Domain(_) => None,
-        }
-    }
-
     pub fn endpoint_port(&self) -> u16 {
         self.endpoint_port
-    }
-
-    pub fn target_resolution(&self) -> ProxyTargetResolution {
-        ProxyTargetResolution::Proxy
     }
 }
 
@@ -212,71 +173,37 @@ impl ProxyRoute {
         }
     }
 
-    /// Returns the one hostname Moli must resolve locally for this route.
+    /// 校验固定解析与路由是否矛盾。
     ///
-    /// IP literals and fixed host-resolve entries need no lookup. A direct
-    /// route resolves the request target; a remote-DNS proxy route resolves
-    /// only the proxy endpoint.
-    pub fn connection_dns_endpoint(
+    /// 代理自己解析目标域名，给目标写的固定解析不会生效；此时返回错误，而不是让调用方误以为地址已固定。
+    /// 目标与代理恰为同一端点时例外，该条固定的是本地到代理的连接。
+    pub fn validate_host_resolve(
         &self,
         request_url: &Url,
         host_resolve: &HostResolveOverrides,
-    ) -> Result<Option<ConnectionDnsEndpoint>> {
+    ) -> Result<()> {
         let request_host = request_url
             .host_str()
             .with_context(|| format!("request URL `{request_url}` is missing a host"))?;
         let request_port = request_url
             .port_or_known_default()
             .with_context(|| format!("request URL `{request_url}` has no port"))?;
-
-        match self {
-            Self::Direct => {
-                if request_url
-                    .host()
-                    .is_some_and(|host| matches!(host, Host::Domain(_)))
-                    && host_resolve
-                        .addresses_for(request_host, request_port)
-                        .is_none()
-                {
-                    return Ok(Some(ConnectionDnsEndpoint {
-                        target: DnsTarget::new(request_host, request_port),
-                        role: ConnectionEndpointRole::RequestTarget,
-                    }));
-                }
-                Ok(None)
-            }
-            Self::Proxy(proxy) => {
-                // A target override cannot influence a remote-DNS proxy. Fail
-                // instead of silently giving the caller a false pinning
-                // guarantee. The one exception is when target and proxy are
-                // literally the same endpoint, where the entry pins the local
-                // proxy connection itself.
-                let proxy_is_request_endpoint =
-                    proxy.endpoint_host().eq_ignore_ascii_case(request_host)
-                        && proxy.endpoint_port() == request_port;
-                if !proxy_is_request_endpoint
-                    && host_resolve
-                        .addresses_for(request_host, request_port)
-                        .is_some()
-                {
-                    bail!(
-                        "--http-host-resolve entry for proxied target `{request_host}:{request_port}` would be ignored; remote-DNS proxy `{}` resolves request target hostnames",
-                        proxy.url()
-                    );
-                }
-                if proxy.endpoint_ip().is_none()
-                    && host_resolve
-                        .addresses_for(proxy.endpoint_host(), proxy.endpoint_port())
-                        .is_none()
-                {
-                    return Ok(Some(ConnectionDnsEndpoint {
-                        target: DnsTarget::new(proxy.endpoint_host(), proxy.endpoint_port()),
-                        role: ConnectionEndpointRole::Proxy,
-                    }));
-                }
-                Ok(None)
-            }
+        let Self::Proxy(proxy) = self else {
+            return Ok(());
+        };
+        let proxy_is_request_endpoint = proxy.endpoint_host().eq_ignore_ascii_case(request_host)
+            && proxy.endpoint_port() == request_port;
+        if !proxy_is_request_endpoint
+            && host_resolve
+                .addresses_for(request_host, request_port)
+                .is_some()
+        {
+            bail!(
+                "--http-host-resolve entry for proxied target `{request_host}:{request_port}` would be ignored; remote-DNS proxy `{}` resolves request target hostnames",
+                proxy.url()
+            );
         }
+        Ok(())
     }
 }
 
@@ -323,7 +250,7 @@ fn env_proxy_for_scheme(
     env: &mut impl FnMut(&str) -> Option<String>,
 ) -> Option<String> {
     let names: &[&str] = match scheme {
-        // curl deliberately ignores uppercase HTTP_PROXY because CGI servers
+        // Deliberately ignore uppercase HTTP_PROXY because CGI servers
         // commonly expose an attacker-controlled Proxy header under that name.
         "http" | "ws" => &["http_proxy"],
         "https" | "wss" => &["https_proxy", "HTTPS_PROXY"],
@@ -355,13 +282,13 @@ fn no_proxy_matches(host: &str, no_proxy: Option<&str>) -> bool {
     if host.is_empty() {
         return false;
     }
-    // libcurl's Curl_check_noproxy() only receives a hostname: a port suffix
+    // Matching only receives a hostname: a port suffix
     // is not a request-port constraint. Its wildcard applies only when the
     // entire setting is "*", not when "*" occurs inside a comma-separated list.
     if no_proxy == "*" {
         return true;
     }
-    // libcurl removes only one trailing dot from the hostname and at most
+    // Remove only one trailing dot from the hostname and at most
     // one dot at each end of a domain token. Removing repeated dots could
     // turn malformed input into a broader proxy bypass rule.
     let host = host.trim_matches(['[', ']']);
@@ -517,119 +444,35 @@ mod tests {
         assert!(!no_proxy_matches("[::1]", Some("[::1]:8443")));
     }
 
+    /// 期望值取自与 libcurl 逐项对照过的结果：主机名只去一个末尾点，规则两端各去一个点，`*` 只有独占整项配置时才生效。
     #[test]
-    fn no_proxy_routes_match_libcurl() {
-        use std::{
-            net::TcpListener,
-            time::{Duration, Instant},
-        };
-
-        use curl::easy::{Easy, List};
-
-        let origin = TcpListener::bind("127.0.0.1:0").unwrap();
-        let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
-        origin.set_nonblocking(true).unwrap();
-        proxy.set_nonblocking(true).unwrap();
-        let origin_port = origin.local_addr().unwrap().port();
-        let proxy_port = proxy.local_addr().unwrap().port();
-        let proxy_url = format!("http://127.0.0.1:{proxy_port}");
-        let domain_with_port = format!("example.test:{origin_port}");
-
-        for host in [
-            "api.example.test",
-            "api.example.test.",
-            "api.example.test..",
+    fn no_proxy_handles_dots_and_wildcards_narrowly() {
+        for (no_proxy, one_dot, two_dots) in [
+            ("", false, false),
+            ("api.example.test", true, false),
+            (".example.test", true, false),
+            (".example.test.", true, false),
+            ("..example.test", false, false),
+            ("example.test..", false, true),
+            ("example.test:1", false, false),
+            ("*", true, true),
+            ("*,unrelated.test", false, false),
+            ("unrelated.test,*,.example.test", true, false),
+            (" * ", false, false),
         ] {
-            let host_with_port = format!("{host}:{origin_port}");
-            for no_proxy in [
-                "",
-                "api.example.test",
-                "example.test",
-                ".example.test",
-                "example.test.",
-                ".example.test.",
-                "..example.test",
-                "example.test..",
-                "..example.test..",
-                &host_with_port,
-                &domain_with_port,
-                "example.test:1",
-                "*",
-                "*,unrelated.test",
-                "unrelated.test,*",
-                "unrelated.test,*,.example.test",
-                " * ",
+            for (host, expected) in [
+                ("api.example.test", one_dot),
+                ("api.example.test.", one_dot),
+                ("api.example.test..", two_dots),
             ] {
-                // Both candidate endpoints are local listeners. Ask libcurl to
-                // connect without sending a request, and observe which port it
-                // actually chose rather than duplicating the matcher in the test.
-                let mut easy = Easy::new();
-                easy.url(&format!("http://{host}:{origin_port}/")).unwrap();
-                easy.proxy(&proxy_url).unwrap();
-                easy.noproxy(no_proxy).unwrap();
-                easy.connect_only(true).unwrap();
-                easy.timeout(Duration::from_secs(2)).unwrap();
-                let mut resolve = List::new();
-                resolve
-                    .append(&format!("{host}:{origin_port}:127.0.0.1"))
-                    .unwrap();
-                easy.resolve(resolve).unwrap();
-                easy.perform().unwrap();
-                let connected_port = easy.primary_port().unwrap();
-                assert!(connected_port == origin_port || connected_port == proxy_port);
-                let curl_uses_proxy = connected_port == proxy_port;
-                let listener = if curl_uses_proxy { &proxy } else { &origin };
-                // A completed client connect can precede the listener's
-                // accept readiness on macOS. Bound that handoff explicitly.
-                let deadline = Instant::now() + Duration::from_secs(2);
-                let _connection = loop {
-                    match listener.accept() {
-                        Ok(connection) => break connection,
-                        Err(error)
-                            if error.kind() == std::io::ErrorKind::WouldBlock
-                                && Instant::now() < deadline =>
-                        {
-                            std::thread::sleep(Duration::from_millis(1));
-                        }
-                        Err(error) => {
-                            panic!("accept {host} with NO_PROXY={no_proxy:?}: {error}")
-                        }
-                    }
-                };
-
-                for (scheme, proxy_env) in [
-                    ("http", "http_proxy"),
-                    ("https", "HTTPS_PROXY"),
-                    ("ws", "http_proxy"),
-                    ("wss", "HTTPS_PROXY"),
-                ] {
-                    let target = format!("{scheme}://{host}:{origin_port}/");
-                    let configured = route(&target, Some(&proxy_url), Some(no_proxy), &[]).unwrap();
-                    let environment = route(
-                        &target,
-                        None,
-                        None,
-                        &[(proxy_env, &proxy_url), ("NO_PROXY", no_proxy)],
-                    )
-                    .unwrap();
-                    assert_eq!(
-                        configured.is_proxy(),
-                        curl_uses_proxy,
-                        "configured NO_PROXY={no_proxy:?} for {target}"
-                    );
-                    assert_eq!(
-                        environment.is_proxy(),
-                        curl_uses_proxy,
-                        "environment NO_PROXY={no_proxy:?} for {target}"
-                    );
-                }
+                assert_eq!(no_proxy_matches(host, Some(no_proxy)), expected, "{host} NO_PROXY={no_proxy:?}");
             }
         }
     }
 
     #[test]
-    fn proxy_parser_normalizes_socks_schemes_to_remote_dns_for_curl() {
-        for (raw, scheme, port, curl_url) in [
+    fn proxy_parser_normalizes_socks_schemes_to_remote_dns() {
+        for (raw, scheme, port, transport_url) in [
             (
                 "proxy.test:8080",
                 ProxyScheme::Http,
@@ -677,8 +520,7 @@ mod tests {
             assert_eq!(proxy.scheme(), scheme);
             assert_eq!(proxy.endpoint_host(), "proxy.test");
             assert_eq!(proxy.endpoint_port(), port);
-            assert_eq!(proxy.target_resolution(), ProxyTargetResolution::Proxy);
-            assert_eq!(proxy.curl_url(), curl_url);
+            assert_eq!(proxy.transport_url(), transport_url);
             if raw.contains("://") {
                 assert_eq!(
                     Url::parse(proxy.url()).unwrap().scheme(),
@@ -689,8 +531,8 @@ mod tests {
     }
 
     #[test]
-    fn proxy_parser_keeps_curl_endpoint_port_aligned_with_dns_endpoint() {
-        for (raw, expected_port, expected_curl_url) in [
+    fn proxy_parser_keeps_transport_port_aligned_with_dns_endpoint() {
+        for (raw, expected_port, expected_url) in [
             ("http://proxy.test", 1080, "http://proxy.test:1080/"),
             ("https://proxy.test", 443, "https://proxy.test:443/"),
             ("http://proxy.test:80", 80, "http://proxy.test:80/"),
@@ -700,125 +542,31 @@ mod tests {
         ] {
             let proxy = SelectedProxy::parse(raw).unwrap();
             assert_eq!(proxy.endpoint_port(), expected_port, "{raw}");
-            assert_eq!(proxy.curl_url(), expected_curl_url, "{raw}");
+            assert_eq!(proxy.transport_url(), expected_url, "{raw}");
         }
     }
 
     #[test]
-    fn proxy_dns_pin_matches_libcurl_proxy_ports() {
-        use std::{ffi::c_int, time::Duration};
-
-        use curl::easy::{Easy2, Handler};
-
-        #[derive(Default)]
-        struct RefuseSockets {
-            attempts: usize,
-        }
-
-        impl Handler for RefuseSockets {
-            fn open_socket(
-                &mut self,
-                _family: c_int,
-                _socktype: c_int,
-                _protocol: c_int,
-            ) -> Option<curl::multi::Socket> {
-                self.attempts += 1;
-                None
-            }
-        }
-
-        for raw in [
-            "http://proxy.invalid",
-            "https://proxy.invalid",
-            "http://proxy.invalid:80",
-            "https://proxy.invalid:443",
-            "http://proxy.invalid:8080",
-            "https://proxy.invalid:8443",
-            "socks5h://proxy.invalid",
-            "socks4a://proxy.invalid",
-        ] {
-            let proxy = SelectedProxy::parse(raw).unwrap();
-            for curl_proxy in [raw, proxy.curl_url()] {
-                let mut easy = Easy2::new(RefuseSockets::default());
-                easy.url("http://origin.invalid/proxy-port").unwrap();
-                easy.proxy(curl_proxy).unwrap();
-                easy.noproxy("").unwrap();
-                easy.timeout(Duration::from_secs(1)).unwrap();
-                let mut dns = crate::CurlDnsResolution::resolve_endpoint(
-                    DnsTarget::new(proxy.endpoint_host(), proxy.endpoint_port()),
-                    Vec::new(),
-                );
-                dns.install(&mut easy, &[IpAddr::from([127, 0, 0, 1])])
-                    .unwrap();
-
-                // Let the linked libcurl interpret both URLs. Only Moli's
-                // chosen port has a DNS pin for this reserved hostname, so
-                // reaching open_socket proves that libcurl selected it too.
-                // Refuse the socket before any connection or TLS handshake.
-                let error = easy.perform().expect_err("test refuses every socket");
-                assert!(error.is_couldnt_connect(), "{curl_proxy}: {error}");
-                assert_eq!(easy.get_ref().attempts, 1, "{curl_proxy}");
-            }
-        }
-    }
-
-    #[test]
-    fn route_selects_only_the_locally_connected_dns_endpoint() {
-        let empty = HostResolveOverrides::default();
-        let direct = ProxyRoute::Direct;
-        let direct_endpoint = direct
-            .connection_dns_endpoint(&Url::parse("https://origin.test/path").unwrap(), &empty)
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            direct_endpoint.role(),
-            ConnectionEndpointRole::RequestTarget
-        );
-        assert_eq!(
-            direct_endpoint.target(),
-            &DnsTarget::new("origin.test", 443)
-        );
-
-        let proxy = ProxyRoute::from_proxy_url("http://proxy.test:8080").unwrap();
-        let proxy_endpoint = proxy
-            .connection_dns_endpoint(&Url::parse("https://origin.test/path").unwrap(), &empty)
-            .unwrap()
-            .unwrap();
-        assert_eq!(proxy_endpoint.role(), ConnectionEndpointRole::Proxy);
-        assert_eq!(proxy_endpoint.target(), &DnsTarget::new("proxy.test", 8080));
-
-        let ip_proxy = ProxyRoute::from_proxy_url("http://192.0.2.1:8080").unwrap();
-        assert!(
-            ip_proxy
-                .connection_dns_endpoint(&Url::parse("https://origin.test/path").unwrap(), &empty,)
-                .unwrap()
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn proxy_endpoint_override_avoids_dns_and_target_override_is_rejected() {
+    fn proxy_endpoint_override_is_allowed_and_target_override_is_rejected() {
+        let target = Url::parse("https://origin.test/path").unwrap();
         let proxy = ProxyRoute::from_proxy_url("http://proxy.test:8080").unwrap();
         let proxy_override =
             HostResolveOverrides::parse(&["proxy.test:8080:192.0.2.1".to_owned()]).unwrap();
-        assert!(
-            proxy
-                .connection_dns_endpoint(
-                    &Url::parse("https://origin.test/path").unwrap(),
-                    &proxy_override,
-                )
-                .unwrap()
-                .is_none()
-        );
+        proxy.validate_host_resolve(&target, &proxy_override).unwrap();
 
         let target_override =
             HostResolveOverrides::parse(&["origin.test:443:198.51.100.1".to_owned()]).unwrap();
-        let error = proxy
-            .connection_dns_endpoint(
-                &Url::parse("https://origin.test/path").unwrap(),
-                &target_override,
-            )
-            .unwrap_err();
+        ProxyRoute::Direct.validate_host_resolve(&target, &target_override).unwrap();
+        let error = proxy.validate_host_resolve(&target, &target_override).unwrap_err();
         assert!(error.to_string().contains("would be ignored"), "{error:#}");
+    }
+
+    #[test]
+    fn environment_fallback_and_no_proxy_apply_to_websocket_schemes() {
+        assert!(route("wss://target.test/socket", None, None, &[("ALL_PROXY", "http://127.0.0.1:9000")]).unwrap().is_proxy());
+        assert_eq!(
+            route("ws://api.example.com/socket", None, None, &[("http_proxy", "http://127.0.0.1:8080"), ("NO_PROXY", ".example.com")]).unwrap(),
+            ProxyRoute::Direct
+        );
     }
 }

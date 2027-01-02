@@ -959,36 +959,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "curl"
-version = "0.4.49"
-source = "git+https://github.com/lexmount/curl-rust?rev=a0ea59f5ca1b1e4bc8627a28c29463ac96aeb758#a0ea59f5ca1b1e4bc8627a28c29463ac96aeb758"
-dependencies = [
- "curl-sys",
- "libc",
- "openssl-probe",
- "openssl-sys",
- "schannel",
- "socket2",
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "curl-sys"
-version = "0.4.87+curl-8.19.0"
-source = "git+https://github.com/lexmount/curl-rust?rev=a0ea59f5ca1b1e4bc8627a28c29463ac96aeb758#a0ea59f5ca1b1e4bc8627a28c29463ac96aeb758"
-dependencies = [
- "brotlic-sys",
- "cc",
- "libc",
- "libnghttp2-sys",
- "libz-sys",
- "openssl-sys",
- "pkg-config",
- "vcpkg",
- "windows-sys 0.59.0",
-]
-
-[[package]]
 name = "cxx"
 version = "1.0.199"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2355,16 +2325,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
-name = "libnghttp2-sys"
-version = "0.1.13+1.68.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "492e00167f1418c15648144f42bbfc63099806ecee9bf8d09a6353d6b4856b3c"
-dependencies = [
- "cc",
- "libc",
-]
-
-[[package]]
 name = "libsqlite3-sys"
 version = "0.38.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2762,30 +2722,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "moli-curl"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "cidr",
- "crossbeam-channel",
- "curl",
- "curl-sys",
- "libc",
- "moli-dns-resolver",
- "moli-header-field",
- "openssl-sys",
- "parking_lot",
- "rcgen",
- "rustls",
- "tempfile",
- "tokio",
- "tokio-tungstenite",
- "tracing",
- "tracing-subscriber",
- "url",
-]
-
-[[package]]
 name = "moli-disk-pool"
 version = "0.1.0"
 dependencies = [
@@ -2860,15 +2796,13 @@ dependencies = [
  "anyhow",
  "cidr",
  "crossbeam-channel",
- "curl",
- "curl-sys",
  "futures-util",
  "h2",
  "http",
  "http2",
  "moli-browser-profile",
  "moli-cookie-jar",
- "moli-curl",
+ "moli-crypto",
  "moli-dns-resolver",
  "moli-header-field",
  "moli-http-cache",
@@ -3292,7 +3226,6 @@ dependencies = [
  "brotlic",
  "crossbeam-channel",
  "cssparser",
- "curl",
  "data-url",
  "encoding_rs",
  "euclid",
@@ -3722,8 +3655,9 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "http",
+ "moli-browser-profile",
  "moli-crypto",
- "moli-curl",
+ "moli-fetch",
  "moli-header-field",
  "moli-url",
  "openssl",
@@ -3960,12 +3894,6 @@ dependencies = [
  "quote",
  "syn 2.0.117",
 ]
-
-[[package]]
-name = "openssl-probe"
-version = "0.1.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d05e27ee213611ffe7d6348b942e8f942b37114c00cc03cec254295a4a17852e"
 
 [[package]]
 name = "openssl-sys"
@@ -4865,15 +4793,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bc984f4f9ceb736a7bb755c3e3bd17dc56370af2600c9780dcc48c66453da34d"
 dependencies = [
  "regex",
-]
-
-[[package]]
-name = "schannel"
-version = "0.1.29"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91c1b7e4904c873ef0710c1f407dde2e6287de2bebc1bbbf7d430bb7cbffd939"
-dependencies = [
- "windows-sys 0.61.2",
 ]
 
 [[package]]

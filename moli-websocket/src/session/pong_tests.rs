@@ -1,10 +1,9 @@
-use super::{Assembler, Closing, Flight, Session};
+use super::{Closing, Flight, Session};
 use crate::{
     Command, Event,
     commands::command_channel,
-    frames::{Received, close_payload},
+    frames::{MAX_SEND_FRAME_BYTES, Opcode, Received, close_payload},
 };
-use moli_curl::websocket::{MAX_SEND_FRAME_BYTES, WsFlags};
 
 fn session() -> Session {
     Session {
@@ -12,7 +11,6 @@ fn session() -> Session {
         outbox: Default::default(),
         outgoing: Default::default(),
         pending_pong: Default::default(),
-        assembler: Assembler::default(),
         closing: Closing::default(),
         terminal: false,
     }
@@ -37,11 +35,12 @@ async fn pending_pongs_coalesce_while_a_data_frame_is_in_flight() {
     }
     session.sent(flight);
     let (pong, flight) = session.next_frame().unwrap();
-    assert_eq!(pong.flags, WsFlags::PONG);
+    assert_eq!(pong.opcode, Opcode::Pong);
     assert_eq!(pong.data, [9]);
     session.sent(flight);
     let (last, flight) = session.next_frame().unwrap();
-    assert_eq!(last.flags, WsFlags::BINARY);
+    assert_eq!((first.opcode, first.fin), (Opcode::Binary, false));
+    assert_eq!((last.opcode, last.fin), (Opcode::Continuation, true));
     assert_eq!(
         [first.data, last.data].concat(),
         vec![7; 2 * MAX_SEND_FRAME_BYTES]
@@ -55,7 +54,7 @@ async fn pending_pongs_coalesce_while_a_data_frame_is_in_flight() {
     let payload = close_payload(Some(1000), String::new()).unwrap();
     session.begin_close(payload.clone(), true);
     let (close, flight) = session.next_frame().unwrap();
-    assert_eq!(close.flags, WsFlags::CLOSE);
+    assert_eq!(close.opcode, Opcode::Close);
     session.sent(flight);
     session.received(Received::Close {
         code: 1000,
@@ -93,7 +92,7 @@ fn in_flight_pong_retains_its_payload_while_later_pings_coalesce() {
     assert_eq!(in_flight.data, [42]);
     session.sent(flight);
     let (latest, flight) = session.next_frame().unwrap();
-    assert_eq!(latest.flags, WsFlags::PONG);
+    assert_eq!(latest.opcode, Opcode::Pong);
     assert!(latest.data.is_empty());
     session.sent(flight);
     assert!(session.next_frame().is_none());
@@ -109,7 +108,7 @@ fn peer_close_discards_unsent_pong() {
         payload: close_payload(Some(1000), String::new()).unwrap(),
     });
     let (reply, flight) = session.next_frame().unwrap();
-    assert_eq!(reply.flags, WsFlags::CLOSE);
+    assert_eq!(reply.opcode, Opcode::Close);
     session.sent(flight);
     assert!(session.terminal);
     assert!(session.next_frame().is_none());
