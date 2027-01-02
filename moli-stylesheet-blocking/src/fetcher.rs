@@ -46,7 +46,9 @@ impl StylesheetFetchOptions {
     ) -> Self {
         Self(Arc::new(StylesheetFetchOptionsData {
             cross_origin: normalize_cross_origin(cross_origin),
-            referrer_policy: normalize_token(referrer_policy),
+            referrer_policy: referrer_policy
+                .and_then(moli_fetch::referrer_policy_keyword)
+                .map(str::to_owned),
             integrity: normalize_preserved_value(integrity),
             nonce: normalize_preserved_value(nonce),
             charset: normalize_token(charset),

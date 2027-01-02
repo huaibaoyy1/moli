@@ -73,7 +73,8 @@ pub use network_fetch_result::{
 };
 pub use referrer_policy::{
     DEFAULT_REFERRER_POLICY, effective_referrer_policy, html_referrer_policy,
-    normalize_referrer_policy, origin_referrer_url, referrer_header_value, referrer_value,
+    normalize_referrer_policy, origin_referrer_url, referrer_header_value,
+    referrer_policy_keyword, referrer_value,
     response_referrer_policy_from_headers, sanitized_referrer_url,
 };
 pub use request::{

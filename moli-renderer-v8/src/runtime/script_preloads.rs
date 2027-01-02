@@ -1567,6 +1567,8 @@ impl HtmlPreloadScannerSink {
             && self.seen_meta_csp_count.get() != 0)
             || self.picture_depth.get() != 0
             || html_attr_present(&tag.attrs, "crossorigin")
+            // 预加载只带文档的来源策略；图片自己指定了策略时留给元素发请求。
+            || html_attr_present(&tag.attrs, "referrerpolicy")
             || html_attr_value(&tag.attrs, "loading")
                 .as_deref()
                 .is_some_and(|value| value.trim().eq_ignore_ascii_case("lazy"))

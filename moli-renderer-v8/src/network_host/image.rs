@@ -219,6 +219,13 @@ pub(crate) fn start_image_element_resource_fetch(
     let request_initiator_type = pending.request_initiator_type();
     let (request_mode, credentials_mode) = image_cross_origin_request_modes(element);
     let fetch_priority = FetchPriorityHint::from_attribute(element.attribute("fetchpriority"));
+    // shortcut: 请求被拦截后再放行时只用文档策略（`fetch()` 的策略同样如此）；需要时随待处理请求一起保存。
+    let referrer_policy = element
+        .is_html_element("img")
+        .then(|| element.attribute("referrerpolicy"))
+        .flatten()
+        .and_then(moli_fetch::html_referrer_policy)
+        .map(str::to_owned);
 
     if let Some(response) = local_url_response(&request_url) {
         let mut response: crate::protocol_types::NavigationResponse = response.into();
@@ -310,6 +317,7 @@ pub(crate) fn start_image_element_resource_fetch(
         .with_browser_request_metadata(BrowserRequestMetadata::Image)
         .with_fetch_priority_hint(fetch_priority)
         .with_in_document_image_priority_boost(in_document_image_priority_boost)
+        .with_navigation_referrer_policy(referrer_policy)
         .with_subframe_context(frame_id.is_some());
     let client_id = host.service_worker_client_id_for_subresource_owner(owner);
     let service_worker_controller = matches!(request_url.scheme(), "http" | "https")

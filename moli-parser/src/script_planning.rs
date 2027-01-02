@@ -300,7 +300,9 @@ impl ScriptFetchMetadata {
     ) -> Self {
         Self {
             cross_origin: normalize_cross_origin(cross_origin),
-            referrer_policy: normalize_referrer_policy(referrer_policy),
+            referrer_policy: referrer_policy
+                .and_then(moli_fetch::referrer_policy_keyword)
+                .map(str::to_owned),
             charset: normalize_attr_token(charset),
             // Attribute presence is significant for module scripts: an explicit
             // empty value suppresses integrity metadata supplied by an import map.
@@ -330,21 +332,6 @@ fn normalize_cross_origin(value: Option<&str>) -> Option<String> {
 fn normalize_attr_token(value: Option<&str>) -> Option<String> {
     let normalized = value?.trim().to_ascii_lowercase();
     (!normalized.is_empty()).then_some(normalized)
-}
-
-fn normalize_referrer_policy(value: Option<&str>) -> Option<String> {
-    let normalized = normalize_attr_token(value)?;
-    match normalized.as_str() {
-        "no-referrer"
-        | "no-referrer-when-downgrade"
-        | "origin"
-        | "origin-when-cross-origin"
-        | "same-origin"
-        | "strict-origin"
-        | "strict-origin-when-cross-origin"
-        | "unsafe-url" => Some(normalized),
-        _ => None,
-    }
 }
 
 fn normalize_non_empty_attr(value: Option<&str>) -> Option<String> {

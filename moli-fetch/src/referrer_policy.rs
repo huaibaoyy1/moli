@@ -15,9 +15,18 @@ pub fn effective_referrer_policy(
         .unwrap_or(DEFAULT_REFERRER_POLICY)
 }
 
-/// 解析 `<meta name="referrer">` 的 `content` 与元素的 `referrerpolicy` 属性：整串须等于一个关键字，
-/// 忽略大小写，不拆逗号也不去空格，并接受 `never`、`default`、`always`、`origin-when-crossorigin`
-/// 四个旧写法；无效时返回 `None`。响应头的写法不同，见 [`normalize_referrer_policy`]。
+/// 解析 `<script>`、`<link>` 的 `referrerpolicy` 属性：整串须等于一个关键字，忽略大小写，不拆逗号
+/// 也不去空格；无效时返回 `None`。与 Chrome 一致，这两种元素不接受旧写法。
+pub fn referrer_policy_keyword(raw: &str) -> Option<&'static str> {
+    VALID_REFERRER_POLICIES
+        .iter()
+        .find(|policy| raw.eq_ignore_ascii_case(policy))
+        .copied()
+}
+
+/// 解析 `<meta name="referrer">` 的 `content` 与图片、框架、链接的 `referrerpolicy` 属性：规则同
+/// [`referrer_policy_keyword`]，另外接受 `never`、`default`、`always`、`origin-when-crossorigin`
+/// 四个旧写法。响应头的写法不同，见 [`normalize_referrer_policy`]。
 pub fn html_referrer_policy(raw: &str) -> Option<&'static str> {
     const LEGACY: [(&str, &str); 4] = [
         ("never", "no-referrer"),
@@ -25,16 +34,12 @@ pub fn html_referrer_policy(raw: &str) -> Option<&'static str> {
         ("always", "unsafe-url"),
         ("origin-when-crossorigin", "origin-when-cross-origin"),
     ];
-    VALID_REFERRER_POLICIES
-        .iter()
-        .find(|policy| raw.eq_ignore_ascii_case(policy))
-        .copied()
-        .or_else(|| {
-            LEGACY
-                .iter()
-                .find(|(legacy, _)| raw.eq_ignore_ascii_case(legacy))
-                .map(|(_, policy)| *policy)
-        })
+    referrer_policy_keyword(raw).or_else(|| {
+        LEGACY
+            .iter()
+            .find(|(legacy, _)| raw.eq_ignore_ascii_case(legacy))
+            .map(|(_, policy)| *policy)
+    })
 }
 
 const VALID_REFERRER_POLICIES: &[&str] = &[
@@ -376,7 +381,10 @@ mod empty_policy_tests {
 
 #[cfg(test)]
 mod inheritance_tests {
-    use super::{DEFAULT_REFERRER_POLICY, effective_referrer_policy, html_referrer_policy};
+    use super::{
+        DEFAULT_REFERRER_POLICY, effective_referrer_policy, html_referrer_policy,
+        referrer_policy_keyword,
+    };
 
     #[test]
     fn html_policy_matches_one_whole_keyword_including_legacy_names() {
@@ -391,6 +399,20 @@ mod inheritance_tests {
             ("", None),
         ] {
             assert_eq!(html_referrer_policy(raw), expected, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn script_and_link_policy_rejects_legacy_names() {
+        for (raw, expected) in [
+            ("No-Referrer", Some("no-referrer")),
+            ("unsafe-url", Some("unsafe-url")),
+            ("never", None),
+            ("always", None),
+            (" no-referrer", None),
+            ("", None),
+        ] {
+            assert_eq!(referrer_policy_keyword(raw), expected, "{raw:?}");
         }
     }
 

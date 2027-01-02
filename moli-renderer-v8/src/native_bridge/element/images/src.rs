@@ -460,6 +460,11 @@ pub(crate) fn plan_image_attribute_mutation(
         let reloads_image = name.eq_ignore_ascii_case("src")
             || name.eq_ignore_ascii_case("srcset")
             || name.eq_ignore_ascii_case("sizes")
+            || (name.eq_ignore_ascii_case("referrerpolicy")
+                && element
+                    .attribute("referrerpolicy")
+                    .and_then(moli_fetch::html_referrer_policy)
+                    != next_value.and_then(moli_fetch::html_referrer_policy))
             || (name.eq_ignore_ascii_case("crossorigin")
                 && ImageRequestCorsMode::from_cross_origin_attribute(
                     element.attribute("crossorigin"),
