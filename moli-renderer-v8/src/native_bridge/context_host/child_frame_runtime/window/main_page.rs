@@ -367,11 +367,13 @@ fn location_setter<'s>(
         return;
     };
     let block_javascript = !caller_can_access_window(scope, window);
-    navigate_window(
-        scope,
-        window,
-        args.get(0),
-        crate::context_bootstrap::LocationNavigationKind::Assign,
-        block_javascript,
-    );
+    let kind = crate::context_bootstrap::LocationNavigationKind::Assign;
+    let value = args.get(0);
+    if block_javascript {
+        with_cross_origin_location_context(scope, kind, |scope| {
+            navigate_window(scope, window, value, kind, true)
+        });
+    } else {
+        navigate_window(scope, window, value, kind, false);
+    }
 }
