@@ -566,7 +566,7 @@ pub(super) fn call_global_bridge_method_as<'s>(
     name: &str,
     args: &[v8::Local<'s, v8::Value>],
 ) -> Option<v8::Local<'s, v8::Value>> {
-    crate::context_bootstrap::with_exception_context(scope, interface, member, |scope| call_global_bridge_method(scope, name, args))
+    crate::context_bootstrap::with_exception_context(scope, interface, member, 2, |scope| call_global_bridge_method(scope, name, args))
 }
 
 /// Obtain a raw `*mut JsContextHost` pointer from the V8 global bridge.

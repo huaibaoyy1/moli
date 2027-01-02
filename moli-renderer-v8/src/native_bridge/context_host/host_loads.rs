@@ -794,6 +794,11 @@ fn child_meta_refresh_callback<'s>(
     let Some(window) = host.child_browsing_context_window_wrapper(scope, handle) else {
         return;
     };
+    // 进入子框架自己的上下文再取 `location`：跨源或沙箱框架从主页面读不到。
+    let Some(context) = window.get_creation_context(scope) else {
+        return;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
     let Some(location) = window
         .get(scope, v8str(scope, "location").into())
         .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())

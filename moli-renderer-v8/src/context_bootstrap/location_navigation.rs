@@ -213,6 +213,20 @@ pub(crate) fn navigate_location_to_anchor_fragment<'s>(
     );
 }
 
+/// 抛出“无权让目标框架跳转”的 `SecurityError`。
+pub(crate) fn throw_navigation_permission_error(
+    scope: &mut v8::PinScope<'_, '_>,
+    target: &url::Url,
+) {
+    crate::context_bootstrap::throw_dom_exception_value(
+        scope,
+        &format!(
+            "The current window does not have permission to navigate the target frame to '{target}'."
+        ),
+        "SecurityError",
+    );
+}
+
 pub(crate) fn navigate_location_object_with_source_element<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     location: v8::Local<'s, v8::Object>,
@@ -320,13 +334,7 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
         return;
     }
     if location_navigation_is_disallowed(scope, owner) {
-        crate::context_bootstrap::throw_dom_exception_value(
-            scope,
-            &format!(
-                "The current window does not have permission to navigate the target frame to '{resolved}'."
-            ),
-            "SecurityError",
-        );
+        throw_navigation_permission_error(scope, &resolved);
         return;
     }
     if matches!(kind, LocationNavigationKind::Reload)

@@ -152,21 +152,6 @@ impl JsContextHost {
         let entry = self.child_browsing_contexts.get(&handle)?;
         let document_url = self.child_browsing_context_current_url(handle)?;
         let scripting_enabled = self.child_browsing_context_scripting_enabled(handle);
-        if entry.pending_attribute_bootstrap_commit()
-            && let Some(snapshot) = self
-                .materialize_local_child_snapshot_for_bootstrap(handle, entry.attribute_bootstrap())
-        {
-            if moli_url::is_about_blank(&snapshot.url)
-                && entry.attribute_bootstrap().security_origin_inherited()
-            {
-                return Some(self.document_base_url_for_child_context(handle));
-            }
-            return Some(child_snapshot_base_url(
-                &snapshot,
-                snapshot.url.clone(),
-                scripting_enabled,
-            ));
-        }
         let inherits_parent_about_blank = moli_url::is_about_blank(&document_url)
             && self.child_browsing_context_inherits_parent_origin(handle);
         let native_base_url = self

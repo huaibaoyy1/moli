@@ -107,6 +107,7 @@ fn take_exception_context_message<'s>(scope: &mut PinScope<'s, '_>, exception: L
     let (interface, member) = match (interface, member) {
         ("SVGElementGlobalAttributes", member) => ("SVGElement", member),
         ("StyleSheet", "media") if context == 4 => ("MediaList", "mediaText"),
+        ("Window" | "Document", "location") if context == 4 => ("Location", "href"),
         ("Element", "classList" | "part") | ("HTMLElement", "focusGroup") | ("HTMLIFrameElement", "sandbox") | ("HTMLLinkElement", "relList" | "sizes" | "blocking") | ("HTMLAnchorElement" | "HTMLAreaElement" | "HTMLFormElement" | "SVGAElement", "relList")
         | ("HTMLOutputElement", "htmlFor") | ("HTMLScriptElement" | "HTMLStyleElement", "blocking") | ("HTMLMediaElement", "controlsList") if context == 4 => ("DOMTokenList", "value"),
         other => other,
@@ -116,6 +117,7 @@ fn take_exception_context_message<'s>(scope: &mut PinScope<'s, '_>, exception: L
         2 => format!("Failed to execute '{member}' on '{interface}': "),
         3 => format!("Failed to read the '{member}' property from '{interface}': "),
         4 => format!("Failed to set the '{member}' property on '{interface}': "),
+        EXCEPTION_CONTEXT_NAMED_SET => format!("Failed to set a named property '{member}' on '{interface}': "),
         _ => return None,
     };
     // 读写属性的正文可能已写明同一属性，不重复补。
@@ -138,6 +140,9 @@ pub fn apply_exception_context<'s>(scope: &mut PinScope<'s, '_>, exception: Loca
         let _ = exception.define_own_property(scope, v8str(scope, "message").into(), message.into(), v8::PropertyAttribute::NONE);
     }
 }
+
+/// 经跨源代理写属性；V8 的传播回调没有对应取值，只由 `with_exception_context` 显式传入。
+pub const EXCEPTION_CONTEXT_NAMED_SET: u32 = 1000;
 
 /// 抛出 `TypeError`；正文没有前缀时由传播回调补上接口与成员名。参数为作用域与正文，无返回值。
 pub fn throw_type_error(scope: &mut PinScope<'_, '_>, message: &str) {

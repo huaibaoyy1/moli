@@ -603,15 +603,15 @@ pub(crate) unsafe extern "C" fn add_exception_context_callback(
 
 /// 执行一次内部桥接调用，并把其中抛出的待补异常归到公开成员名下。
 ///
-/// `interface`/`member` 为页面可见的方法名；`op` 返回值原样返回，异常补全后重新抛出。
+/// `interface`/`member` 为页面可见的成员名，`context` 为访问方式（取值同 [`apply_exception_context`]）；`op` 返回值原样返回，异常补全后重新抛出。
 /// 公开方法经内部函数转发时，V8 只对最内层原生函数通知一次，外层必须显式补。
-pub(crate) fn with_exception_context<'s, R>(scope: &mut v8::PinScope<'s, '_>, interface: &str, member: &str, op: impl FnOnce(&mut v8::PinScope<'s, '_>) -> R) -> R {
+pub(crate) fn with_exception_context<'s, R>(scope: &mut v8::PinScope<'s, '_>, interface: &str, member: &str, context: u32, op: impl FnOnce(&mut v8::PinScope<'s, '_>) -> R) -> R {
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let mut scope = try_catch.init();
     let result = op(&mut scope);
     if scope.has_caught() {
         if let Some(Ok(exception)) = scope.exception().map(v8::Local::<v8::Object>::try_from) {
-            apply_exception_context(&mut scope, exception, interface, member, 2);
+            apply_exception_context(&mut scope, exception, interface, member, context);
         }
         scope.rethrow();
     }

@@ -169,7 +169,7 @@ pub(crate) use location_navigation::{
     LocationNavigationKind, capture_top_level_navigation_history,
     dispatch_top_level_form_navigation_event,
     dispatch_top_level_navigation_event_with_source_element, is_native_location,
-    meta_refresh_navigation_kind, navigate_borrowed_location,
+    meta_refresh_navigation_kind, navigate_borrowed_location, throw_navigation_permission_error,
     navigate_location_object_with_child_navigate_event,
     navigate_location_object_with_source_element, navigate_location_to_anchor_fragment,
     navigate_top_level_meta_refresh,

@@ -320,7 +320,7 @@ pub(in crate::native_bridge) fn bridge_set_detached_document_domain_callback<'a>
     if set_detached_document_domain_value(scope, document, &value) {
         return;
     }
-    throw_document_domain_security_error(scope, &value, None);
+    throw_document_domain_security_error(scope, &value, None, false);
 }
 
 fn detached_document_domain_value<'s>(

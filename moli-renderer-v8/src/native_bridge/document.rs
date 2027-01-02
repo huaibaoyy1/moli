@@ -817,7 +817,10 @@ fn document_domain_setter_function<'s>(
         return;
     }
     let current = unsafe { &*runtime_ptr }.document_domain_value_for_document_handle(handle);
-    throw_document_domain_security_error(scope, &value, Some(&current));
+    let sandboxed = unsafe { &*runtime_ptr }
+        .sandbox_policy_for_node(handle)
+        .sandboxes_document_domain;
+    throw_document_domain_security_error(scope, &value, Some(&current), sandboxed);
     rv.set_undefined();
 }
 

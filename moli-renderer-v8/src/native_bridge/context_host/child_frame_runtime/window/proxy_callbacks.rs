@@ -593,6 +593,37 @@ fn cross_origin_location_navigate_setter_callback<'s>(
     let _ = cross_origin_location_navigate(scope, args.this(), args.get(0));
 }
 
+/// 给经跨源 `Location` 触发的导航报错补上 Chrome 的前缀。
+fn with_cross_origin_location_context<'s, R>(
+    scope: &mut v8::PinScope<'s, '_>,
+    kind: crate::context_bootstrap::LocationNavigationKind,
+    op: impl FnOnce(&mut v8::PinScope<'s, '_>) -> R,
+) -> R {
+    let (member, context) = match kind {
+        crate::context_bootstrap::LocationNavigationKind::Replace => ("replace", 2),
+        _ => ("href", moli_v8_util::EXCEPTION_CONTEXT_NAMED_SET),
+    };
+    crate::context_bootstrap::with_exception_context(scope, "Location", member, context, op)
+}
+
+/// 当前脚本无权让跨源子框架 `handle` 跳转时抛出 `SecurityError` 并返回 `true`。
+fn cross_origin_child_navigation_is_denied(
+    scope: &mut v8::PinScope<'_, '_>,
+    host: &JsContextHost,
+    handle: DomHandle,
+    target: &url::Url,
+    kind: crate::context_bootstrap::LocationNavigationKind,
+) -> bool {
+    let source = host.incumbent_owner_dispatch_scope(scope);
+    if host.frame_can_navigate(source, super::super::OwnerDispatchScope::Child(handle)) {
+        return false;
+    }
+    with_cross_origin_location_context(scope, kind, |scope| {
+        crate::context_bootstrap::throw_navigation_permission_error(scope, target);
+    });
+    true
+}
+
 fn cross_origin_location_navigate<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     receiver: v8::Local<'s, v8::Object>,
@@ -626,6 +657,15 @@ fn cross_origin_location_navigate<'s>(
     };
     let host = unsafe { &mut *host_ptr };
     let target = host.resolve_child_browsing_context_url(handle, &raw);
+    if cross_origin_child_navigation_is_denied(
+        scope,
+        host,
+        handle,
+        &target,
+        crate::context_bootstrap::LocationNavigationKind::Assign,
+    ) {
+        return false;
+    }
     if cross_origin_location_target_is_same_document(host, handle, &target)
         && let Some(window) = host.existing_child_browsing_context_window_wrapper(scope, handle)
         && !dispatch_cross_document_navigation_navigate_event_for_window(
@@ -707,6 +747,15 @@ fn cross_origin_location_replace_callback<'s>(
     };
     let host = unsafe { &mut *host_ptr };
     let target = host.resolve_child_browsing_context_url(handle, &parsed.url);
+    if cross_origin_child_navigation_is_denied(
+        scope,
+        host,
+        handle,
+        &target,
+        crate::context_bootstrap::LocationNavigationKind::Replace,
+    ) {
+        return;
+    }
     let _ = host.queue_child_browsing_context_navigation_from_existing_seed(
         handle,
         target.as_str(),

@@ -255,7 +255,9 @@ pub(super) fn navigate<'s>(
     if receiver.get_creation_context(scope) != window.get_creation_context(scope) {
         return false;
     }
-    navigate_window(scope, window, value, kind, true)
+    with_cross_origin_location_context(scope, kind, |scope| {
+        navigate_window(scope, window, value, kind, true)
+    })
 }
 
 fn navigate_window<'s>(

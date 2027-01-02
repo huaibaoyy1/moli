@@ -366,8 +366,11 @@ impl JsContextHost {
                 } else {
                     existing_document_policy.as_ref()
                 };
-                // 换文档时由提交导航的一方写入新来源，这里只给初始空白文档赋值。
-                let document_referrer = if is_new {
+                // 换文档时由提交导航的一方写入新来源，这里只给初始空白文档赋值：框架本来就停在
+                // about:blank 时是父文档地址，还有别的页面要加载时为空。
+                let document_referrer = if is_new && pending_attribute_bootstrap_commit {
+                    String::new()
+                } else if is_new {
                     self.embedder_navigation_initiator(handle).outgoing_referrer()
                 } else {
                     existing_document_policy
