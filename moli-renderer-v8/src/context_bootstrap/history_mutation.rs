@@ -23,7 +23,8 @@ use super::navigation_result::{
 };
 use super::navigation_serialize::sync_child_navigation_entry_seed_from_owner;
 use super::navigation_window::{
-    runtime_window_is_global, window_history_for_holder, window_location_for_holder,
+    child_browsing_context_handle_for_runtime_owner, runtime_window_is_global,
+    window_history_for_holder, window_location_for_holder,
     window_navigation_for_holder,
 };
 use super::*;
@@ -118,52 +119,30 @@ fn mutate_history_object<'s>(
     };
     let current_href =
         location_href_slot(scope, location).unwrap_or_else(|| "about:blank".to_owned());
-    let current_url = match history_same_origin_reference_url(scope, owner, &current_href) {
-        Ok(url) => url,
-        Err(_) => {
-            throw_history_security_error(
-                scope,
-                "The current URL is invalid.",
-            );
-            return;
-        }
+    let Ok(current_url) = url::Url::parse(&current_href) else {
+        throw_history_security_error(scope, "The current URL is invalid.");
+        return;
     };
-    let resolve_base_href = if history_url_inherits_origin(scope, owner, &current_href) {
-        current_url.as_str()
-    } else {
-        &current_href
-    };
-    let inherited_base = if initial_empty {
-        super::navigation_window::navigation_document_base_url(scope, owner, &current_href)
-    } else {
-        None
-    };
-    let resolve_base_href = inherited_base
-        .as_ref()
-        .map_or(resolve_base_href, |url| url.as_str());
-    let parsed_target = parsed.url.clone();
-    let url = match parsed.url {
-        Some(target) if !target.is_empty() => resolve_history_state_url(resolve_base_href, &target),
+    // `srcdoc` 与空白文档的相对地址按父文档的 base 解析，其余按当前地址。
+    let base = (current_url.scheme() == "about")
+        .then(|| {
+            super::navigation_window::navigation_document_base_url(scope, owner, &current_href)
+        })
+        .flatten()
+        .unwrap_or_else(|| current_url.clone());
+    let url = match &parsed.url {
+        Some(target) if !target.is_empty() => resolve_history_state_url(base.as_str(), target),
         _ => Some(current_url.clone()),
     };
-    let Some(url) = url else {
-        let target = parsed_target.as_deref().unwrap_or_default();
-        throw_history_origin_error(scope, target, &current_url);
+    let target = url
+        .as_ref()
+        .map(ToString::to_string)
+        .or_else(|| parsed.url.clone())
+        .unwrap_or_default();
+    let Some(url) = url.filter(|url| document_url_can_be_rewritten(&current_url, url)) else {
+        throw_history_origin_error(scope, owner, &target, &current_url);
         return;
     };
-    let can_rewrite = if initial_empty {
-        let mut current = current_url.clone();
-        let mut next = url.clone();
-        current.set_fragment(None);
-        next.set_fragment(None);
-        current == next
-    } else {
-        moli_url::same_origin(&url, &current_url)
-    };
-    if !can_rewrite {
-        throw_history_origin_error(scope, url.as_str(), &current_url);
-        return;
-    }
 
     // Web IDL conversion, serialization and URL validation must create errors in
     // the binding's realm. Only the Window's commit/dispatch machinery runs in
@@ -409,32 +388,49 @@ fn parse_history_mutation_args<'s>(
     }
 }
 
-fn history_same_origin_reference_url<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    owner: v8::Local<'s, v8::Object>,
-    current_href: &str,
-) -> Result<url::Url, url::ParseError> {
-    if history_url_inherits_origin(scope, owner, current_href)
-        && let Some(host_ptr) = context_host_ptr_from_global_bridge(scope)
-    {
-        return Ok(unsafe { &mut *host_ptr }.host_document().url().clone());
-    }
-    url::Url::parse(current_href)
-}
-
-fn history_url_inherits_origin<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    owner: v8::Local<'s, v8::Object>,
-    current_href: &str,
-) -> bool {
-    !runtime_window_is_global(scope, owner)
-        && matches!(current_href, "about:blank" | "about:srcdoc")
+/// 当前地址能否不换文档就改成 `target`：网页地址可以换路径，其余（`about:`、`data:`、`blob:`）只能换锚点。
+/// <https://html.spec.whatwg.org/multipage/nav-history-apis.html#can-have-its-url-rewritten>
+fn document_url_can_be_rewritten(current: &url::Url, target: &url::Url) -> bool {
+    let authority = |url: &url::Url| {
+        (
+            url.scheme().to_owned(),
+            url.username().to_owned(),
+            url.password().map(str::to_owned),
+            url.host_str().map(str::to_owned),
+            url.port(),
+        )
+    };
+    authority(current) == authority(target)
+        && match current.scheme() {
+            "http" | "https" => true,
+            "file" => current.path() == target.path(),
+            _ => current.path() == target.path() && current.query() == target.query(),
+        }
 }
 
 /// 抛出 `pushState`/`replaceState` 的跨源错误；参数为目标地址与当前文档地址，正文与 Chrome 相同，前缀由异常传播回调补全。
-fn throw_history_origin_error(scope: &mut v8::PinScope<'_, '_>, target: &str, current: &url::Url) {
-    let target = if url::Url::parse(target).is_ok() { target.to_owned() } else { moli_url::invalid_url_display(target, current) };
-    let origin = moli_url::origin_ascii_serialization(current);
+fn throw_history_origin_error<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    owner: v8::Local<'s, v8::Object>,
+    target: &str,
+    current: &url::Url,
+) {
+    let target = if url::Url::parse(target).is_ok() {
+        target.to_owned()
+    } else if current.cannot_be_a_base() {
+        String::new()
+    } else {
+        moli_url::invalid_url_display(target, current)
+    };
+    // `srcdoc` 等文档的来源不在地址里，要取文档自己的。
+    let child = child_browsing_context_handle_for_runtime_owner(scope, owner);
+    let origin = child
+        .zip(context_host_ptr_from_global_bridge(scope))
+        .and_then(|(child, host)| unsafe { &*host }.child_document_security_origin(child))
+        .map_or_else(
+            || moli_url::origin_ascii_serialization(current),
+            |origin| origin.ascii_serialization(),
+        );
     let message = format!("A history state object with URL '{target}' cannot be created in a document with origin '{origin}' and URL '{current}'.");
     throw_history_security_error(scope, &message);
 }
