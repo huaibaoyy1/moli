@@ -44,6 +44,8 @@ impl JsContextHost {
         scope: &mut v8::PinScope<'_, '_>,
         handle: DomHandle,
     ) {
+        // 子窗口可能是跨源的，读取它的 `location` 会留下访问检查异常；这是内部同步，不能漏给页面。
+        v8::tc_scope!(let scope, scope);
         let Some(wrapper) = self.child_window_proxy_records.live_window(scope, handle) else {
             return;
         };
