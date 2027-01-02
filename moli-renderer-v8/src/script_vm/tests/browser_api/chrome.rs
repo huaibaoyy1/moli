@@ -159,3 +159,48 @@ fn chrome_app_install_state_is_async_and_validates_its_callback() {
         r#"[true,"Error in invocation of app.getDetails(): ","Error in invocation of app.installState(function callback): "]"#
     );
 }
+
+/// `chrome.app` 在新文档提交时才补到原来的 `chrome` 上；停留在空白页的一开始就有，`javascript:` 的一直没有。
+#[test]
+fn child_chrome_app_appears_when_its_document_commits() {
+    let mut vm = new_storage_test_vm("https://child-chrome-app.test/");
+    let initial = vm
+        .eval(
+            r#"
+(() => {
+  const root = document.body
+    || (document.documentElement || document.appendChild(document.createElement('html')));
+  globalThis.__chromeAppFrames = [{}, { src: 'about:blank' }, { src: 'javascript:void 0' }, { srcdoc: 'x' }, { srcdoc: 'x' }]
+    .map(attributes => {
+      const frame = document.createElement('iframe');
+      for (const name in attributes) frame.setAttribute(name, attributes[name]);
+      root.appendChild(frame);
+      return { frame, chrome: frame.contentWindow.chrome };
+    });
+  delete __chromeAppFrames[4].frame.contentWindow.chrome;
+  return __chromeAppFrames.map(({ chrome }) => Object.keys(chrome).join()).join('|');
+})()
+"#,
+        )
+        .expect("initial child chrome surface should evaluate");
+    assert_eq!(
+        initial,
+        "loadTimes,csi,app|loadTimes,csi,app|loadTimes,csi|loadTimes,csi|loadTimes,csi"
+    );
+
+    vm.drain_pending_child_frame_work_for_test();
+    let committed = vm
+        .eval(
+            r#"
+__chromeAppFrames.map(({ frame, chrome }) => {
+  const current = frame.contentWindow.chrome;
+  return Object.keys(current).join() + ':' + (current === chrome);
+}).join('|')
+"#,
+        )
+        .expect("committed child chrome surface should evaluate");
+    assert_eq!(
+        committed,
+        "loadTimes,csi,app:true|loadTimes,csi,app:true|loadTimes,csi:true|loadTimes,csi,app:true|app:false"
+    );
+}

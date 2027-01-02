@@ -1661,3 +1661,84 @@ fn trusted_types_follow_the_document_of_the_written_node() {
 
     assert_eq!(result, "child|parent|parent|allowed|parent|rewritten");
 }
+
+/// `eval` 被拦下时的文字取第一条不允许它的策略；默认策略自己抛的错误不会传给网页。
+#[test]
+fn blocked_eval_reports_the_first_restricting_policy() {
+    const TRUSTED_TYPES: &str = "require-trusted-types-for 'script'";
+    const NO_EVAL: &str = "script-src 'unsafe-inline'";
+    const TRUSTED_TYPES_MESSAGE: &str = "EvalError:Evaluating a string as JavaScript violates this document's Trusted Type assignment requirements.";
+    const NO_EVAL_MESSAGE: &str = "EvalError:Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: script-src 'unsafe-inline'\".\n";
+    let combined = format!("{TRUSTED_TYPES}; {NO_EVAL}");
+    for (policies, callback, expected) in [
+        (vec![TRUSTED_TYPES], "() => { throw new RangeError('page') }", TRUSTED_TYPES_MESSAGE),
+        (vec![TRUSTED_TYPES], "() => null", TRUSTED_TYPES_MESSAGE),
+        (vec![TRUSTED_TYPES], "source => source + ' '", TRUSTED_TYPES_MESSAGE),
+        (vec![TRUSTED_TYPES], "source => source", "2"),
+        (vec![combined.as_str()], "() => null", NO_EVAL_MESSAGE),
+        (vec![TRUSTED_TYPES, NO_EVAL], "source => source", TRUSTED_TYPES_MESSAGE),
+        (vec![NO_EVAL, TRUSTED_TYPES], "() => null", NO_EVAL_MESSAGE),
+    ] {
+        let mut vm = new_storage_test_vm("https://eval-message.test/");
+        vm.set_response_content_security_policies(
+            &policies.iter().map(|policy| (*policy).to_owned()).collect::<Vec<_>>(),
+        );
+        let result = vm
+            .eval(&format!(
+                r#"
+(() => {{
+  trustedTypes.createPolicy('default', {{ createScript: {callback} }});
+  try {{ return String(eval('1+1')); }}
+  catch (error) {{ return `${{error.name}}:${{error.message}}`; }}
+}})()
+"#
+            ))
+            .expect("blocked eval probe should evaluate");
+        assert_eq!(result, expected, "{policies:?} {callback}");
+    }
+}
+
+/// 有默认策略但缺少对应回调时，报错要多说一句；没有默认策略时不说。
+#[test]
+fn missing_default_policy_callback_is_named_in_the_error() {
+    let mut vm = new_storage_test_vm("https://missing-callback.test/");
+    vm.set_response_content_security_policies(&["require-trusted-types-for 'script'".to_owned()]);
+    let result = vm
+        .eval(
+            r#"
+(() => {
+  const attempt = () => {
+    try { document.createElement('script').src = 'a'; return 'none'; }
+    catch (error) { return error.message; }
+  };
+  const before = attempt();
+  trustedTypes.createPolicy('default', { createScript: source => source });
+  return [before, attempt()].join('|');
+})()
+"#,
+        )
+        .expect("missing callback probe should evaluate");
+    assert_eq!(
+        result,
+        "Failed to set the 'src' property on 'HTMLScriptElement': This document requires 'TrustedScriptURL' assignment.|Failed to set the 'src' property on 'HTMLScriptElement': This document requires 'TrustedScriptURL' assignment and no 'default' policy for 'TrustedScriptURL' has been defined."
+    );
+}
+
+/// 空代码不建定时器：返回 0，也不占编号。
+#[test]
+fn empty_timer_source_does_not_create_a_timer() {
+    let mut vm = new_storage_test_vm("https://empty-timer.test/");
+    assert_eq!(
+        vm.eval(
+            r#"
+(() => {
+  const first = setTimeout('1');
+  const empty = [setTimeout(''), setInterval(''), setTimeout([])];
+  return [empty.join(), setTimeout('1') - first, setTimeout(' ') > 0].join('|');
+})()
+"#,
+        )
+        .expect("empty timer probe should evaluate"),
+        "0,0,0|1|true"
+    );
+}

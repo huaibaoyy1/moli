@@ -221,7 +221,6 @@ pub(crate) fn trusted_script_url_string_or_throw<'s>(
         requirements,
         sink,
         api_name,
-        TrustedTypeErrorKind::Type,
     )
 }
 
@@ -239,7 +238,6 @@ pub(crate) fn trusted_html_string_or_throw<'s>(
         requirements,
         sink,
         api_name,
-        TrustedTypeErrorKind::Type,
     )
 }
 
@@ -264,7 +262,6 @@ pub(crate) fn trusted_script_string_or_type_error<'s>(
         requirements,
         sink,
         api_name,
-        TrustedTypeErrorKind::Type,
     )
 }
 
@@ -468,12 +465,6 @@ fn trusted_script_string_for_code_generation_sink(
     }
 }
 
-#[derive(Clone, Copy)]
-enum TrustedTypeErrorKind {
-    Type,
-    ScriptExecution,
-}
-
 enum DefaultTrustedTypePolicyOutcome {
     /// 没有创建默认策略。
     Unavailable,
@@ -491,7 +482,6 @@ fn trusted_type_string_or_throw<'s>(
     requirements: TrustedTypesForScriptRequirements,
     sink: &str,
     api_name: &str,
-    error_kind: TrustedTypeErrorKind,
 ) -> Option<String> {
     if let Some(value) = trusted_type_string(scope, value, kind) {
         return Some(value);
@@ -531,12 +521,10 @@ fn trusted_type_string_or_throw<'s>(
         None => dispatch_trusted_types_sink_violation_event(scope, sink, &original),
     }
     if requirements.is_enforced() {
-        if matches!(error_kind, TrustedTypeErrorKind::Type) {
-            throw_type_error(
-                scope,
-                &format!("{api_name}: This document requires '{type_name}' assignment{reason}."),
-            );
-        }
+        throw_type_error(
+            scope,
+            &format!("{api_name}: This document requires '{type_name}' assignment{reason}."),
+        );
         None
     } else {
         Some(original)
@@ -964,7 +952,7 @@ pub(crate) fn trusted_attribute_text_or_throw<'s>(
     }
     let value = v8_string(scope, text)?;
     let sink = format!("{} {name}", attribute.interface);
-    trusted_type_string_or_throw(scope, value.into(), attribute.kind, requirements, &sink, api, TrustedTypeErrorKind::Type)
+    trusted_type_string_or_throw(scope, value.into(), attribute.kind, requirements, &sink, api)
 }
 
 /// 检查 `document.write` 的全部实参：都是 TrustedHTML 时直接拼接，否则拼接后整体检查一次。
