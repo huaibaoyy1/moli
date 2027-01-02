@@ -935,6 +935,28 @@ impl JsContextHost {
                 )
                 .into_violations()
         })
+        .map(|(mut report_only, mut enforced)| {
+            let same_origin = self
+                .window_access_origin_for_dispatch_scope(owner)
+                .is_some_and(|origin| {
+                    origin.serialized_origin() == moli_url::origin_ascii_serialization(request_url)
+                });
+            if !same_origin {
+                // 框架导航的违规不向嵌入方透露跨源地址的路径；`data:` 没有来源，报空串。
+                let blocked = match moli_url::origin_ascii_serialization(request_url) {
+                    origin if origin == "null" => String::new(),
+                    origin => origin,
+                };
+                for violation in report_only
+                    .iter_mut()
+                    .chain(enforced.iter_mut())
+                    .filter(|violation| violation.effective_directive == "frame-src")
+                {
+                    violation.blocked_uri = blocked.clone();
+                }
+            }
+            (report_only, enforced)
+        })
     }
 
     /// 检查字符串代码能否执行并派发违规事件；被拦下时返回拦下它的那条策略原文。

@@ -1,6 +1,9 @@
 //! 子框架导航的发起方：决定请求的 `Referer`、`Sec-Fetch-Site` 与新文档的 `document.referrer`。
 
-use super::{ChildBrowsingContextBootstrap, JsContextHost, OwnerDispatchScope};
+use super::{
+    ChildBrowsingContextBootstrap, JsContextHost, OwnerDispatchScope,
+    window_security_tokens::WindowAccessOrigin,
+};
 use crate::{
     document_runtime::DomHandle, dom::native::Node, runtime::RendererNavigationInitiator,
 };
@@ -65,17 +68,22 @@ impl JsContextHost {
         RendererNavigationInitiator::new(url, origin, policy)
     }
 
-    /// 来源为 `initiator` 的文档能否让子框架 `frame` 执行 `javascript:` 地址：两者必须同源。
+    /// `source` 的文档能否让子框架 `frame` 执行 `javascript:` 地址：两者须同域，`document.domain`
+    /// 放宽后按放宽的结果判断。
     ///
     /// shortcut: 两边都是不透明来源时视为同一来源（自己跳自己、`data:` 页里的空白框架），
     /// 不区分两个互不相干的 `data:` 页；遇到依赖它的页面时比较来源标识。
-    pub(crate) fn javascript_url_origin_can_access(
-        &self,
-        initiator: &moli_url::WebOrigin,
-        frame: DomHandle,
-    ) -> bool {
-        self.child_document_security_origin(frame)
-            .is_some_and(|target| target.ascii_serialization() == initiator.ascii_serialization())
+    fn javascript_url_scope_can_access(&self, source: OwnerDispatchScope, frame: DomHandle) -> bool {
+        match (
+            self.window_access_origin_for_dispatch_scope(source),
+            self.child_window_access_origin(frame),
+        ) {
+            (Some(WindowAccessOrigin::Opaque { .. }), Some(WindowAccessOrigin::Opaque { .. })) => {
+                true
+            }
+            (Some(source), Some(target)) => source.can_access(&target),
+            _ => false,
+        }
     }
 
     /// 当前脚本让子框架 `frame` 跳到 `javascript:` 地址前的检查；同源但被发起方的内容安全策略
@@ -113,13 +121,7 @@ impl JsContextHost {
         frame: DomHandle,
         url: &url::Url,
     ) -> JavascriptUrlNavigationCheck {
-        let document = self.dispatch_scope_document(source);
-        let origin = document.map_or(moli_url::WebOrigin::Opaque, |document| {
-            moli_url::WebOrigin::from_serialized(
-                &self.document_security_origin(document).ascii_serialization(),
-            )
-        });
-        if !self.javascript_url_origin_can_access(&origin, frame) {
+        if !self.javascript_url_scope_can_access(source, frame) {
             return JavascriptUrlNavigationCheck::CrossOrigin;
         }
         let csp_source = crate::javascript_url::csp_source(url);
@@ -149,7 +151,7 @@ impl JsContextHost {
         let source = self.incumbent_owner_dispatch_scope(scope);
         if let Some(document) = self.dispatch_scope_document(source) {
             let initiator = self.document_navigation_initiator(document, None);
-            self.set_pending_navigation_initiator(frame, initiator);
+            self.set_pending_navigation_initiator(frame, source, initiator);
         }
     }
 
@@ -160,16 +162,22 @@ impl JsContextHost {
         frame: DomHandle,
     ) {
         let initiator = self.element_navigation_initiator(element);
-        self.set_pending_navigation_initiator(frame, initiator);
+        let source = self
+            .owner_dispatch_scope_for_node(element)
+            .unwrap_or(OwnerDispatchScope::Top);
+        self.set_pending_navigation_initiator(frame, source, initiator);
     }
 
     fn set_pending_navigation_initiator(
         &mut self,
         frame: DomHandle,
+        source: OwnerDispatchScope,
         initiator: RendererNavigationInitiator,
     ) {
+        let allows_javascript_url = self.javascript_url_scope_can_access(source, frame);
         if let Some(entry) = self.child_browsing_contexts.get_mut(&frame) {
             entry.pending_navigation_initiator = Some(initiator);
+            entry.pending_initiator_allows_javascript_url = allows_javascript_url;
         }
     }
 

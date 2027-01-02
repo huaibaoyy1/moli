@@ -168,7 +168,21 @@ fn queue_image_load_event(
     // the same script job. Processing the promise before this registration
     // would reject it even though insertion has just started its exact request.
     let _ = runtime.process_image_decode_requests_for_element(scope, handle);
-    if runtime.image_resource_is_ready(handle)
+    // 复用已解码图片前也要过当前文档的内容安全策略：别的框架加载过同一张图不代表这里允许。
+    let request_url = url::Url::parse(&selected_source).map_err(|error| error.to_string());
+    let blocked_by_csp = !invalid_empty_source
+        && request_url.as_ref().is_ok_and(|request_url| {
+            runtime
+                .check_document_subresource_csp(
+                    scope,
+                    handle,
+                    request_url,
+                    DocumentSubresourceCspKind::Image,
+                )
+                .blocks_request()
+        });
+    if !blocked_by_csp
+        && runtime.image_resource_is_ready(handle)
         && !runtime.has_scanned_image_preload_for_element(handle)
     {
         let followup =
@@ -178,29 +192,18 @@ fn queue_image_load_event(
     }
     let start = if invalid_empty_source {
         Err("an empty image source cannot be fetched".to_owned())
+    } else if blocked_by_csp {
+        Ok(crate::network_host::ImageElementResourceFetchStart::Failed)
     } else {
-        url::Url::parse(&selected_source)
-            .map_err(|error| error.to_string())
-            .and_then(|request_url| {
-                if runtime
-                    .check_document_subresource_csp(
-                        scope,
-                        handle,
-                        &request_url,
-                        DocumentSubresourceCspKind::Image,
-                    )
-                    .blocks_request()
-                {
-                    return Ok(crate::network_host::ImageElementResourceFetchStart::Failed);
-                }
-                crate::network_host::start_image_element_resource_fetch(
-                    scope,
-                    runtime,
-                    handle,
-                    pending.id(),
-                    request_url,
-                )
-            })
+        request_url.and_then(|request_url| {
+            crate::network_host::start_image_element_resource_fetch(
+                scope,
+                runtime,
+                handle,
+                pending.id(),
+                request_url,
+            )
+        })
     };
     match start {
         Ok(crate::network_host::ImageElementResourceFetchStart::Pending) => {}

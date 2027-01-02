@@ -2224,7 +2224,7 @@ async fn popup_javascript_url_string_document_keeps_inherited_frame_src_policy()
     assert_eq!(
         vm.eval("__popupJavascriptUrlFrameCspEvents.join('|')")
             .expect("popup javascript URL inherited CSP result should evaluate"),
-        "frame-src:https://blocked-frame.test/fail.html"
+        "frame-src:https://blocked-frame.test"
     );
     assert_eq!(
         vm.eval("__javascriptUrlCspPopup.location.href")

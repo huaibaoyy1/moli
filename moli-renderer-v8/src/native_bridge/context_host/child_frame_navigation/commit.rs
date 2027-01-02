@@ -421,12 +421,8 @@ impl JsContextHost {
             && url.scheme() == "javascript"
         {
             // 链接、`window.open` 指向不同源的同名框架时静默不执行。
-            if entry_snapshot
-                .pending_navigation_initiator
-                .as_ref()
-                .is_some_and(|initiator| {
-                    !self.javascript_url_origin_can_access(&initiator.origin(), handle)
-                })
+            if entry_snapshot.pending_navigation_initiator.is_some()
+                && !entry_snapshot.pending_initiator_allows_javascript_url
             {
                 let _ = self.cancel_child_javascript_url_navigation_without_execution(
                     handle,

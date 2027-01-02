@@ -458,6 +458,9 @@ impl JsContextHost {
                             .as_ref()
                             .filter(|_| !attribute_bootstrap_changed)
                             .and_then(|entry| entry.pending_navigation_initiator.clone()),
+                        pending_initiator_allows_javascript_url: existing
+                            .as_ref()
+                            .is_some_and(|entry| entry.pending_initiator_allows_javascript_url),
                         pending_ancestor_origins: ancestor_origin_source,
                         page_clock,
                         frame_id,

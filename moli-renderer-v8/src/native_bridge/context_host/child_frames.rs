@@ -63,6 +63,8 @@ pub(super) struct ChildBrowsingContextEntry {
     pub(super) ancestor_origins: std::sync::Arc<super::ancestor_origins::AncestorOriginList>,
     /// 正在排队的导航由谁发起；没有时按框架元素所在文档发起处理。
     pub(super) pending_navigation_initiator: Option<crate::runtime::RendererNavigationInitiator>,
+    /// 与 `pending_navigation_initiator` 同时记录：该发起方能否让本框架执行 `javascript:` 地址。
+    pub(super) pending_initiator_allows_javascript_url: bool,
     pub(super) pending_ancestor_origins: Option<super::ancestor_origins::AncestorOriginSource>,
     classic_script_document_state: classic_scripts::ChildClassicScriptDocumentState,
     document_domain_override: Option<String>,

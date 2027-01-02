@@ -125,6 +125,7 @@ fn document_domain_preserves_trailing_dots_in_url_hosts_and_assignments() {
         ),
     ] {
         let mut vm = new_storage_test_vm(&format!("https://{host}/page"));
+        vm.opt_out_of_origin_agent_cluster_for_test();
         let value = serde_json::to_string(value).unwrap();
         let actual: serde_json::Value = serde_json::from_str(
             &vm.eval(&format!(

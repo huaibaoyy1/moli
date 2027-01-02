@@ -47,6 +47,7 @@ impl JsContextHost {
             return Some(ChildDocumentCommitResult::ready(None));
         }
         let creation_kind = child_document_creation_kind_for_bootstrap(&bootstrap);
+        let mut blocked_by_policy = false;
         if let Some(request_url) = child_document_frame_csp_request_url(&bootstrap) {
             let (report_only_violation, enforced_violation) = self
                 .frame_navigation_csp_violations(handle, request_url)
@@ -56,22 +57,33 @@ impl JsContextHost {
                     scope, handle, violation,
                 );
             }
-            if enforced_violation.is_some() {
-                self.cancel_child_document_navigation(handle, navigation_load);
-                return Some(ChildDocumentCommitResult::ready(None));
+            if let Some(violation) = &enforced_violation {
+                // 与 Chrome 一致：`frame-src` 拦下的框架显示错误页并触发 load；`object-src` 拦下的
+                // 内容和 `<object>` 不产生新文档。
+                if violation.effective_directive == "object-src"
+                    || self.dom_host().is_html_element_named(handle, "object")
+                {
+                    self.cancel_child_document_navigation(handle, navigation_load);
+                    return Some(ChildDocumentCommitResult::ready(None));
+                }
+                blocked_by_policy = true;
             }
         }
-        let mut cached_snapshot =
-            self.materialize_local_child_snapshot_for_bootstrap(handle, &bootstrap);
-        let requires_async_load = cached_snapshot.is_none()
+        let mut cached_snapshot = (!blocked_by_policy)
+            .then(|| self.materialize_local_child_snapshot_for_bootstrap(handle, &bootstrap))
+            .flatten();
+        let requires_async_load = !blocked_by_policy
+            && cached_snapshot.is_none()
             && self.child_document_bootstrap_requires_async_load(&bootstrap);
         if cached_snapshot.is_none() && !requires_async_load {
-            if matches!(
-                &bootstrap,
-                ChildBrowsingContextBootstrap::Url(url)
-                    if url.scheme() == "data"
-                        && crate::network_host::local_url_response(url).is_none()
-            ) {
+            if blocked_by_policy
+                || matches!(
+                    &bootstrap,
+                    ChildBrowsingContextBootstrap::Url(url)
+                        if url.scheme() == "data"
+                            && crate::network_host::local_url_response(url).is_none()
+                )
+            {
                 let error_page = ChildBrowsingContextSnapshot::navigation_error_page();
                 if let Some(entry) = self.child_browsing_contexts.get_mut(&handle) {
                     entry.rewrite_current_navigation_url_after_load(&error_page.url);

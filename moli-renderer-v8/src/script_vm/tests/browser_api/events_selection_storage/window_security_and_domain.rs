@@ -1992,13 +1992,14 @@ fn origin_keyed_document_validates_but_ignores_document_domain() {
   const frame = document.createElement("iframe");
   (document.body || document.documentElement || document).appendChild(frame);
   return [
-    originAgentCluster, set("example.test"), set(""), set("test"), set("other.test"), set("a b"),
+    originAgentCluster, set("example.test"), set(""), set("test"), set("other.test"), set("a b"), set("x:80"),
     frame.contentDocument !== null, frame.contentWindow.originAgentCluster,
   ].join("|");
 })()
 "#;
     let errors = "'' is an empty domain.|'test' is a top-level domain.|\
-        'other.test' is not a suffix of 'www.example.test'.|'a b' could not be parsed properly.|true";
+        'other.test' is not a suffix of 'www.example.test'.|'a%20b' is not a suffix of 'www.example.test'.|\
+        'x:80' could not be parsed properly.|true";
     for (url, opt_out, keyed, domain) in [
         ("https://www.example.test/", false, true, "www.example.test"),
         ("https://www.example.test/", true, false, "example.test"),

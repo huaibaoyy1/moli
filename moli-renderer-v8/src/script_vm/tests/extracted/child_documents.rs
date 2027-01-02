@@ -1195,6 +1195,14 @@ async fn child_document_open_nested_frame_uses_inherited_frame_src_policy() {
             .expect("child frame CSP events should be observable"),
         r#"["frame-src"]"#
     );
+    assert_eq!(
+        vm.eval(
+            r#"String(document.getElementById("csp-owner").contentDocument.querySelector("iframe").contentDocument)"#,
+        )
+        .expect("blocked nested frame should be observable"),
+        "null",
+        "a frame blocked by frame-src shows a cross-origin error page"
+    );
 }
 #[tokio::test]
 async fn child_document_write_inline_classic_obeys_inherited_response_csp() {
