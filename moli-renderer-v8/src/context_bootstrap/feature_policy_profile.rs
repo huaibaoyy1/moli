@@ -39,9 +39,9 @@ fn features(
 }
 
 /// 对象所属文档或元素的策略，以及代表“自己”的来源；所属对象已失效时按默认策略处理。
-fn policy(
-    scope: &mut v8::PinScope<'_, '_>,
-    receiver: v8::Local<'_, v8::Object>,
+fn policy<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    receiver: v8::Local<'s, v8::Object>,
 ) -> (DocumentPermissionsPolicy, url::Origin) {
     get_private_value(scope, receiver, OWNER_SLOT)
         .and_then(|owner| v8::Local::<v8::Object>::try_from(owner).ok())
