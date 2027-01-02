@@ -25,7 +25,8 @@ fn trusted_types_csp_policy_creation_matches_only_valid_name_tokens() {
             "ignored",
             "TypeError",
         ),
-        ("trusted-types \u{000b}*", "arbitrary", "TypeError"),
+        // 含控制字符的指令整条忽略，与 Chrome 一致。
+        ("trusted-types \u{000b}none", "arbitrary", "allowed"),
         ("trusted-types *", "name with spaces", "allowed"),
         ("", "name with spaces", "allowed"),
         ("trusted-types valid", "policy$name", "TypeError"),

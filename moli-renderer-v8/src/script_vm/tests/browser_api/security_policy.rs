@@ -1112,8 +1112,8 @@ fn document_csp_eval_keywords_preserve_source_token_boundaries() {
             for (prefix, suffix, valid) in [
                 ("", "", true),
                 ("\t\n", " \r\u{000c}", true),
-                ("\u{000b}", "", false),
-                ("", "\u{000b}", false),
+                ("x", "", false),
+                ("", "x", false),
             ] {
                 let policy = format!("script-src {prefix}'{keyword}'{suffix}");
                 let mut vm = new_storage_test_vm("https://csp-source-tokens.test/");

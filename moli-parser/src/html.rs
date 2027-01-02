@@ -44,6 +44,7 @@ use super::{
 #[derive(Debug, Clone, Copy)]
 pub struct HtmlParser {
     scripting_enabled: bool,
+    iframe_srcdoc: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -406,7 +407,16 @@ impl HtmlParser {
     pub const SCRIPTING_DISABLED: Self = Self::with_scripting_enabled(false);
 
     pub const fn with_scripting_enabled(scripting_enabled: bool) -> Self {
-        Self { scripting_enabled }
+        Self {
+            scripting_enabled,
+            iframe_srcdoc: false,
+        }
+    }
+
+    /// 声明要解析的是 `srcdoc` 文档：没写 doctype 也按标准模式。解析器收到的是基准地址，看不出这一点。
+    pub const fn with_iframe_srcdoc(mut self, iframe_srcdoc: bool) -> Self {
+        self.iframe_srcdoc = iframe_srcdoc;
+        self
     }
 
     pub fn parse(&self, final_url: Url, html: String) -> NativeDom {
@@ -485,7 +495,12 @@ impl HtmlParser {
         final_url: Url,
         document_handle: NativeNodeId,
     ) -> DocumentStream {
-        DocumentStream::new_live_document_root(final_url, document_handle, self.scripting_enabled)
+        DocumentStream::new_live_document_root(
+            final_url,
+            document_handle,
+            self.scripting_enabled,
+            self.iframe_srcdoc,
+        )
     }
 
     pub fn parse_fragment_without_declarative_shadow_roots(
@@ -615,12 +630,14 @@ impl DocumentStream {
         final_url: Url,
         document_handle: NativeNodeId,
         scripting_enabled: bool,
+        iframe_srcdoc: bool,
     ) -> Self {
         Self {
             inner: new_live_document_root_html_tree_sink_stream(
                 final_url,
                 document_handle,
                 scripting_enabled,
+                iframe_srcdoc,
             ),
             input: RefCell::default(),
         }
@@ -668,7 +685,7 @@ impl DocumentStream {
         final_url: Url,
         document_handle: NativeNodeId,
     ) -> Self {
-        Self::new_live_document_root(final_url, document_handle, true)
+        Self::new_live_document_root(final_url, document_handle, true, false)
     }
 
     #[cfg(any(test, feature = "test-support"))]

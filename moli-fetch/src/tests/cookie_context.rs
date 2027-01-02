@@ -121,6 +121,16 @@ fn opaque_request_origin_disallows_same_origin_credentials_for_same_url_origin()
         .with_credentials_mode(RequestCredentialsMode::SameOrigin);
 
     assert!(!request.allows_credentials_for_url(&request_url));
+    // 沙箱 srcdoc 的 Referer 是父页地址，但不能因此算同站。
+    let context = request.network_cookie_context();
+    assert_eq!(
+        context.site_context.schemeful_context,
+        NetworkSameSiteContext::CrossSite
+    );
+    assert_eq!(
+        context.site_context.context,
+        NetworkSameSiteContext::CrossSite
+    );
 }
 
 #[test]

@@ -3636,21 +3636,13 @@ pub(super) fn new_parser_stream_html_tree_sink_target(
     ParserStreamHtmlTreeSinkTarget::new(final_url)
 }
 
-/// 整份文档的解析选项；`srcdoc` 没写 doctype 也按标准模式解析。
-fn document_parse_opts(final_url: &Url, scripting_enabled: bool) -> html5ever::ParseOpts {
-    let mut options = super::session::html_parse_opts_with_scripting(scripting_enabled);
-    options.tree_builder.iframe_srcdoc = final_url.as_str() == "about:srcdoc";
-    options
-}
-
 pub(super) fn new_parser_stream_html_tree_sink_stream(
     final_url: Url,
     scripting_enabled: bool,
 ) -> HtmlTreeSinkStream {
-    let options = document_parse_opts(&final_url, scripting_enabled);
-    HtmlTreeSinkStream::from_target_with_options(
+    HtmlTreeSinkStream::from_target_with_scripting(
         new_parser_stream_html_tree_sink_target(final_url),
-        options,
+        scripting_enabled,
     )
 }
 
@@ -3658,8 +3650,10 @@ pub(super) fn new_live_document_root_html_tree_sink_stream(
     final_url: Url,
     document_handle: NativeNodeId,
     scripting_enabled: bool,
+    iframe_srcdoc: bool,
 ) -> HtmlTreeSinkStream {
-    let options = document_parse_opts(&final_url, scripting_enabled);
+    let mut options = super::session::html_parse_opts_with_scripting(scripting_enabled);
+    options.tree_builder.iframe_srcdoc = iframe_srcdoc;
     HtmlTreeSinkStream::from_target_with_options(
         ParserStreamHtmlTreeSinkTarget::new_live_document_root(final_url, document_handle),
         options,

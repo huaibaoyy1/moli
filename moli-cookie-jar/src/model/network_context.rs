@@ -1,5 +1,7 @@
 //! Network/request context types used to evaluate browser cookie policy.
 
+use std::borrow::Cow;
+
 use cookie_store::{
     BrowserSiteContext as CoreBrowserSiteContext, CookiePartitionKey as CoreCookiePartitionKey,
     SameSiteContextDowngradeType as CoreSameSiteContextDowngradeType,
@@ -674,6 +676,14 @@ fn approximate_site_context(
     )
 }
 
+/// `blob:` 文档的站点取内嵌来源，其余地址原样返回。
+fn site_url(url: &Url) -> Cow<'_, Url> {
+    (url.scheme() == "blob")
+        .then(|| Url::parse(url.path()).ok())
+        .flatten()
+        .map_or(Cow::Borrowed(url), Cow::Owned)
+}
+
 fn approximate_same_site_context(
     request_url: &Url,
     initiator_url: &Url,
@@ -681,6 +691,7 @@ fn approximate_same_site_context(
     request_type: NetworkCookieRequestType,
     is_method_safe: bool,
 ) -> NetworkSameSiteContext {
+    let initiator_url = &*site_url(initiator_url);
     let Some(request_host) = request_url.host_str() else {
         return NetworkSameSiteContext::CrossSite;
     };
@@ -738,6 +749,7 @@ pub fn site_context_downgrade_type(
 }
 
 fn approximate_is_same_site(request_url: &Url, initiator_url: &Url, schemeful: bool) -> bool {
+    let initiator_url = &*site_url(initiator_url);
     let Some(request_host) = request_url.host_str() else {
         return false;
     };

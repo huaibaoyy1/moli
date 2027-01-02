@@ -4480,7 +4480,8 @@ mod tests {
 
     #[test]
     fn trusted_types_csp_name_grammar_matches_only_valid_tokens() {
-        for byte in 0..=127u8 {
+        // 控制字符会让整条指令失效，另有用例；`;` 之类可见字符仍逐个检查。
+        for byte in (b' '..=b'~').chain([b'\t', b'\n', b'\r', 0x0c]) {
             let name = format!("policy{}name", char::from(byte));
             let policy = format!("trusted-types {name}");
             let expected = byte.is_ascii_alphanumeric() || b"-#=_/@.%".contains(&byte);

@@ -769,7 +769,12 @@ impl DocumentParserSession {
         } else if content_type != "text/html" {
             Self::start_finite_live_text_document(document_url, document_handle, owner)
         } else {
-            Self::start_finite_live_document(document_url, document_handle, scripting_enabled)
+            Self::start_finite_live_document(
+                document_url,
+                document_handle,
+                scripting_enabled,
+                false,
+            )
         };
         self.queue_arrived_chunk(input);
         if finish_requested {
@@ -796,9 +801,11 @@ impl DocumentParserSession {
         document_url: Url,
         document_handle: NativeNodeId,
         scripting_enabled: bool,
+        iframe_srcdoc: bool,
     ) -> Self {
         Self::new_html(
             HtmlParser::with_scripting_enabled(scripting_enabled)
+                .with_iframe_srcdoc(iframe_srcdoc)
                 .start_live_document_root(document_url, document_handle),
             DocumentParserLifetime::Finite,
         )
@@ -1290,6 +1297,7 @@ mod session_state_tests {
             Url::parse("https://parser-session.test/").expect("test URL"),
             NativeNodeId::new(1),
             true,
+            false,
         )
     }
 

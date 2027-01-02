@@ -367,8 +367,15 @@ impl JsContextHost {
                     existing_document_policy.as_ref()
                 };
                 // 换文档时由提交导航的一方写入新来源，这里只给初始空白文档赋值：框架本来就停在
-                // about:blank 时是父文档地址，还有别的页面要加载时为空。
-                let document_referrer = if is_new && pending_attribute_bootstrap_commit {
+                // about:blank（含 `src="about:blank"`）时是父文档地址，还有别的页面要加载时为空。
+                let stays_about_blank = matches!(
+                    &attribute_bootstrap,
+                    ChildBrowsingContextBootstrap::Url(url) if url.as_str() == "about:blank"
+                );
+                let document_referrer = if is_new
+                    && pending_attribute_bootstrap_commit
+                    && !stays_about_blank
+                {
                     String::new()
                 } else if is_new {
                     self.embedder_navigation_initiator(handle).outgoing_referrer()

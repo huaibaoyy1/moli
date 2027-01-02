@@ -3737,6 +3737,26 @@ fn top_level_post_request_reports_schemeful_lax_unsafe_for_cross_scheme_same_sit
 }
 
 #[test]
+fn blob_document_initiator_uses_its_embedded_origin_site() {
+    let request_url = parse("https://example.com/foo/bar");
+    for (initiator, expected) in [
+        (
+            "blob:https://app.example.com/9115d58c",
+            NetworkSiteContext::same_site(),
+        ),
+        (
+            "blob:https://other.test/9115d58c",
+            NetworkSiteContext::cross_site(),
+        ),
+        ("blob:null/9115d58c", NetworkSiteContext::cross_site()),
+    ] {
+        let context = NetworkCookieRequestContext::subresource("GET")
+            .with_initiator_url(&request_url, &parse(initiator));
+        assert_eq!(context.site_context, expected, "{initiator}");
+    }
+}
+
+#[test]
 fn subresource_request_reports_schemeful_cross_site_for_cross_scheme_same_site_initiator() {
     let mut store = BrowserCookieStore::default();
     let request_url = parse("https://example.com/foo/bar");

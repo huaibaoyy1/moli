@@ -195,6 +195,7 @@ mod tests {
             Url::parse("https://child-parser-store.test/").expect("test url"),
             NativeNodeId::new(1),
             true,
+            false,
         )
     }
 

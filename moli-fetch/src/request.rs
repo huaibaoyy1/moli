@@ -1077,6 +1077,14 @@ impl Request {
     /// initiator API without replacing the request's referrer context.
     pub fn network_cookie_context(&self) -> NetworkCookieRequestContext {
         let mut context = self.cookie_context.clone();
+        // 沙箱、`data:` 这类不透明来源与任何站点都跨站，哪怕 Referer 用的是父页地址。
+        if self.request_origin().is_some_and(WebOrigin::is_opaque)
+            && context.initiator_url.is_some()
+        {
+            context.initiator_url =
+                Some(Url::parse("https://opaque.invalid/").expect("valid placeholder URL"));
+            return context.recompute_site_context_for_request(&self.url);
+        }
         if let Some(WebOrigin::Tuple(origin)) = self.request_origin() {
             let origin_url =
                 Url::parse(origin.ascii_serialization()).expect("a tuple origin is a valid URL");

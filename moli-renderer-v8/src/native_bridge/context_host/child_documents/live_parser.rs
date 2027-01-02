@@ -1739,6 +1739,7 @@ impl JsContextHost {
                 document_base_url,
                 document_handle,
                 self.child_browsing_context_scripting_enabled(child_handle),
+                self.document_url_for_handle(document_handle).as_str() == "about:srcdoc",
             )
         };
         let task_owner = self

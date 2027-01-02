@@ -2016,9 +2016,13 @@ fn child_parser_quirks_mode_does_not_mutate_the_top_document() {
     vm.eval(
         r#"
 (() => {
+  const root = document.body || document.documentElement || document;
+  const written = root.appendChild(document.createElement('iframe'));
+  written.contentDocument.write('<body>quirks child</body>');
+  written.contentDocument.close();
   const frame = document.createElement('iframe');
-  frame.srcdoc = '<body>quirks child</body>';
-  (document.body || document.documentElement || document).appendChild(frame);
+  frame.srcdoc = '<body>srcdoc child</body>';
+  root.appendChild(frame);
 })()
 "#,
     )
@@ -2026,9 +2030,10 @@ fn child_parser_quirks_mode_does_not_mutate_the_top_document() {
     vm.drain_pending_child_frame_work_for_test();
     let result = vm
         .eval(
-            "[document.compatMode, document.querySelector('iframe').contentDocument.compatMode].join('|')",
+            "[document, ...Array.from(document.querySelectorAll('iframe'), frame => frame.contentDocument)].map(doc => doc.compatMode).join('|')",
         )
         .expect("top and child document compatMode should evaluate");
 
-    assert_eq!(result, "CSS1Compat|BackCompat");
+    // `srcdoc` 没写 doctype 也是标准模式，写入空白框架的才是怪异模式。
+    assert_eq!(result, "CSS1Compat|BackCompat|CSS1Compat");
 }
