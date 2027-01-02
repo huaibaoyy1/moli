@@ -1,0 +1,19 @@
+{
+  "说明": "--only 命中后仍不测的用例，每条必须写原因，每次运行都会打印数量。keep 命中的不受排除影响。",
+  "wpt": "52f566c6b35484e59055aabe7ec7314bc90188a1",
+  "chrome": "chrome-159.0.8154.112-linux-22.04-18cb9961e7",
+  "keep": "idlharness|srcdoc",
+  "exclude": [
+    ["^/third_party/", "纯 JS 语言测试（test262），由 V8 负责，与 Chrome 同一引擎"],
+    ["\\.h2\\.|^/webtransport/", "测试服务器没开 HTTP/2、HTTP/3"],
+    ["^/(webdriver|infrastructure|core-aam|html-aam|svg-aam|mathml-aam|graphics-aria|dpub-aam|accname|wai-aria|aria|accessibility|acid|old-tests|print)/", "测试框架自身、自动化协议与读屏功能"],
+    ["^/(webusb|webhid|serial|bluetooth|webmidi|web-nfc|webxr|webnn|gamepad|geolocation-sensor|accelerometer|gyroscope|magnetometer|ambient-light|orientation-sensor|proximity|generic-sensor|shape-detection|contacts|eyedropper|vibration|direct-sockets|compute-pressure)/", "真实设备功能，用户 2027-01-02 决定不做"],
+    ["^/(payment-request|payment-method|secure-payment|web-based-payment|merchant-validation|digital-credentials|webauthn|web-otp|web-monetization|trust-tokens|subapps|web-install|presentation-api|remote-playback|screen-capture|mediacapture|media-capture|mst-content-hint|picture-in-picture|document-picture)", "支付、凭据、投屏与采集，需要真实设备或账号"],
+    ["^/permissions-policy/.*(payment|sensor|midi|usb|xr-|camera|microphone|speaker-selection|geolocation|encrypted-media|screen-wake-lock|private-state-token|picture-in-picture)", "上面两类功能的权限测试"],
+    ["^/(webrtc|webrtc-[a-z-]+)/", "WebRTC 按设计不建立真实连接"],
+    ["^/(webaudio|webcodecs|media-source|encrypted-media|mediacapture-record|webgl|imagebitmap-renderingcontext|jpegxl|apng|png|video-rvfc|webvtt)/|^/html/(canvas|rendering)/", "画布、音视频按设计不真实计算，由配置返回"],
+    ["^/(css|mathml|scroll-animations|web-animations|animation-worklet|worklets|layout-instability|forced-colors-mode|density-size-correction|visual-viewport)/|^/svg/(animations|painting|geometry|text|path|render|shapes|pservers)", "样式、布局与动画，用户 2026-12-28 决定先不管"],
+    ["^/websockets/", "用户 2026-12-27 决定不管"],
+    ["loading-lazy", "懒加载依赖真实滚动布局"]
+  ]
+}

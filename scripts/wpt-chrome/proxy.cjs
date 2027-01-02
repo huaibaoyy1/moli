@@ -1,0 +1,4 @@
+// 只把 WPT 测试域名转到本机，其余一律拒绝
+const http=require('http'),net=require('net');const ok=h=>/(^|\.)(not-)?web-platform\.test$/.test(h)&&!/^nonexistent/.test(h);
+const s=http.createServer((q,r)=>{let u;try{u=new URL(q.url)}catch{return r.destroy()}if(!ok(u.hostname))return r.destroy();const o=http.request({host:'127.0.0.1',port:u.port||80,method:q.method,path:u.pathname+u.search,headers:q.headers,setHost:false},x=>{r.writeHead(x.statusCode,x.statusMessage,x.rawHeaders);x.pipe(r);x.on('error',()=>r.destroy())});o.on('error',()=>r.destroy());q.pipe(o);r.on('close',()=>o.destroy())});
+s.on('connect',(q,c,h)=>{const [H,P]=q.url.split(':');if(!ok(H))return c.destroy();const o=net.connect(P,'127.0.0.1',()=>{c.write('HTTP/1.1 200 OK\r\n\r\n');o.write(h);o.pipe(c);c.pipe(o)});o.on('error',()=>c.destroy());c.on('error',()=>o.destroy())});s.on('clientError',(e,c)=>c.destroy());process.on('uncaughtException',()=>{});s.listen(28080,'127.0.0.1');

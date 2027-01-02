@@ -1325,6 +1325,7 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 第二轮覆盖 137 种 iframe 设置，每种自动枚举约 1850 项；另有 515 组真实动作、60 种 `src` 写法、92 项载入后改属性。
 - 结论、Chrome 判定规则与修复顺序：[IFRAME_PERMISSIONS_DIFF.md](../doc/references/IFRAME_PERMISSIONS_DIFF.md)。
 - 证据：`doc/evidence/s399/full/`，含 Chrome 159 样本，修复后直接比对，不必重新下载 Chrome。
+- 补查：90 格策略交叉表、70 格设置交叉表、850 个漏跑的 WPT 用例，数据在 `doc/evidence/s399/`。WPT 重跑工具：`scripts/wpt-chrome/run.cjs`。
 - 恢复条件：用户选定范围后，从文档“修复建议”第 1 行开始。
 
 **选择器**（arm64 已验收，提交 `142b24988e`：单测 9123 项、随机页面 368757 条命中新旧相同、深层查询 14 项、原生点击 19 项、输入回归 10 项全过；三平台编译与合并待用户同意）：见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md)。

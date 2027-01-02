@@ -143,6 +143,35 @@ A1、A2、A4、A5 在 `sdk-0.1.3` 上也确认存在；其余未在旧版上单�
 
 读取 `srcdoc`（`iframe.srcdoc`、`getAttribute`、`outerHTML` 里查 `default-src`）与 Chrome 一致。Chrome 样本里单独出现的 `es` 是上一页 `EventSource` 重连，不算差异。
 
+### 交叉表：在哪里设置 × 设置了什么
+
+`cross.cjs`（策略，90 格，一致 34 格）与 `cross2.cjs`（沙箱、允许名单、来源策略，70 格）。不设策略的对照格两边全部一致。
+
+| 载体 | 自己写 `<meta>` | 父页响应头 | 父页 `<meta>` | `csp` 属性 | Trusted Types 继承 |
+| --- | --- | --- | --- | --- | --- |
+| `srcdoc` | 不对 | 样式、图片不对 | **不继承** | **不生效** | 响应头对，`<meta>` 不继承 |
+| `about:blank` 写入 | 不对 | 样式、图片不对 | **不继承** | 一致 | 响应头对，`<meta>` 不继承 |
+| `blob:` | 不对 | 样式、图片不对 | 样式、图片不对 | **不生效** | **都不继承** |
+| `data:` | 不对 | 样式、图片不对 | 样式、图片不对 | **不生效** | **都不继承** |
+| `javascript:` | 不对 | 样式、图片不对 | **没拦住执行** | 一致 | 响应头对，`<meta>` 没拦住 |
+| 同源、跨源网址 | 不对 | 不适用 | 不适用 | **子页没同意也照样加载** | 不适用 |
+
+**线索**：同一个页面单独打开时，样式、图片拦截和 `securitypolicyviolation` 都正确，放进 iframe 就全部失效。说明这些检查只接到主页面，没接到子框架，先查共同入口。
+
+其他列：
+
+- 允许名单：七种载体都不对，跨源与沙箱下始终是 75 项。
+- 沙箱：表单、弹窗、`top.location.hash` 在各载体下都放行；沙箱加 `blob:` 在 Chrome 里没有回应，两次采集都如此，按“打不开”处理前需再确认。
+- 来源策略：`javascript:` 框架的 `document.referrer` 应为空；同源框架没有理会 `no-referrer`、`origin`；`srcdoc`、`about:blank` 发出的请求应带父页地址。
+
+### 补跑的 WPT（此前漏掉的 850 个用例）
+
+用例全过 485/850，子项 1745/3059。另有 4 个让进程卡死：`document_domain_setter.html`、`document-base-url-changes-about-srcdoc-2.https.html`、`document-base-url-changes-after-nav-about-srcdoc.https.window.html`、`nontraditional-about-srcdoc.html`。
+
+没过最多的几类：源隔离集群 195、来源策略 194、`csp` 属性（embedded-enforcement）138、`Origin` 接口 123、跨源窗口对象 94、Worker 里的 CSP 72、CSP 新写法 `url-hashes` 66 与 `report-hash` 45。
+
+`Origin` 接口、`url-hashes`、`report-hash`、源隔离集群可能晚于 156 才有，修之前先确认 156 的行为，不能直接照 159 做。
+
 ## 七、顺带发现，不限于 iframe
 
 - 没有用户操作时，`new AudioContext().state` 应为 `suspended`，媒体 `play()` 应被拒绝；Moli 直接放行。Chrome 实际还会参考该站点的播放历史，这里测的是全新配置。
