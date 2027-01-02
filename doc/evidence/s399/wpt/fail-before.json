@@ -1,0 +1,2526 @@
+{
+"/html/browsers/sandboxing/sandbox-disallow-popups.html": [
+"",
+1,
+1,
+[
+[
+"window.open in sandbox iframe",
+"FAIL",
+"Uncaught Error: assert_equals: return value of window.open (stringified) expected \"null\" but got \"[object Window]\""
+]
+]
+],
+"/html/browsers/sandboxing/sandbox-disallow-scripts-via-unsandboxed-popup.tentative.html": [
+"",
+1,
+1,
+[
+[
+"Sandboxed => unsandboxed popup",
+"FAIL",
+"assert_not_equals: got disallowed value \"FAIL\""
+]
+]
+],
+"/html/browsers/sandboxing/sandbox-disallow-forms.html": [
+"",
+5,
+8,
+[
+[
+"A document sandboxed with allow-forms can submit a form",
+"FAIL",
+"assert_equals: expected (string) \"submitted\" but got (object) object \"[object Object]\""
+],
+[
+"A document sandboxed without allow-forms cannot submit a form",
+"FAIL",
+"assert_equals: expected null but got object \"[object Object]\""
+],
+[
+"A document sandboxed without allow-forms cannot perform a form submission built in a data document",
+"FAIL",
+"assert_equals: expected null but got object \"[object Object]\""
+]
+]
+],
+"/html/browsers/sandboxing/popup-from-initial-empty-sandboxed-document.window.html": [
+"无结果",
+1,
+1,
+[
+[
+"popup-from-initial-empty-sandboxed-document",
+null,
+""
+]
+]
+],
+"/html/browsers/sandboxing/sandbox-navigation-timing.tentative.html": [
+"",
+1,
+1,
+[
+[
+"setting sandbox attribute should not affect current document in iframe",
+"FAIL",
+"assert_equals: expected \"iframe not sandboxed\" but got \"iframe sandboxed(Failed to read a named property 'document' from 'Window': Blocked a frame with origin \\"
+]
+]
+],
+"/html/browsers/sandboxing/sandbox-document-open.html": [
+"进程卡死",
+2,
+2,
+[
+[
+"document.open()",
+null,
+""
+],
+[
+"other_document.open()",
+null,
+""
+]
+]
+],
+"/html/browsers/sandboxing/sandbox-inherited-from-required-csp.html": [
+"进程卡死",
+6,
+6,
+[
+[
+"about:blank",
+null,
+""
+],
+[
+"data-url",
+null,
+""
+],
+[
+"srcdoc",
+null,
+""
+]
+]
+],
+"/html/browsers/sandboxing/sandbox-window-open-srcdoc.html": [
+"",
+2,
+2,
+[
+[
+"window.open('about:srcdoc') from sandboxed srcdoc doesn't crash.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"popup is isolated from an isolated iframe",
+"NOTRUN",
+""
+]
+]
+],
+"/html/browsers/sandboxing/window-open-blank-from-different-initiator.html": [
+"无结果",
+2,
+2,
+[
+[
+"One pending navigation",
+null,
+""
+],
+[
+"No pending navigation",
+null,
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/change_parentage.html": [
+"",
+1,
+1,
+[
+[
+"Change the frame heriarchy",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/cross-site/iframe-loading-lazy-in-scroller-far-cross-site.sub.html": [
+"",
+1,
+1,
+[
+[
+"Test that lazy-loaded iframes do not load when far from viewport.",
+"FAIL",
+"assert_unreached: Lazy-loading iframe far from viewport should not load. Reached unreachable code"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/cross-site/iframe-loading-lazy-multiple-queued-navigations-cross-site.sub.html": [
+"",
+1,
+1,
+[
+[
+"A below-viewport lazy cross-site iframe navigates only to the latest src mutation",
+"FAIL",
+"assert_equals: The iframe's src should reflect the latest `src` mutation expected \"http://not-web-platform.test:28000/html/semantics/embedded-content/the-iframe"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/cross-site/iframe-loading-lazy-cross-site.sub.html": [
+"",
+1,
+2,
+[
+[
+"Below-viewport iframes load lazily",
+"FAIL",
+"assert_true: The window load event should have fired before the below-viewport iframe loads expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/cross-site/iframe-loading-lazy-nested-cross-site.sub.html": [
+"",
+2,
+4,
+[
+[
+"Below-viewport iframes load lazily",
+"FAIL",
+"assert_true: The outer window load event should have fired before the outer below-viewport iframe loads expected true got false"
+],
+[
+"Below-viewport iframe nested in a cross-site frame loads lazily",
+"FAIL",
+"assert_true: The nested window load event should have fired before the nested below-viewport iframe loads expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-allow.html": [
+"",
+1,
+1,
+[
+[
+"iframe-cross-origin-allow",
+"FAIL",
+"assert_true: Feature should be allowed when correct allow attribute is added, after reload expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-append-to-child-document.html": [
+"",
+1,
+1,
+[
+[
+"Append iframe element to its own child document",
+"FAIL",
+"assert_equals: expected null but got object \"[object Window]\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/cross-site/iframe-loading-lazy-siblings-cross-site.sub.html": [
+"",
+2,
+4,
+[
+[
+"Below-viewport left iframe loads lazily",
+"FAIL",
+"assert_true: The window load event should have fired before the left below-viewport iframe loads expected true got false"
+],
+[
+"Below-viewport right iframe loads lazily",
+"FAIL",
+"assert_true: The window load event should have fired before the right below-viewport iframe loads expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-adopt-lazy-iframe-from-script-disabled-document.html": [
+"",
+1,
+1,
+[
+[
+"Test lazy loading iframe remains lazy loading originally createdin a script-disabled document, then got adopted to a regular document",
+"FAIL",
+"assert_unreached: lazy loading iframe shoudn't be loaded because it's not visible Reached unreachable code"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-base-url-2.html": [
+"",
+1,
+1,
+[
+[
+"When a loading=lazy iframe is loaded, it loads relative to the document's base URL computed at parse-time.",
+null,
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-base-url-3.html": [
+"",
+1,
+1,
+[
+[
+"When a loading=lazy iframe is changed to eager later before loading, it loads relative to the document's base URL computed at parse-time.",
+null,
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-base-url.html": [
+"",
+1,
+1,
+[
+[
+"When a loading=lazy iframe is loaded, it loads relative to the document's base URL computed at parse-time.",
+null,
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-history-pushState.html": [
+"",
+1,
+1,
+[
+[
+"History state change for iframe loading='lazy' before it is loaded: history.pushState",
+"FAIL",
+"Uncaught Error: assert_true: expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-history-replaceState.html": [
+"",
+1,
+1,
+[
+[
+"History state change for iframe loading='lazy' before it is loaded: history.replaceState",
+"FAIL",
+"Uncaught Error: assert_true: expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-in-scroller-far.html": [
+"",
+1,
+1,
+[
+[
+"Test that lazy-loaded iframes do not load when far from viewport.",
+"FAIL",
+"assert_unreached: Lazy-loading iframe far from viewport should not load. Reached unreachable code"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-multiple-queued-navigations.html": [
+"",
+1,
+1,
+[
+[
+"Multiple queued lazy load navigations do not crash the page",
+"FAIL",
+"assert_true: The iframe's src should be updated to reflect the latest `src` mutation expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-multiple-times.html": [
+"",
+1,
+1,
+[
+[
+"Iframes with loading='lazy' can be lazy loaded multiple times",
+"FAIL",
+"assert_true: The loading=lazy below-viewport iframe should not block the window load event expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-getSVGDocument-content-type.html": [
+"进程卡死",
+2,
+2,
+[
+[
+"image/svg+xml: getSVGDocument() returns the content document",
+null,
+""
+],
+[
+"SVG markup served as text/xml: getSVGDocument() returns null",
+null,
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-nav-meta-refresh.optional.html": [
+"",
+1,
+1,
+[
+[
+"Navigating iframe loading='lazy' before it is loaded: meta refresh",
+"FAIL",
+"Uncaught Error: assert_equals: expected \"http://web-platform.test:28000/html/semantics/embedded-content/the-iframe-element/support/blank.htm?nav\" but got \"http:"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-referrerpolicy-change.sub.html": [
+"",
+1,
+1,
+[
+[
+"Test that when a deferred iframe is fetched, it uses the `referrerpolicy` specified at parse-time",
+null,
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy-to-eager.html": [
+"",
+1,
+1,
+[
+[
+"Below-viewport iframes with loading='lazy' load when set to loading='eager' or the `loading` attribute is removed",
+"FAIL",
+"assert_unreached: #iframe_2 should not load before the window load event Reached unreachable code"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-loading-lazy.html": [
+"",
+1,
+2,
+[
+[
+"Below-viewport iframes load lazily",
+"FAIL",
+"assert_true: The window load event should have fired before the below-viewport iframe loads expected true got false"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-synchronously-discard.html": [
+"",
+1,
+1,
+[
+[
+"IFrame discards are processed synchronously",
+"FAIL",
+"assert_equals: child window should be discarded expected null but got object \"[object Window]\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe-network-error.sub.html": [
+"",
+2,
+4,
+[
+[
+"new iframe: nonexistent host",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"navigating an existing iframe: nonexistent host",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_javascript_url_in_src.htm": [
+"",
+1,
+15,
+[
+[
+"object: javascript:{\"foo\": \"bar\"}",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_allow_top_navigation-1.html": [
+"",
+1,
+1,
+[
+[
+"Frames with `allow-top-navigation` should be able to navigate the top frame.",
+"FAIL",
+"assert_equals: expected \"can navigate\" but got \"cannot navigate\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_allow_top_navigation-3.html": [
+"",
+1,
+1,
+[
+[
+"Frames with `allow-top-navigation` should be able to navigate the top frame even when `allow-top-navigation-by-user-activation` is set.",
+"FAIL",
+"assert_equals: expected \"can navigate\" but got \"cannot navigate\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_anchor_download_allow_downloads.tentative.html": [
+"",
+1,
+4,
+[
+[
+"<a  download> triggered download in sandbox is allowed by allow-downloads.",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_navigate_ancestor-1.html": [
+"",
+1,
+1,
+[
+[
+"Check that sandboxed iframe can not navigate their ancestors",
+"FAIL",
+"assert_equals: Should have the right message expected \"can not navigate\" but got \"can navigate\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_navigate_other_frame_popup.sub.html": [
+"",
+1,
+1,
+[
+[
+"Sandboxed iframe can not navigate other frame's popup",
+"FAIL",
+"assert_equals: expected \"cannot navigate\" but got \"can navigate\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_anchor_download_block_downloads.tentative.html": [
+"",
+3,
+5,
+[
+[
+"<a > triggered download in sandbox is blocked.",
+"FAIL",
+"assert_equals: Expect no download to happen, but got one. expected \"TOKEN_NOT_SET\" but got \"TOKEN_SET\""
+],
+[
+"<a target=\"_blank\" > triggered download in sandbox is blocked.",
+"FAIL",
+"assert_equals: Expect no download to happen, but got one. expected \"TOKEN_NOT_SET\" but got \"TOKEN_SET\""
+],
+[
+"<a target=\"_blank\" rel=\"noopener\" > triggered download in sandbox is blocked.",
+"FAIL",
+"assert_equals: Expect no download to happen, but got one. expected \"TOKEN_NOT_SET\" but got \"TOKEN_SET\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_popups_nonescaping-2.html": [
+"",
+1,
+1,
+[
+[
+"Check that popups from a sandboxed iframe do not escape the sandbox",
+"FAIL",
+"assert_equals: Should not have escaped the sandbox expected \"null\" but got \"http://web-platform.test:28000\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_navigation_download_block_downloads.sub.tentative.html": [
+"",
+2,
+2,
+[
+[
+"Navigation resulted download in sandbox is blocked.",
+"FAIL",
+"assert_equals: Expect no download to happen, but got one. expected \"TOKEN_NOT_SET\" but got \"TOKEN_SET\""
+],
+[
+"Navigation resulted download in sandbox from <object> is blocked.",
+"FAIL",
+"assert_equals: Expect no download to happen, but got one. expected \"TOKEN_NOT_SET\" but got \"TOKEN_SET\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/move-node-local-root.html": [
+"",
+1,
+1,
+[
+[
+"Event handler-bearing node moved across local roots in the same tab/page",
+"FAIL",
+"promise_test: Unhandled rejection with value: object \"TypeError: Cannot read properties of undefined (reading 'document')\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/iframe_sandbox_window_open_download_block_downloads.tentative.html": [
+"",
+3,
+3,
+[
+[
+"window.open(download, ) triggering download in sandbox is blocked.",
+"FAIL",
+"assert_equals: Expect no download to happen, but got one. expected \"TOKEN_NOT_SET\" but got \"TOKEN_SET\""
+],
+[
+"window.open(download, \"_blank\") triggering download in sandbox is blocked.",
+"FAIL",
+"assert_equals: Expect no download to happen, but got one. expected \"TOKEN_NOT_SET\" but got \"TOKEN_SET\""
+],
+[
+"window.open(download, \"_blank\", \"noopener\") triggering download in sandbox is blocked.",
+"FAIL",
+"assert_equals: Expect no download to happen, but got one. expected \"TOKEN_NOT_SET\" but got \"TOKEN_SET\""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/move_iframe_in_dom_01.html": [
+"",
+1,
+1,
+[
+[
+"moving modified IFRAME in document (original page about:blank, DOM modification)",
+"NOTRUN",
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/move_iframe_in_dom_02.html": [
+"",
+1,
+1,
+[
+[
+"moving modified IFRAME in document (original page about:blank, document.write modification)",
+"NOTRUN",
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/move_iframe_in_dom_03.html": [
+"",
+1,
+1,
+[
+[
+"moving modified IFRAME in document (original page from server, DOM modification)",
+"NOTRUN",
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/move_iframe_in_dom_04.html": [
+"",
+1,
+1,
+[
+[
+"moving modified IFRAME in document (original page from server, document.write modification)",
+"NOTRUN",
+""
+]
+]
+],
+"/html/semantics/embedded-content/the-iframe-element/sandbox-inherit-to-blank-document-unsandboxed.html": [
+"",
+3,
+4,
+[
+[
+"The initial empty document inherit sandbox via CSP.",
+"FAIL",
+"assert_throws_dom: Access before timeout throws function \"() => { w.origin }\" did not throw"
+],
+[
+"The synchronous re-navigation to about:blank inherits sandbox via CSP",
+"FAIL",
+"assert_throws_dom: Access before timeout throws function \"() => { w.origin }\" did not throw"
+],
+[
+"Popup do not inherit sandbox, because of 'allow-popups-to-escape-sandbox' the document doesn't inherit CSP. The document isn't sandboxed",
+"FAIL",
+"assert_equals: popup is not sandboxed expected (string) \"http://web-platform.test:28000\" but got (undefined) undefined"
+]
+]
+],
+"/permissions-policy/reporting/camera-potential-report-only.https.html": [
+"",
+1,
+1,
+[
+[
+"Camera Potential Report Format",
+"NOTRUN",
+""
+]
+]
+],
+"/permissions-policy/reporting/camera-potential-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"Camera Potential Report Format",
+"NOTRUN",
+""
+]
+]
+],
+"/permissions-policy/reporting/encrypted-media-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"Encrypted Media report format",
+"FAIL",
+"assert_unreached: Should have rejected: requestMediaKeySystemAccess() should not be allowed in this document. Reached unreachable code"
+]
+]
+],
+"/permissions-policy/reporting/encrypted-media-report-only.https.html": [
+"",
+1,
+1,
+[
+[
+"Encrypted Media report only mode",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/permissions-policy/reporting/generic-sensor-report-only.https.html": [
+"",
+1,
+1,
+[
+[
+"Generic Sensor report only mode",
+"FAIL",
+"AmbientLightSensor is not defined"
+]
+]
+],
+"/permissions-policy/reporting/generic-sensor-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"Generic Sensor Report Format",
+"FAIL",
+"assert_throws_dom: Constructing sensors should be blocked by policy function \"() => new Accelerometer()\" did not throw"
+]
+]
+],
+"/permissions-policy/reporting/fullscreen-reporting.html": [
+"",
+1,
+1,
+[
+[
+"Fullscreen Report Format",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/permissions-policy/reporting/geolocation-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"Geolocation Report Format",
+"NOTRUN",
+""
+]
+]
+],
+"/permissions-policy/reporting/midi-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"MIDI Report Format",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/permissions-policy/reporting/payment-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"PaymentRequest Report Format",
+"FAIL",
+"assert_throws_dom: PaymentRequest API should not be allowed in this document. function \"() => new PaymentRequest(\n    [{ supportedMethods: 'https://example.com/"
+]
+]
+],
+"/permissions-policy/reporting/screen-wake-lock-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"Screen Wake Lock Report Format",
+"FAIL",
+"assert_unreached: Should have rejected: Screen Wake Lock should not be allowed in this document. Reached unreachable code"
+]
+]
+],
+"/permissions-policy/reporting/sync-xhr-reporting.html": [
+"",
+1,
+1,
+[
+[
+"Sync-xhr Report Format",
+"FAIL",
+"assert_throws_dom: Synchronous XHR.send should throw an exception when disabled function \"() => xhr.send()\" did not throw"
+]
+]
+],
+"/permissions-policy/reporting/sync-xhr-report-only.html": [
+"",
+1,
+1,
+[
+[
+"Sync-xhr report only mode",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/permissions-policy/reporting/usb-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"USB Report Format",
+"FAIL",
+"assert_unreached: USB device access should not be allowed in this document. Reached unreachable code"
+]
+]
+],
+"/permissions-policy/reporting/xr-reporting.https.html": [
+"",
+1,
+1,
+[
+[
+"XR Report Format",
+"FAIL",
+"assert_unreached: Should have rejected: XR spatial tracking should not be allowed in this document. Reached unreachable code"
+]
+]
+],
+"/permissions-policy/historical.html": [
+"",
+1,
+2,
+[
+[
+"iframe allow attribute blocks features using Permissions Policy syntax",
+"FAIL",
+"assert_equals: sync-xhr should be blocked in iframe when allow=\"sync-xhr 'none'\" expected \"blocked\" but got \"allowed\""
+]
+]
+],
+"/permissions-policy/reporting/xr-report-only.https.html": [
+"",
+1,
+1,
+[
+[
+"XR report only mode",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/permissions-policy/payment-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html": [
+"",
+1,
+2,
+[
+[
+"permissions policy allow=\"payment\" disallows cross-origin navigation in an iframe.",
+"FAIL",
+"assert_false: PaymentRequest() expected false got true"
+]
+]
+],
+"/permissions-policy/payment-default-permissions-policy.https.sub.html": [
+"",
+1,
+3,
+[
+[
+"Payment Request API is disabled by default in cross-origin iframes.",
+"FAIL",
+"assert_false: PaymentRequest() expected false got true"
+]
+]
+],
+"/permissions-policy/payment-allowed-by-permissions-policy.https.sub.html": [
+"",
+1,
+4,
+[
+[
+"Payment Request API is disabled in cross-origin iframe if allow=\"payment\" is not set and permissions policy header \"payment=*\".",
+"FAIL",
+"assert_false: PaymentRequest() expected false got true"
+]
+]
+],
+"/permissions-policy/payment-disabled-by-permissions-policy.https.sub.html": [
+"",
+3,
+3,
+[
+[
+"permissions policy header \"payment=()\" disallows Payment Request API in top-level document.",
+"FAIL",
+"assert_throws_dom: function \"() => {\n        new PaymentRequest(supportedInstruments, details);\n      }\" did not throw"
+],
+[
+"permissions policy header \"payment=()\" disallows Payment Request API in same-origin iframes.",
+"FAIL",
+"assert_false: PaymentRequest() expected false got true"
+],
+[
+"permissions policy header \"payment=()\" disallows Payment Request API in cross-origin iframes.",
+"FAIL",
+"assert_false: PaymentRequest() expected false got true"
+]
+]
+],
+"/permissions-policy/permissions-policy-frame-policy-timing.https.sub.html": [
+"",
+2,
+2,
+[
+[
+"allow attr timing test same origin",
+"FAIL",
+"assert_equals: expected \"NotAllowedError\" but got \"NotFoundError\""
+],
+[
+"allow attr timing test diff origin",
+"FAIL",
+"assert_equals: expected \"NotAllowedError\" but got \"NotFoundError\""
+]
+]
+],
+"/permissions-policy/permissions-policy-nested-local-frame-delegation.https.sub.html": [
+"",
+1,
+3,
+[
+[
+"Same-origin about:blank child can delegate fullscreen to a cross-origin grandchild via allow=\"fullscreen\".",
+"FAIL",
+"assert_true: fullscreen should be enabled in the same-origin child expected true got false"
+]
+]
+],
+"/permissions-policy/private-state-token-issue-disabled-by-permissions-policy.tentative.https.sub.html": [
+"",
+5,
+5,
+[
+[
+"Permissions policy header \"private-state-token-issuance=()\" disallows the top-level document.",
+"FAIL",
+"assert_throws_dom: function \"() => {\n      const issue_request = new Request(\"https://issuer.example/\", {\n        privateToken: {\n          version: 1,\n        "
+],
+[
+"Permissions policy header \"private-state-token-issuance=()\" disallows same-origin iframes.",
+"FAIL",
+"assert_equals: Private State Token issuance request expected 0 but got 2"
+],
+[
+"Permissions policy header \"private-state-token-issuance=()\" disallows cross-origin iframes.",
+"FAIL",
+"assert_equals: Private State Token issuance request expected 0 but got 2"
+]
+]
+],
+"/permissions-policy/private-state-token-issue-enabled-by-permissions-policy.tentative.https.sub.html": [
+"",
+1,
+4,
+[
+[
+"Permissions policy header \"private-state-token-issuance=*\" and allow=\"private-state-token-issuance 'none'\" disallows cross-origin iframes.",
+"FAIL",
+"assert_equals: Private State Token issuance request expected 0 but got 2"
+]
+]
+],
+"/permissions-policy/speaker-selection-allowed-by-permissions-policy.https.sub.html": [
+"",
+1,
+4,
+[
+[
+"disallows setSinkId in cross-origin iframe without allow",
+"FAIL",
+"assert_false: AudioContext.setSinkId() expected false got true"
+]
+]
+],
+"/permissions-policy/speaker-selection-disabled-by-permissions-policy.https.sub.html": [
+"",
+3,
+3,
+[
+[
+"disallows setSinkId in top-level document",
+"FAIL",
+"promise_rejects_dom: function \"function() { throw e; }\" threw object \"NotFoundError: AudioContext.setSinkId(): failed: the device fake_device_id is not found.\" "
+],
+[
+"disallows setSinkId in same-origin iframe",
+"FAIL",
+"assert_false: AudioContext.setSinkId() expected false got true"
+],
+[
+"disallows setSinkId in cross-origin iframe",
+"FAIL",
+"assert_false: AudioContext.setSinkId() expected false got true"
+]
+]
+],
+"/permissions-policy/experimental-features/focus-without-user-activation-disabled.html": [
+"",
+1,
+1,
+[
+[
+"When the policy is disabled, 'autofocus' and scripted focus do not focus the document.",
+"FAIL",
+"assert_false: 'element.focus' should not work. expected false got true"
+]
+]
+],
+"/permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant-cross-origin.https.sub.html": [
+"",
+1,
+2,
+[
+[
+"Cross-origin iframe with policy denied cannot steal focus from parent or sibling",
+"FAIL",
+"assert_false: Cross-origin frame should not steal focus from parent expected false got true"
+]
+]
+],
+"/permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant.html": [
+"",
+4,
+7,
+[
+[
+"Iframe with policy denied and without focus cannot steal focus from parent frame",
+"FAIL",
+"assert_false: Frame without focus should not be able to steal focus from parent expected false got true"
+],
+[
+"Iframe with policy denied and focus can delegate focus to child iframe via element.focus() and contentWindow.focus()",
+"FAIL",
+"assert_true: B should be able to delegate focus to child C via contentWindow.focus() expected true got false"
+],
+[
+"Sibling iframe with policy denied cannot steal focus from focused sibling",
+"FAIL",
+"assert_false: Sibling frame C should not steal focus from B via element.focus() expected false got true"
+]
+]
+],
+"/permissions-policy/experimental-features/focus-without-user-activation-label-click.tentative.html": [
+"",
+2,
+2,
+[
+[
+"click on a label checks the caller's focus permission",
+"FAIL",
+"assert_true: The parent may initiate focus expected true got false"
+],
+[
+"dispatchEvent on a label checks the caller's focus permission",
+"FAIL",
+"assert_true: The parent may initiate focus expected true got false"
+]
+]
+],
+"/permissions-policy/experimental-features/focus-without-user-activation-setter-policy.html": [
+"",
+1,
+2,
+[
+[
+"Setter with policy denied cannot focus element in parent with policy allowed",
+"FAIL",
+"assert_false: Child C with policy denied should not be able to focus parent B's element expected false got true"
+]
+]
+],
+"/permissions-policy/experimental-features/private-state-token-redemption-default-permissions-policy.tentative.https.sub.html": [
+"",
+1,
+4,
+[
+[
+"Default \"private-state-token-redemption\" permissions policy [\"self\"] and allow=\"private-state-token-redemption 'none'\" disallows cross-origin iframes.",
+"FAIL",
+"assert_equals: Private State Token issuance request expected 0 but got 4"
+]
+]
+],
+"/x-frame-options/deny.html": [
+"",
+8,
+10,
+[
+[
+"`DENY` blocks same-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+],
+[
+"`DENY` blocks cross-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+],
+[
+"`denY` blocks same-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+]
+]
+],
+"/x-frame-options/get-decode-split.html": [
+"",
+4,
+4,
+[
+[
+"`,SAMEORIGIN,,DENY,` blocks same-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+],
+[
+"`,SAMEORIGIN,,DENY,` blocks cross-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+],
+[
+"`  SAMEORIGIN,    DENY` blocks same-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+]
+]
+],
+"/x-frame-options/sameorigin.sub.html": [
+"",
+6,
+10,
+[
+[
+"`SAMEORIGIN` blocks cross-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+],
+[
+"`sameOriGin` blocks cross-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+],
+[
+"`  SAMEORIGIN ` blocks cross-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+]
+]
+],
+"/x-frame-options/multiple.html": [
+"",
+95,
+110,
+[
+[
+"`SAMEORIGIN;SAMEORIGIN` blocks cross-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+],
+[
+"`SAMEORIGIN;sameOrigin` blocks cross-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+],
+[
+"`sameOrigin;SAMEORIGIN` blocks cross-origin framing",
+"FAIL",
+"assert_unreached: Frame should not have sent a message. Reached unreachable code"
+]
+]
+],
+"/x-frame-options/sameorigin-from-serviceworker.https.sub.html": [
+"无结果",
+7,
+7,
+[
+[
+"X-Frame-Options SAMEORIGIN on a service worker response blocks nested A -> B -> A framing across sites.",
+null,
+""
+],
+[
+"X-Frame-Options SAMEORIGIN paired with Content-Security-Policy-Report-Only frame-ancestors 'self' on a service worker response blocks nested A -> B -> A framing across sites.",
+null,
+""
+],
+[
+"X-Frame-Options SAMEORIGIN on a cross-site service worker response blocks a new iframe.",
+null,
+""
+]
+]
+],
+"/content-security-policy/sandbox/iframe-self-blocks-cross-origin.sub.html": [
+"",
+1,
+1,
+[
+[
+"Expecting logs: [\"PASS same-origin script allowed in sandboxed iframe\", \"PASS cross-origin script blocked in sandboxed iframe\"]",
+"FAIL",
+"assert_unreached: FAIL cross-origin script not blocked in sandboxed iframe Reached unreachable code"
+]
+]
+],
+"/content-security-policy/sandbox/sandbox-empty.sub.html": [
+"",
+1,
+1,
+[
+[
+"Expecting logs: [\"PASS2\"]",
+"FAIL",
+"assert_unreached: unexpected log: Message Reached unreachable code"
+]
+]
+],
+"/content-security-policy/sandbox/service-worker-sandbox.https.html": [
+"",
+1,
+3,
+[
+[
+"Origin used in fetch on service worker (mode: cors, with ACAOrigin)",
+"FAIL",
+"assert_equals: expected \"top\" but got \"{\\\"error\\\": {\\\"code\\\": 404, \\\"message\\\": \\\"404\\\"}}\""
+]
+]
+],
+"/content-security-policy/sandbox/window-reuse-sandboxed.html": [
+"",
+1,
+1,
+[
+[
+"Window object should not be reused",
+"FAIL",
+"assert_equals: expected (undefined) undefined but got (string) \"test\""
+]
+]
+],
+"/content-security-policy/inheritance/about-blank-from-javascript-url-inherits-csp-from-initiator.sub.html": [
+"",
+1,
+1,
+[
+[
+"about:blank inherits initiator's CSP; cross-origin policy container does not leak.",
+"FAIL",
+"assert_true: Image should be blocked by initiator's img-src 'none' expected true got false"
+]
+]
+],
+"/content-security-policy/inheritance/blob-url-in-child-frame-self-navigate-inherits.sub.html": [
+"",
+1,
+1,
+[
+[
+"Violation report status OK.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+]
+]
+],
+"/content-security-policy/inheritance/blob-url-in-main-window-self-navigate-inherits.sub.html": [
+"",
+1,
+1,
+[
+[
+"Violation report status OK.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+]
+]
+],
+"/content-security-policy/inheritance/auxiliary-blank-document.html": [
+"",
+2,
+2,
+[
+[
+"window.open() inherits CSPs on initial about:blank.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"For transient doc, violation event occurs in auxiliary, not opener window.",
+"NOTRUN",
+""
+]
+]
+],
+"/content-security-policy/inheritance/document-write-iframe.html": [
+"",
+2,
+3,
+[
+[
+"document.open() keeps inherited CSPs on initial about:blank.",
+"FAIL",
+"assert_equals: expected \"blocked\" but got \"loaded\""
+],
+[
+"document.open() keeps inherited CSPs on transient about:blank.",
+"FAIL",
+"assert_equals: expected \"blocked\" but got \"loaded\""
+]
+]
+],
+"/content-security-policy/inheritance/encoded-path-inheritance.sub.html": [
+"",
+1,
+1,
+[
+[
+"An iframe enforces the inherited CSP image source path",
+"FAIL",
+"assert_equals: Image outside the allowed directory is blocked expected \"error\" but got \"load\""
+]
+]
+],
+"/content-security-policy/inheritance/frame-src-javascript-url.html": [
+"",
+1,
+1,
+[
+[
+"<iframe src='javascript:...'>'s inherits policy (dynamically inserted <iframe> is blocked)",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/content-security-policy/inheritance/history-iframe.sub.html": [
+"无结果",
+8,
+8,
+[
+[
+"History navigation in iframe: \"about:blank\" document is navigated back from history same-origin.",
+null,
+""
+],
+[
+"History navigation in iframe: \"about:blank\" document is navigated back from history cross-origin.",
+null,
+""
+],
+[
+"History navigation in iframe: blob URL document is navigated back from history same-origin.",
+null,
+""
+]
+]
+],
+"/content-security-policy/inheritance/history.sub.html": [
+"",
+6,
+6,
+[
+[
+"History navigation: \"about:blank\" document is navigated back from history same-origin.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"History navigation: \"about:blank\" document is navigated back from history cross-origin.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"History navigation: blob URL document is navigated back from history same-origin.",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/content-security-policy/inheritance/iframe-all-local-schemes.sub.html": [
+"",
+9,
+10,
+[
+[
+"window about:blank inherits policy.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"<iframe srcdoc>'s inherits policy.",
+"FAIL",
+"assert_equals: expected \"error\" but got \"load\""
+],
+[
+"<iframe src='blob:...'>'s inherits policy.",
+"FAIL",
+"assert_equals: expected \"error\" but got \"load\""
+]
+]
+],
+"/content-security-policy/inheritance/iframe-srcdoc-inheritance.html": [
+"",
+2,
+2,
+[
+[
+"First image should be blocked",
+"FAIL",
+"assert_true: The first image should have been blocked expected true got false"
+],
+[
+"Second image should be blocked",
+"NOTRUN",
+""
+]
+]
+],
+"/content-security-policy/inheritance/inheritance-from-initiator.sub.html?scheme=data": [
+"",
+7,
+7,
+[
+[
+"data: Setting src inherits from parent (apart from javascript:, which keeps target policies).",
+"FAIL",
+"assert_equals: expected \"p\" but got \"Exactly one CSP should be inherited\""
+],
+[
+"data: Changing contentWindow.location inherits from who changed it (apart from javascript:, which keeps target policies, and blob:, which always inherits from creator).",
+"FAIL",
+"assert_equals: expected \"a\" but got \"Exactly one CSP should be inherited\""
+],
+[
+"data: Changing contentWindow.location indirectly inherits from who changed it directly (apart from javascript:, which keeps target policies).",
+"FAIL",
+"assert_equals: expected \"p\" but got \"Exactly one CSP should be inherited\""
+]
+]
+],
+"/content-security-policy/inheritance/inheritance-from-initiator.sub.html?scheme=blob": [
+"",
+2,
+2,
+[
+[
+"blob: Setting src inherits from parent (apart from javascript:, which keeps target policies).",
+"FAIL",
+"assert_equals: expected \"p\" but got \"Exactly one CSP should be inherited\""
+],
+[
+"blob: Changing contentWindow.location indirectly inherits from who changed it directly (apart from javascript:, which keeps target policies).",
+"FAIL",
+"assert_equals: expected \"p\" but got \"Exactly one CSP should be inherited\""
+]
+]
+],
+"/content-security-policy/inheritance/inheritance-from-initiator.sub.html?scheme=javascript": [
+"",
+7,
+7,
+[
+[
+"javascript: Setting src inherits from parent (apart from javascript:, which keeps target policies).",
+"FAIL",
+"assert_equals: expected \"t\" but got \"Exactly one CSP should be inherited\""
+],
+[
+"javascript: Changing contentWindow.location inherits from who changed it (apart from javascript:, which keeps target policies, and blob:, which always inherits from creator).",
+"FAIL",
+"assert_equals: expected \"t\" but got \"Exactly one CSP should be inherited\""
+],
+[
+"javascript: Changing contentWindow.location indirectly inherits from who changed it directly (apart from javascript:, which keeps target policies).",
+"FAIL",
+"assert_equals: expected \"t\" but got \"Exactly one CSP should be inherited\""
+]
+]
+],
+"/content-security-policy/inheritance/inherited-csp-list-modifications-are-local.html": [
+"",
+2,
+3,
+[
+[
+"Test that embedded iframe document image does not load",
+"FAIL",
+"assert_false: Should not have loaded image inside the frame because of its CSP expected false got true"
+],
+[
+"Test that spv event is fired",
+"NOTRUN",
+""
+]
+]
+],
+"/content-security-policy/inheritance/javascript-url-open-in-main-window.html": [
+"",
+1,
+1,
+[
+[
+"Executing Javascript URL keeps enforcing previous CSPs of the document.",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/content-security-policy/inheritance/location-reload.html": [
+"",
+3,
+3,
+[
+[
+"location.reload() of empty iframe.",
+"FAIL",
+"assert_equals: Image should be blocked by CSP inherited from the parent. expected \"img blocked\" but got \"img loaded\""
+],
+[
+"location.reload() of blob URL iframe.",
+"FAIL",
+"assert_equals: Image should be blocked by CSP inherited from navigation initiator. expected \"img blocked\" but got \"img loaded\""
+],
+[
+"location.reload() of srcdoc iframe.",
+"FAIL",
+"assert_equals: Image should be blocked by CSP inherited from navigation initiator. expected \"img blocked\" but got \"img loaded\""
+]
+]
+],
+"/content-security-policy/inheritance/sandboxed-blob-scheme.html": [
+"",
+1,
+1,
+[
+[
+"Violation report status OK.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+]
+]
+],
+"/content-security-policy/inheritance/sandboxed-data-scheme.html": [
+"",
+1,
+1,
+[
+[
+"Violation report status OK.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+]
+]
+],
+"/content-security-policy/inheritance/unsandboxed-blob-scheme.html": [
+"",
+1,
+1,
+[
+[
+"Violation report status OK.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+]
+]
+],
+"/content-security-policy/inheritance/unsandboxed-data-scheme.html": [
+"",
+1,
+1,
+[
+[
+"Violation report status OK.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+]
+]
+],
+"/content-security-policy/inheritance/javascript-url-srcdoc-cross-origin-iframe-inheritance.html": [
+"",
+1,
+1,
+[
+[
+"Nested cross-origin iframe should be blocked by frame-src 'self'.",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/content-security-policy/inheritance/window-open-local-after-network-scheme.sub.html": [
+"",
+2,
+2,
+[
+[
+"Popup being navigated to about:blank was same-origin.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"Popup being navigated to about:blank was cross-origin.",
+"NOTRUN",
+""
+]
+]
+],
+"/content-security-policy/inheritance/window.html": [
+"",
+4,
+4,
+[
+[
+"window.open() inherits policy.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"`document.write` into `window.open()` inherits policy.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"window.open('blob:...') inherits policy.",
+"TIMEOUT",
+"Test timed out"
+]
+]
+],
+"/content-security-policy/frame-ancestors/frame-ancestors-from-serviceworker-cross-site.https.sub.html": [
+"无结果",
+6,
+6,
+[
+[
+"A 'frame-ancestors' CSP directive of 'none' on a cross-site service worker response blocks a new iframe.",
+null,
+""
+],
+[
+"A 'frame-ancestors' CSP directive matching the embedder on a cross-site service worker response allows a new iframe.",
+null,
+""
+],
+[
+"A 'frame-ancestors' CSP directive of 'none' on a service worker response blocks same-site navigation in an already-committed cross-site iframe.",
+null,
+""
+]
+]
+],
+"/content-security-policy/frame-ancestors/report-blocked-frame.sub.html": [
+"",
+1,
+1,
+[
+[
+"Violation report status OK.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+]
+]
+],
+"/content-security-policy/frame-ancestors/report-only-frame.sub.html": [
+"",
+1,
+1,
+[
+[
+"Violation report status OK.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+]
+]
+],
+"/trusted-types/Document-write-appending-line-feed.html": [
+"",
+1,
+6,
+[
+[
+"document.write() with TrustedHTML arguments only.",
+"FAIL",
+"assert_equals: expected \"(1)(2)(3)(4)\" but got \"[](1)(2)(3)(4)\""
+]
+]
+],
+"/trusted-types/Document-write-exception-order.xhtml": [
+"",
+2,
+3,
+[
+[
+"`document.write(TrustedHTML)` throws InvalidStateError",
+"FAIL",
+"assert_throws_dom: function \"_ => {\n      document.write(p.createHTML('A string'));\n    }\" did not throw"
+],
+[
+"`document.write(string)` w/ default policy throws InvalidStateError",
+"FAIL",
+"assert_throws_dom: function \"_ => {\n      document.write('A string');\n    }\" did not throw"
+]
+]
+],
+"/trusted-types/Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-TT-realm.html": [
+"",
+3,
+4,
+[
+[
+"Trusted types are not enforced for setAttributeNode and\n              setAttributeNS after moving the target node from a TT-realm to a\n              non-TT realm for script.src",
+"FAIL",
+"Failed to execute 'setAttributeNode' on 'Element': This document requires 'TrustedScriptURL' assignment."
+],
+[
+"Trusted types are not enforced for setAttributeNode and\n              setAttributeNS after moving the target node from a TT-realm to a\n              non-TT realm for script.href",
+"FAIL",
+"Failed to execute 'setAttributeNode' on 'Element': This document requires 'TrustedScriptURL' assignment."
+],
+[
+"Trusted types are not enforced for setAttributeNode and\n              setAttributeNS after moving the target node from a TT-realm to a\n              non-TT realm for script.xlink:href",
+"FAIL",
+"Failed to execute 'setAttributeNode' on 'Element': This document requires 'TrustedScriptURL' assignment."
+]
+]
+],
+"/trusted-types/Element-setAttribute-respects-Elements-node-documents-globals-CSP-after-adoption-from-non-TT-realm.html": [
+"",
+4,
+4,
+[
+[
+"setAttribute and setAttributeNode respect the element's node document's global's CSP;\n Element=iframe; Parent=div; Attribute=srcdoc",
+"FAIL",
+"assert_throws_js: function \"() => {\n                  sourceElement.setAttributeNode(sourceAttr);\n                }\" did not throw"
+],
+[
+"setAttribute and setAttributeNode respect the element's node document's global's CSP;\n Element=script; Parent=div; Attribute=src",
+"FAIL",
+"assert_throws_js: function \"() => {\n                  sourceElement.setAttributeNode(sourceAttr);\n                }\" did not throw"
+],
+[
+"setAttribute and setAttributeNode respect the element's node document's global's CSP;\n Element=script; Parent=svg; Attribute=href",
+"FAIL",
+"assert_throws_js: function \"() => {\n                  sourceElement.setAttributeNode(sourceAttr);\n                }\" did not throw"
+]
+]
+],
+"/trusted-types/TrustedTypePolicyFactory-getPropertyType.tentative.html": [
+"",
+1,
+28,
+[
+[
+"getPropertyType with an explicit elementNs parameter",
+"FAIL",
+"assert_equals: expected (object) null but got (string) \"TrustedHTML\""
+]
+]
+],
+"/trusted-types/block-string-assignment-to-Element-setAttributeNS.html": [
+"",
+2,
+11,
+[
+[
+"Check `setAttributeNS` allows setting non-trusted string for non-lowercase attribute \"SRCDOC\" (ns=null) for \"iframe\" element (ns=http://www.w3.org/1999/xhtml).",
+"FAIL",
+"Failed to execute 'setAttributeNS' on 'Element': This document requires 'TrustedHTML' assignment."
+],
+[
+"Check `setAttributeNS` allows setting non-trusted string for non-lowercase attribute \"SRC\" (ns=null) for \"script\" element (ns=http://www.w3.org/1999/xhtml).",
+"FAIL",
+"Failed to execute 'setAttributeNS' on 'Element': This document requires 'TrustedScriptURL' assignment."
+]
+]
+],
+"/trusted-types/eval-csp-tt-default-policy-mutate.html?trusted-types-eval": [
+"",
+6,
+6,
+[
+[
+"eval of string where default policy mutates value throws.",
+"FAIL",
+"assert_throws_js: function \"_ => eval('1+1')\" did not throw"
+],
+[
+"indirect eval of string where default policy mutates value throws.",
+"FAIL",
+"assert_throws_js: function \"_ => eval?.('1+1')\" did not throw"
+],
+[
+"Function constructor with string where default policy mutates value throws.",
+"FAIL",
+"assert_throws_js: function \"_ => new Function('return 1+1')\" did not throw"
+]
+]
+],
+"/trusted-types/eval-csp-tt-no-default-policy.html?trusted-types-eval": [
+"",
+8,
+11,
+[
+[
+"eval of string fails.",
+"FAIL",
+"assert_throws_js: function \"_ => eval('1+1')\" did not throw"
+],
+[
+"indirect eval of string fails.",
+"FAIL",
+"assert_throws_js: function \"_ => eval?.('1+1')\" did not throw"
+],
+[
+"Function constructor of string fails.",
+"FAIL",
+"assert_throws_js: function \"_ => new Function('return 1+1')()\" did not throw"
+]
+]
+],
+"/trusted-types/event-handler-content-attribute-name-case-sensitivity-xhtml.xhtml": [
+"",
+5,
+25,
+[
+[
+"HTML div: setAttribute(\"onClick\") is not blocked.",
+null,
+""
+],
+[
+"HTML div: setAttributeNS(\"onClick\") is not blocked.",
+"FAIL",
+"Failed to execute 'setAttributeNS' on 'Element': This document requires 'TrustedScript' assignment."
+],
+[
+"HTML div: setAttributeNode(\"onClick\") is not blocked.",
+"FAIL",
+"Failed to execute 'setAttributeNode' on 'Element': This document requires 'TrustedScript' assignment."
+]
+]
+],
+"/trusted-types/event-handler-content-attribute-name-case-sensitivity.html": [
+"",
+3,
+25,
+[
+[
+"HTML div: setAttributeNS(\"onClick\") is not blocked.",
+"FAIL",
+"Failed to execute 'setAttributeNS' on 'Element': This document requires 'TrustedScript' assignment."
+],
+[
+"HTML div: setAttributeNode(\"onClick\") is not blocked.",
+"FAIL",
+"Failed to execute 'setAttributeNode' on 'Element': This document requires 'TrustedScript' assignment."
+],
+[
+"HTML div: setAttributeNodeNS(\"onClick\") is not blocked.",
+"FAIL",
+"Failed to execute 'setAttributeNode' on 'Element': This document requires 'TrustedScript' assignment."
+]
+]
+],
+"/trusted-types/idlharness.window.html": [
+"",
+9,
+109,
+[
+[
+"TrustedHTMLParserOptions interface: existence and properties of interface object",
+"FAIL",
+"assert_own_property: self does not have own property \"TrustedHTMLParserOptions\" expected property \"TrustedHTMLParserOptions\" missing"
+],
+[
+"TrustedHTMLParserOptions interface object length",
+"FAIL",
+"assert_own_property: self does not have own property \"TrustedHTMLParserOptions\" expected property \"TrustedHTMLParserOptions\" missing"
+],
+[
+"TrustedHTMLParserOptions interface object name",
+"FAIL",
+"assert_own_property: self does not have own property \"TrustedHTMLParserOptions\" expected property \"TrustedHTMLParserOptions\" missing"
+]
+]
+],
+"/trusted-types/inheriting-csp-for-local-schemes.html": [
+"",
+4,
+10,
+[
+[
+"require-trusted-types-for directive should be inherited in local data frames",
+"FAIL",
+"assert_not_equals: got disallowed value null"
+],
+[
+"trusted-types directive should be inherited in local data frames",
+"FAIL",
+"assert_not_equals: got disallowed value null"
+],
+[
+"require-trusted-types-for directive should be inherited in local blob frames",
+"FAIL",
+"assert_not_equals: got disallowed value null"
+]
+]
+],
+"/trusted-types/modify-attributes-in-callback.html": [
+"",
+2,
+9,
+[
+[
+"Ensure setAttributeNode throws InUseAttributeError when callback assigns attributes.",
+"FAIL",
+"assert_true: DOMException exception reported expected true got false"
+],
+[
+"Ensure setAttributeNodeNS throws InUseAttributeError when callback assigns attributes.",
+"FAIL",
+"assert_true: DOMException exception reported expected true got false"
+]
+]
+],
+"/trusted-types/navigate-to-javascript-url-009.html?frame": [
+"",
+1,
+1,
+[
+[
+"Removing the element from the default policy during the pre-navigation check of its javascript: URL src should not fire a load event at it.",
+"FAIL",
+"assert_false: JavaScript shouldn't have been executed expected false got true"
+]
+]
+],
+"/trusted-types/navigate-to-javascript-url-009.html?iframe": [
+"",
+1,
+1,
+[
+[
+"Removing the element from the default policy during the pre-navigation check of its javascript: URL src should not fire a load event at it.",
+"FAIL",
+"assert_false: JavaScript shouldn't have been executed expected false got true"
+]
+]
+],
+"/trusted-types/DOMParser-parseFromString-regression.html": [
+"进程卡死",
+1,
+1,
+[
+[
+"Regression test for TT changes to parseFromString.",
+null,
+""
+]
+]
+],
+"/trusted-types/navigate-to-javascript-url-csp-headers.html": [
+"无结果",
+14,
+14,
+[
+[
+"no require-trusted-types-for directive: navigation is successful.",
+null,
+""
+],
+[
+"One enforce require-trusted-types-for 'script' directive: navigation is blocked, violation is reported.",
+null,
+""
+],
+[
+"One report-only require-trusted-types-for 'script' directive: navigation continues, violation is reported.",
+null,
+""
+]
+]
+],
+"/trusted-types/script-enforcement-001-outerHTML.xhtml": [
+"",
+1,
+1,
+[
+[
+"Script source set via TrustedHTML sink Element.outerHTML drops trustworthiness.",
+"FAIL",
+"promise_test: Unhandled rejection with value: object \"TypeError: Cannot set properties of null (setting 'outerHTML')\""
+]
+]
+],
+"/trusted-types/script-enforcement-002-outerHTML.xhtml": [
+"",
+1,
+1,
+[
+[
+"Default policy's calls when setting script source via Element.outerHTML.",
+"FAIL",
+"promise_test: Unhandled rejection with value: object \"TypeError: Cannot set properties of null (setting 'outerHTML')\""
+]
+]
+],
+"/trusted-types/script-enforcement-010.html": [
+"",
+2,
+2,
+[
+[
+"Changing script's type from classic to module in the default policy works.",
+"FAIL",
+"assert_array_equals: expected property 2 to be \"CLASSIC\" but got \"MODULE\" (expected array [\"CREATE_SCRIPT\", \"HTMLScriptElement text\", \"CLASSIC\"] got [\"CREATE_SC"
+],
+[
+"Changing script's type from module to classic in the default policy works.",
+"FAIL",
+"assert_array_equals: expected property 2 to be \"MODULE\" but got \"CLASSIC\" (expected array [\"CREATE_SCRIPT\", \"HTMLScriptElement text\", \"MODULE\"] got [\"CREATE_SCR"
+]
+]
+],
+"/trusted-types/script-enforcement-011.html": [
+"",
+2,
+2,
+[
+[
+"Changing script's type from classic to module in the default policy works.",
+"FAIL",
+"assert_array_equals: expected property 2 to be \"CLASSIC\" but got \"MODULE\" (expected array [\"CREATE_SCRIPT\", \"SVGScriptElement text\", \"CLASSIC\"] got [\"CREATE_SCR"
+],
+[
+"Changing script's type from module to classic in the default policy works.",
+"FAIL",
+"assert_array_equals: expected property 2 to be \"MODULE\" but got \"CLASSIC\" (expected array [\"CREATE_SCRIPT\", \"SVGScriptElement text\", \"MODULE\"] got [\"CREATE_SCRI"
+]
+]
+],
+"/trusted-types/set-attributes-mutations-in-callback.tentative.html": [
+"",
+28,
+227,
+[
+[
+"Element.setAttributeNode works for elementNS=http://www.w3.org/1999/xhtml, element=DIV, attrName=onclick (move attribute node to another element)",
+"FAIL",
+"assert_throws_dom: function \"_ => {\n            returnValue = setterData.runSetter(element, testData.attrNS,\n                                               test"
+],
+[
+"Element.setAttributeNode works for elementNS=http://www.w3.org/2000/svg, element=g, attrName=ondblclick (move attribute node to another element)",
+"FAIL",
+"assert_throws_dom: function \"_ => {\n            returnValue = setterData.runSetter(element, testData.attrNS,\n                                               test"
+],
+[
+"Element.setAttributeNode works for elementNS=http://www.w3.org/1998/Math/MathML, element=mrow, attrName=onmousedown (move attribute node to another element)",
+"FAIL",
+"assert_throws_dom: function \"_ => {\n            returnValue = setterData.runSetter(element, testData.attrNS,\n                                               test"
+]
+]
+],
+"/trusted-types/set-attributes-require-trusted-types-no-default-policy-error-cases.html": [
+"",
+8,
+8,
+[
+[
+"setAttributeNode runs Trusted Types check before inuse checks",
+"FAIL",
+"assert_throws_js: function \"() => {\n      otherElement.setAttributeNode(element.attributes[0]);\n    }\" threw object \"InUseAttributeError: Failed to execute 'set"
+],
+[
+"setAttributeNodeNS runs Trusted Types check before inuse checks",
+"FAIL",
+"assert_throws_js: function \"() => {\n      otherElement.setAttributeNodeNS(element.attributes[0]);\n    }\" threw object \"InUseAttributeError: Failed to execute 's"
+],
+[
+"setNamedItem runs Trusted Types check before inuse checks",
+"FAIL",
+"assert_throws_js: function \"() => {\n      otherElement.attributes.setNamedItem(element.attributes[0]);\n    }\" threw object \"InUseAttributeError: Failed to execu"
+]
+]
+],
+"/trusted-types/set-attributes-require-trusted-types-default-policy.html": [
+"",
+21,
+264,
+[
+[
+"Attr.value applies default policy for elementNS=http://www.w3.org/1999/xhtml, element=DIV,  attrName=onclick and a TrustedScript input.",
+"FAIL",
+"assert_equals: expected (string) \"Element onclick\" but got (undefined) undefined"
+],
+[
+"Attr.value applies default policy for elementNS=http://www.w3.org/2000/svg, element=g,  attrName=ondblclick and a TrustedScript input.",
+"FAIL",
+"assert_equals: expected (string) \"Element ondblclick\" but got (undefined) undefined"
+],
+[
+"Attr.value applies default policy for elementNS=http://www.w3.org/1998/Math/MathML, element=mrow,  attrName=onmousedown and a TrustedScript input.",
+"FAIL",
+"assert_equals: expected (string) \"Element onmousedown\" but got (undefined) undefined"
+]
+]
+],
+"/trusted-types/should-sink-type-mismatch-violation-be-blocked-by-csp-002-worker.html": [
+"",
+2,
+2,
+[
+[
+"Checking reported violations for setTimeout(';;;;;') from DedicatedWorker",
+"FAIL",
+"assert_equals: expected 6 but got 2"
+],
+[
+"Location of required-trusted-types-for violations.",
+"FAIL",
+"assert_equals: source file expected \"http://web-platform.test:28000/trusted-types/support/should-sink-type-mismatch-violation-be-blocked-by-csp-location.js\" but"
+]
+]
+],
+"/trusted-types/should-sink-type-mismatch-violation-be-blocked-by-csp-001.html": [
+"无结果",
+15,
+15,
+[
+[
+"Multiple enforce require-trusted-types-for directives.",
+null,
+""
+],
+[
+"Multiple report-only require-trusted-types-for directives.",
+null,
+""
+],
+[
+"One violated report-only require-trusted-types-for directive followed by multiple enforce directives",
+null,
+""
+]
+]
+],
+"/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-004-worker.html": [
+"",
+2,
+16,
+[
+[
+"Exception and violations for CSP with multiple enforce and report-only policies.",
+"FAIL",
+"assert_equals: expected 4 but got 2"
+],
+[
+"Location of trusted-types violations.",
+"FAIL",
+"assert_equals: source file expected \"http://web-platform.test:28000/trusted-types/support/should-trusted-type-policy-creation-be-blocked-by-csp-location.js\" but"
+]
+]
+],
+"/trusted-types/trusted-types-event-handlers.html": [
+"",
+1,
+124,
+[
+[
+"Event handler div.oninstallresult should be blocked.",
+null,
+""
+]
+]
+],
+"/trusted-types/should-trusted-type-policy-creation-be-blocked-by-csp-002.html": [
+"无结果",
+21,
+21,
+[
+[
+"valid tt-policy-name name \"1\"",
+null,
+""
+],
+[
+"valid tt-policy-name name \"abcdefghijklmnopqrstuvwxyz\"",
+null,
+""
+],
+[
+"valid tt-policy-name name \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-navigation.html?11-15": [
+"无结果",
+5,
+5,
+[
+[
+"Navigate a window via anchor with javascript:-urls w/ a default policy making the URL invalid in enforcing mode.",
+null,
+""
+],
+[
+"Navigate a window via anchor with javascript:-urls w/ a default policy making the URL invalid in report-only mode.",
+null,
+""
+],
+[
+"Navigate a window via area with javascript:-urls in enforcing mode.",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-navigation.html?21-25": [
+"无结果",
+3,
+3,
+[
+[
+"Navigate a window via area with javascript:-urls w/ a default policy making the URL invalid in enforcing mode.",
+null,
+""
+],
+[
+"Navigate a window via area with javascript:-urls w/ a default policy making the URL invalid in report-only mode.",
+null,
+""
+],
+[
+"Navigate a window via form-submission with javascript:-urls in enforcing mode.",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-navigation.html?01-05": [
+"无结果",
+5,
+5,
+[
+[
+"Navigate a window via anchor with javascript:-urls in enforcing mode.",
+null,
+""
+],
+[
+"Navigate a window via anchor with javascript:-urls w/ default policy in enforcing mode.",
+null,
+""
+],
+[
+"Navigate a window via anchor with javascript:-urls in report-only mode.",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-navigation.html?31-35": [
+"无结果",
+3,
+3,
+[
+[
+"Navigate a frame via form-submission with javascript:-urls in report-only mode.",
+null,
+""
+],
+[
+"Navigate a frame via form-submission with javascript:-urls w/ default policy in report-only mode.",
+null,
+""
+],
+[
+"Navigate a window via form-submission with javascript:-urls w/ a default policy making the URL invalid in enforcing mode.",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-navigation.html?36-last": [
+"无结果",
+1,
+1,
+[
+[
+"Navigate a window via form-submission with javascript:-urls w/ a default policy making the URL invalid in report-only mode.",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-navigation.html?16-20": [
+"无结果",
+5,
+5,
+[
+[
+"Navigate a window via area with javascript:-urls w/ default policy in report-only mode.",
+null,
+""
+],
+[
+"Navigate a frame via area with javascript:-urls in enforcing mode.",
+null,
+""
+],
+[
+"Navigate a frame via area with javascript:-urls w/ default policy in enforcing mode.",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-navigation.html?26-30": [
+"无结果",
+5,
+5,
+[
+[
+"Navigate a window via form-submission with javascript:-urls w/ default policy in enforcing mode.",
+null,
+""
+],
+[
+"Navigate a window via form-submission with javascript:-urls in report-only mode.",
+null,
+""
+],
+[
+"Navigate a window via form-submission with javascript:-urls w/ default policy in report-only mode.",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-navigation.html?06-10": [
+"无结果",
+3,
+3,
+[
+[
+"Navigate a frame via anchor with javascript:-urls w/ default policy in enforcing mode.",
+null,
+""
+],
+[
+"Navigate a frame via anchor with javascript:-urls in report-only mode.",
+null,
+""
+],
+[
+"Navigate a frame via anchor with javascript:-urls w/ default policy in report-only mode.",
+null,
+""
+]
+]
+],
+"/trusted-types/trusted-types-reporting-check-report-DedicatedWorker-create-policy.html": [
+"",
+2,
+4,
+[
+[
+"Test report-uri works with trusted-types violation.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+],
+[
+"Test number of sent reports.",
+"FAIL",
+"assert_equals: Report count was not what was expected. expected (number) 2 but got (undefined) undefined"
+]
+]
+],
+"/trusted-types/trusted-types-reporting-check-report-DedicatedWorker-sink-mismatch.html": [
+"",
+2,
+5,
+[
+[
+"Test report-uri works with require-trusted-types-for violation.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+],
+[
+"Test number of sent reports.",
+"FAIL",
+"assert_equals: Report count was not what was expected. expected (number) 3 but got (undefined) undefined"
+]
+]
+],
+"/trusted-types/trusted-types-reporting-check-report-Window-create-policy.html": [
+"",
+2,
+4,
+[
+[
+"Test report-uri works with trusted-types violation.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+],
+[
+"Test number of sent reports.",
+"FAIL",
+"assert_equals: Report count was not what was expected. expected (number) 2 but got (undefined) undefined"
+]
+]
+],
+"/trusted-types/trusted-types-reporting-check-report-Window-sink-mismatch.html": [
+"",
+2,
+5,
+[
+[
+"Test report-uri works with require-trusted-types-for violation.",
+"FAIL",
+"assert_equals: [object Object] expected \"\" but got \"false\""
+],
+[
+"Test number of sent reports.",
+"FAIL",
+"assert_equals: Report count was not what was expected. expected (number) 3 but got (undefined) undefined"
+]
+]
+],
+"/trusted-types/trusted-types-reporting-clipping-of-sample.tentative.html": [
+"",
+4,
+6,
+[
+[
+"Clipping of violation sample for createPolicy(𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈I)",
+"FAIL",
+"assert_equals: expected \"𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈\" but got \"𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈I\""
+],
+[
+"Clipping of violation sample for Element.innerHTML = \"𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈I\"",
+"FAIL",
+"assert_equals: expected \"Element innerHTML|𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈\" but got \"Element innerHTML|𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈𝐈I\""
+],
+[
+"Clipping of violation sample for createPolicy(𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉)",
+"FAIL",
+"assert_equals: expected \"𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉\" but got \"𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉𝐉\""
+]
+]
+],
+"/trusted-types/tt-block-eval.html?trusted-types-eval": [
+"",
+1,
+1,
+[
+[
+"eval blocks if the default policy rejects a value.",
+"FAIL",
+"assert_throws_js: function \"_ => {\n      eval('a=\"hello there\"');\n    }\" did not throw"
+]
+]
+],
+"/trusted-types/trusted-types-reporting-for-Window-ServiceWorkerContainer-register.https.html": [
+"",
+2,
+2,
+[
+[
+"No violation reported for ServiceWorkerContainer register with TrustedScriptURL.",
+"TIMEOUT",
+"Test timed out"
+],
+[
+"Violation report for ServiceWorkerContainer register with plain string.",
+"NOTRUN",
+""
+]
+]
+]
+}

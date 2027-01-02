@@ -1,0 +1,4 @@
+// 下载 wpt.fyi 上 Chrome 159 的逐条结果
+const fs=require('fs');const s=require('./sum.json');const D=/^\/(html\/browsers\/sandboxing|html\/semantics\/embedded-content\/the-iframe-element|permissions-policy|x-frame-options|content-security-policy\/(sandbox|inheritance|frame-ancestors)|trusted-types)\//;
+const B='https://storage.googleapis.com/wptd/52f566c6b35484e59055aabe7ec7314bc90188a1/chrome-159.0.8154.112-linux-22.04-18cb9961e7';
+(async()=>{const q=Object.keys(s).filter(k=>D.test(k)&&/[OTEC]/.test(s[k].s)),o={};let bad=0;await Promise.all([...Array(12)].map(async()=>{let k;while(k=q.pop()){try{const r=await fetch(B+encodeURI(k).replace(/\?/g,'%3F').replace(/#/g,'%23'));if(!r.ok)throw r.status;const j=await r.json();o[k]={s:j.status,t:Object.fromEntries((j.subtests||[]).map(x=>[x.name,x.status]))}}catch(e){bad++;if(bad<4)console.log(k,String(e))}}}));fs.writeFileSync('chrome.json',JSON.stringify(o));console.log('取到',Object.keys(o).length,'失败',bad)})();

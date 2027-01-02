@@ -131,6 +131,29 @@ A1、A2、A4、A5 在 `sdk-0.1.3` 上也确认存在；其余未在旧版上单�
 - 没有用户操作时，`new AudioContext().state` 应为 `suspended`，媒体 `play()` 应被拒绝；Moli 直接放行。Chrome 实际还会参考该站点的播放历史，这里测的是全新配置。
 - 没有用户操作时，`window.open()` 返回的窗口缺 `document`、`eval`。
 
+## WPT 基线（修复前）
+
+WPT 只用来验证这次更新，不进正式包，也不作为编译关卡。只统计 Chrome 159 通过的子项（数据取自 wpt.fyi，WPT 版本 `52f566c6b3`），Chrome 自己不过的不算。
+
+| 目录 | 用例全过 | 子项通过 |
+| --- | ---: | ---: |
+| `html/browsers/sandboxing` | 12/21 | 18/39 |
+| `html/semantics/embedded-content/the-iframe-element` | 103/143 | 154/205 |
+| `permissions-policy` | 65/98 | 77/123 |
+| `x-frame-options` | 2/7 | 40/160 |
+| `content-security-policy/sandbox` | 13/17 | 16/20 |
+| `content-security-policy/inheritance` | 4/28 | 10/77 |
+| `content-security-policy/frame-ancestors` | 32/35 | 34/42 |
+| `trusted-types` | 208/252 | 3474/3690 |
+| 合计 | 439/601 | 3823/4356 |
+
+- 20 个用例放宽到 25 秒仍没有结果，其中 4 个让整个进程失去响应：`sandbox-document-open.html`、`sandbox-inherited-from-required-csp.html`、`iframe-getSVGDocument-content-type.html`、`DOMParser-parseFromString-regression.html`。原因未查。
+- 43 个用例需要 WPT 的浏览器驱动（模拟点击、授权），没有运行，未计入。
+- `the-iframe-element` 的失败中有 18 个是懒加载，与限制无关。
+- WPT 覆盖不全：`allow` 对多数接口的影响、请求头和特殊 `src` 仍以前面的 Chrome 对照为准。
+
+脚本与逐条失败记录在 [`doc/evidence/s399/wpt/`](../evidence/s399/wpt/)。
+
 ## 不算差异
 
 - 剪贴板报 “Document is not focused”、`window.focus()`、`autofocus` 取决于窗口是否在前台。
