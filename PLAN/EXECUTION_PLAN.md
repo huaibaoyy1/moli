@@ -1318,8 +1318,13 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 网络单测：`moli-websocket` 78 条全过；`moli-fetch` 387 条通过，17 条失败，改动前就失败，见 [DEBT.md](DEBT.md)。
 - 恢复条件：用户同意后 `platforms=all` 编译，再合并、发布。
 
-## S399 iframe 权限与 Trusted Types（调研完成，未改代码，待用户决定，2027-01-02）
+## S399 iframe 限制与权限审查；深层选择器提速（2027-01-02）
 
-- 结论与修复建议：[IFRAME_PERMISSIONS_DIFF.md](../doc/references/IFRAME_PERMISSIONS_DIFF.md)。
-- 证据：`doc/evidence/s399/`，含 Chrome 159 采样，修复后可直接比对，不必重新下载 Chrome。
-- 恢复条件：用户选定范围后从 A1、A3 开始。
+**审查**（完成，未改代码，待用户决定修复范围）
+
+- 第二轮覆盖 137 种 iframe 设置，每种自动枚举约 1850 项；另有 515 组真实动作、60 种 `src` 写法、92 项载入后改属性。
+- 结论、Chrome 判定规则与修复顺序：[IFRAME_PERMISSIONS_DIFF.md](../doc/references/IFRAME_PERMISSIONS_DIFF.md)。
+- 证据：`doc/evidence/s399/full/`，含 Chrome 159 样本，修复后直接比对，不必重新下载 Chrome。
+- 恢复条件：用户选定范围后，从文档“修复建议”第 1 行开始。
+
+**选择器**（arm64 已验收，提交 `142b24988e`：单测 9123 项、随机页面 368757 条命中新旧相同、深层查询 14 项、原生点击 19 项、输入回归 10 项全过；三平台编译与合并待用户同意）：见 [MOLI_IMPROVEMENTS.md](../doc/references/MOLI_IMPROVEMENTS.md)。

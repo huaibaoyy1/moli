@@ -1,65 +1,150 @@
-# iframe 权限与 Trusted Types 差异（S399 调研，2027-01-02，未修改代码）
+# iframe 限制与权限：Moli 与 Chrome 的差异（S399，2027-01-02，未修改代码）
 
-对照：Google Chrome 159.0.8154.112 与 Moli（`dc583cbea0`，arm64）。主页面 6 种、iframe 32 种设置，共 59 个框架，每个约 195 项。11564 项里有 3133 项不同，主要由下面几个原因造成。证据与脚本在 [`doc/evidence/s399/`](../evidence/s399/)。
+对照 Google Chrome 159.0.8154.112（Linux，有界面）与 Moli（`dc583cbea0`，arm64）。第一轮只手挑了约 195 项，第二轮改为自动枚举：
 
-Moli 的默认身份是 156，159 多出或减少的功能名属于版本差异，不算缺陷。
+| 部分 | 内容 | 规模 |
+| --- | --- | --- |
+| 设置后有什么变化 | 13 种来源、沙箱每个开关、`allow` 各种写法、响应头、其他属性、多层嵌套、主页策略继承 | 137 种设置，每种约 1850 项（窗口、文档、`navigator` 下全部属性、方法、构造函数，80 个功能名，47 个许可名） |
+| 真实动作 | 表单、弹窗、下载、跳转、对话框等 57 种动作 × 12 种沙箱组合，以服务器是否收到请求为准 | 515 组 |
+| `src` 写法 | 空、特殊协议、错误地址、各种状态码与类型、禁止嵌入的响应头、跳转 | 60 种 |
+| 载入后改属性 | 改 `allow`、`sandbox`、`srcdoc`、`name` 后，重载前后各看一次；移除后的状态；属性反射 | 92 项 |
 
-## 严重缺陷（`sdk-0.1.3` 同样存在）
+以“普通同源 iframe”为基准，只看因设置而改变的结果，所以两边本来就有的版本差异不会混进来。脚本与 Chrome 样本在 [`doc/evidence/s399/full/`](../evidence/s399/full/)，修复后不必再装 Chrome 就能重比。
 
-| 编号 | 现象 | 复现 | 原因 |
+## 一、严重问题
+
+| 编号 | 现象 | 说明 |
+| --- | --- | --- |
+| A1 | **进程崩溃** | 开启 Trusted Types，页面写过 `document.domain`，再跨框架写 `innerHTML`。调用栈为空时仍取第 0 帧：`context_host/security_policy.rs` 的 `dispatch_trusted_types_csp_violation_events_with_location_best_effort`、`content_security_policy.rs` 的 `current_script_violation_location` |
+| A2 | **异步回调归错框架** | 子框架 `fetch` 完成后父页再 `await`，父页被当成子框架。后果：Trusted Types 限制失效、`new Worker` 报错。`frameElement` 在多个框架同时跑异步代码时偶发为 `null`，推测同源 |
+| A3 | **沙箱拦不住跳转和弹窗** | 见第二节 |
+| A4 | **`<html>`/`<body>` 不属于自己的窗口** | 子框架里只要还有 iframe，`contentDocument.body instanceof contentWindow.Element` 就是 `false`。一行代码就能测出来，用例 `realm.cjs` |
+| A5 | **iframe 里点 `<a href="#x">` 会整页重新请求** | Chrome 只改锚点。在载入期间点击会死循环：6 秒约 400 次请求，`goto` 永远不完成 |
+| A6 | **`X-Frame-Options` 完全不起作用** | `DENY`、跨源 `SAMEORIGIN` 的页面照样载入并执行脚本；CSP `frame-ancestors` 正常 |
+| A7 | 载入期间跳 `mailto:` 等外部协议，`goto` 不返回、页面关不掉 | 同步 `location.href='mailto:…'` 即可复现 |
+| A8 | iframe 当前是跨源页面时，设 `srcdoc` 抛 `SecurityError` | Chrome 正常换成新内容 |
+
+A1、A2、A4、A5 在 `sdk-0.1.3` 上也确认存在；其余未在旧版上单独确认。
+
+## 二、沙箱
+
+只要缺对应开关，Chrome 就拦下；Moli 全部放行：
+
+| 动作 | 需要的开关 | Chrome | Moli |
 | --- | --- | --- | --- |
-| A1 | **进程崩溃** | 开启 Trusted Types，页面写过 `document.domain`，再跨框架写 `innerHTML` | 调用栈为空时仍取第 0 帧：`context_host/security_policy.rs` 的 `dispatch_trusted_types_csp_violation_events_with_location_best_effort`、`content_security_policy.rs` 的 `current_script_violation_location` |
-| A2 | **父页被当成子框架** | 子框架 `fetch().then(() => parent.postMessage())`，父页收到后再 `await` 一次 | 见下 |
-| A3 | 沙箱 iframe 能把顶层页面导航走 | `sandbox="allow-scripts"` 里写 `top.location.href`；Chrome 抛 `SecurityError` | 未检查 `allow-top-navigation` |
+| `top.location.href`、`assign`、`replace`、`hash` | `allow-top-navigation` | 抛 `SecurityError` | 跳走顶层页 |
+| `target="_top"`/`"_parent"` 的链接、表单、`window.open` | 同上 | 无反应或返回 `null` | 跳走顶层页 |
+| `window.open`、`target="_blank"` 链接与表单 | `allow-popups` | 返回 `null`，不发请求 | 打开并发请求 |
+| 表单 `submit()`、`requestSubmit()`、`<form method=dialog>` | `allow-forms` | 不提交，不触发 `submit` 事件 | 正常提交 |
+| 跳转兄弟框架（没有沙箱的跨源框架也一样） | 不允许 | 抛 `SecurityError` | 跳转成功 |
+| `javascript:` 链接与 `location`（来源为 `null` 时） | — | 不执行 | 执行 |
+| 嵌套的子框架、沙箱弹窗 | 继承外层 | 弹窗被拦 | 弹窗可开 |
 
-A2 的后果：父页的 Trusted Types 限制失效；若子框架已移除，父页 `new Worker` 报 “execution context is no longer available”。推测原因：`policy_child_window_handle` 优先读全局对象上的“当前子框架”标记，子框架 `fetch` 完成时设置的标记被父页后续的 Promise 回调沿用。负债清单里“Promise/microtask 与 child Realm identity”一条此前没有稳定复现，现在有了：`owner-lost.cjs`。
+接口层面（缺 `allow-same-origin` 或对应开关时）：
 
-## 权限设置不起作用
+- 应抛错而 Moli 放行：`PresentationRequest`、`requestStorageAccess()`；`hasStorageAccess()`、`hasUnpartitionedCookieAccess()` 应为 `false`。
+- 报错类型或文字不同：指针锁、方向锁、`document.domain`、文件选择器、`getUserMedia`、`SharedWorker`、`localStorage`、`sessionStorage`、`caches`（少了 `Failed to read the '…' property from 'Window':` 前缀）。
+- 跨源访问抛错同样少了 `Failed to read a named property '…' from 'Window':` 前缀。
+- 沙箱框架刚插入、还是空白页时，外层就应按跨源处理；Moli 当成同源，能列出全部属性。
+- 带凭据的请求：来源为 `null` 的框架不应发送 cookie，Moli 会发。
 
-`document.featurePolicy`、`iframe.featurePolicy` 返回写死的列表；`allow`、`Permissions-Policy`、`Feature-Policy`、`sandbox` 都不影响它。实际只有 `gamepad`、`fullscreen`、`tools` 三项参与继承计算。
+正确的部分：对话框、`document.write`、下载拦截、`sandbox.supports()`、载入后改 `sandbox` 要重载才生效、来源变为 `null`、`document.cookie` 读写。
 
-| 跨源 iframe 没有写 `allow` 时 | Chrome | Moli |
+## 三、权限策略（`allow` 与响应头）
+
+`allowsFeature` 共比对 9790 次，一致 5836 次。Moli 返回写死的列表，实际只有 `gamepad`、`fullscreen`、`tools` 三项参与计算，其余设置都不起作用。
+
+**Chrome 的规则（由样本归纳，可直接作为实现依据）**
+
+1. 每个功能有默认范围。默认 `*`（跨源也允许）只有这些：`aria-notify`、`ch-save-data`、`ch-ua`、`ch-ua-mobile`、`ch-ua-platform`、`ch-ua-high-entropy-values`、`deferred-fetch-minimal`、`gamepad`、`picture-in-picture`、`private-state-token-issuance`、`private-state-token-redemption`、`storage-access`、`sync-xhr`，以及 159 新增的 `focus-without-user-activation`、`media-playback-while-not-visible`。其余默认只给自己。
+2. 父页没有的权限，子框架无论怎么写都没有；多层时逐层都要放开。
+3. `allow="名字"` 等于只给 `src` 的来源。跳转到别的来源后就不再有。
+4. `'none'` 与别的值同时出现时，`'none'` 被忽略；同一功能写两次以第一次为准；不带引号的 `none`、`camera: *`、`camera=(self)`、逗号分隔、大写的功能名都无效，该功能不授权。
+5. `allowfullscreen`、`allowpaymentrequest` 等于补一条 `*`，已有 `allow` 中同名条目时以 `allow` 为准。
+6. `srcdoc`、`about:blank`、`blob:` 按父页来源计算；`data:` 与沙箱按不透明来源计算。
+7. `Permissions-Policy` 响应头：语法有错时整条作废；同名取最后一条；`(none)`、字符串值、缺值等于全部禁止。与旧 `Feature-Policy` 同时出现时，同名以新头为准。
+8. `iframe.featurePolicy` 在设置 `allow` 后立即反映新值，文档内的结果要重载后才变。
+
+**不允许时，各接口的表现**
+
+| 接口 | Chrome |
+| --- | --- |
+| `permissions.query` | `geolocation`、`camera`、`microphone`、`midi`、`clipboard-read`、`clipboard-write`、`display-capture`、`idle-detection`、`local-fonts`、`local-network`、`local-network-access`、`loopback-network`、`screen-wake-lock`、`window-management`、`captured-surface-control` 都是 `denied`；`notifications`、`push` 只看是否跨源 |
+| `Notification.permission` | 跨源时 `denied`，与策略无关 |
+| 全部传感器、`PaymentRequest` | 构造时抛 `SecurityError` |
+| `usb`、`hid`、`serial` 的 `getDevices`/`getPorts`/`request…` | `SecurityError` |
+| MIDI、加密媒体、XR、键盘布局、本地字体、闲置检测 | `SecurityError` |
+| `wakeLock`、屏幕共享、计算压力、屏幕详情、通行密钥、`otp`、`digital`、`identity` | `NotAllowedError` |
+| 定位 | 错误 1，`Geolocation has been disabled in this document by permissions policy.` |
+| 全屏 | `TypeError: Disallowed by permissions policy`，`fullscreenEnabled` 为 `false` |
+| 画中画 | `pictureInPictureEnabled` 为 `false` |
+| 同步 XHR | `send()` 抛 `NetworkError` |
+| 高精度 UA 信息 | 只剩 `brands`、`mobile`、`platform` |
+| 翻译、摘要、语言模型、语言检测 | `availability()` 为 `unavailable` |
+
+跨源框架还有两条与策略无关：文件选择器提示 `Cross origin sub frames aren't allowed to show a file picker.`；保存的密码只能在全部同源时读取。
+
+## 四、地址、来源与请求头
+
+| 项目 | Chrome | Moli |
 | --- | --- | --- |
-| `allowsFeature('camera')` 等 | `false`，允许的功能约 15 个 | `true`，75 个 |
-| `permissions.query`：`geolocation`、`camera`、`microphone`、`notifications`、`midi`、`clipboard-read` 等 | `denied` | `prompt` |
-| `permissions.query`：`clipboard-write`、`screen-wake-lock` | `denied` | `granted` |
-| `Notification.permission` | `denied` | `default` |
-| `usb`/`hid`/`serial` 取设备、传感器、`PaymentRequest`、`wakeLock`、MIDI、加密媒体、键盘布局 | 抛 `SecurityError` 或 `NotAllowedError` | 正常返回 |
-| `geolocation` | 错误 1，提示被权限策略禁用 | 错误 2，位置不可用 |
+| `document.referrer`（跨源、`srcdoc`、`data:`） | 只有来源 | 完整地址 |
+| `document.referrer`（空白框架、`no-referrer`） | 空 | 完整地址 |
+| `referrerpolicy` 属性 | 影响 `Referer` 与 `document.referrer` | **不起作用** |
+| `srcdoc`、`about:blank` 框架发出的请求 | `Referer` 为父页地址 | 不带 `Referer` |
+| 沙箱框架发出的请求 | 不带 `Referer` | 带完整地址 |
+| **`pushState`/`replaceState` 改址后的请求（顶层页也一样）** | `Referer` 是新地址 | 仍是旧地址 |
+| `about:blank` 框架 `document.open()` 之后 | 地址变成调用方的地址 | 仍是 `about:blank` |
+| `srcdoc`、空白、`data:` 里 `pushState` 当前地址 | 允许 | 抛错 |
+| `srcdoc` 里 `replaceState('/路径')` | 抛错 | 成功并改了地址 |
+| `srcdoc` 没写 doctype 时的 `compatMode` | `CSS1Compat` | `BackCompat` |
+| `data:` 框架里的同源页 `isSecureContext` | `false` | `true` |
+| `navigation.activation`（沙箱、`data:`） | `null` | 对象 |
+| 沙箱框架的 `location.origin` | 地址的来源 | `null` |
+| 导航计时 `nextHopProtocol`、`responseStatus` | `http/1.1`、`200` | 空、`0` |
+| `credentialless` | 不发 cookie，cookie 为空 | 照常发送 |
+| `csp` 属性 | 带 `Sec-Required-CSP` | 不带 |
+| `<object>`、`<embed>` | `Sec-Fetch-Dest: object/embed` | `iframe` |
+| 沙箱里再嵌同源页 | `Sec-Fetch-Site: cross-site`，不带 `Referer` | `same-origin`，带 `Referer` |
+| 子页 `COOP+COEP`，父页没有 | `crossOriginIsolated` 为 `false` | `true` |
+| 父子都有 `COOP+COEP` | 子页为 `true` | `false` |
 
-同源 iframe 写 `'none'`、页面响应头禁用、主页面禁用后子框架继承，也都不起作用，包括 `sync-xhr`。
+## 五、`src` 的特殊写法
 
-## 沙箱与特殊来源
+- `mailto:`、`ftp:`、`file:`、`chrome:`、`view-source:`、未知协议、无效 `blob:`：Chrome 保留可访问的空白页；Moli 的 `contentDocument` 变成 `null`，再访问就抛 `TypeError: no access`。`about:srcdoc`、`about:xyz`、`ABOUT:BLANK` 同样。
+- 域名不存在、拒绝连接、被 `frame-ancestors` 拦下、跳转死循环：Chrome 触发 `load`；Moli 不触发任何事件，等 `onload` 的页面会一直等。
+- `about:blank` 类地址：Chrome 插入时同步触发 `load`，Moli 稍后才触发。
+- `<meta http-equiv="refresh">` 由脚本插入时 Moli 不跳转；`<a download>` 不发请求；`<object type="application/pdf">` 不发请求。
 
-- 沙箱框架读 `document.cookie` 应抛错；Moli 能读到，用响应头 `sandbox` 时还会读到主站的 cookie。
-- 沙箱框架 `window.open` 应返回 `null`，Moli 返回窗口；`caches`、`locks`、`serviceWorker` 应抛错；`hasStorageAccess` 应为 `false`。
-- `localStorage`、`sessionStorage` 会抛错，但文字不同。
-- `about:blank`、`srcdoc`、`data:` 里 `history.pushState` 被误拦，Chrome 允许。
-- 跨源 iframe 的 `navigator.storage.getDirectory()` 被误拦，Chrome 允许。
-- `document.referrer`：跨源与 `srcdoc` 框架应只有来源，Moli 给了完整地址。
+## 六、Trusted Types 与 CSP 继承
 
-## Trusted Types
-
-设置在 iframe 自己的响应头、`<meta>`、`csp` 属性上时，拦截与 Chrome 一致。不一致的是继承：
-
-| 主页面怎么开启 | `about:blank`、`srcdoc` 子框架 | `blob:`、`data:` 子框架 |
+| 主页怎么开启 | `about:blank`、`srcdoc` | `blob:`、`data:` |
 | --- | --- | --- |
-| 响应头 | 一致 | **Moli 不继承** |
-| `<meta>` | **Moli 不继承** | **Moli 不继承** |
+| Trusted Types 响应头 | 一致 | **不继承** |
+| Trusted Types `<meta>` | **不继承** | **不继承** |
+| CSP 禁 `eval`（响应头或 `<meta>`） | 一致 | **不继承**（`eval`、`Function`、Worker 都放行） |
 
-- 另有一处细节：同一组页面里只要有一个开启强制，Chrome 在没开启的同源 iframe 里也会调用 `default` 策略，结果字符串会变；Moli 不会。
-- A2 会让主页面已开启的限制失效。
+设置在 iframe 自己的响应头、`<meta>`、`csp` 属性上时，拦截与 Chrome 一致。
 
-## 不算缺陷
+## 七、顺带发现，不限于 iframe
 
-- `getGamepads()` 是 8 个空位还是 4 个、剪贴板报 “Document is not focused”、定位一直等待用户选择，取决于运行环境。
-- 顶层页面的 `permissions.query` 与 Chrome 一致，只有 `top-level-storage-access` 应抛 `TypeError`。
+- 没有用户操作时，`new AudioContext().state` 应为 `suspended`，媒体 `play()` 应被拒绝；Moli 直接放行。Chrome 实际还会参考该站点的播放历史，这里测的是全新配置。
+- 没有用户操作时，`window.open()` 返回的窗口缺 `document`、`eval`。
+
+## 不算差异
+
+- 剪贴板报 “Document is not focused”、`window.focus()`、`autofocus` 取决于窗口是否在前台。
+- 一次拒绝授权后，Chrome 后续框架都会变成 `denied`；许可状态以没有触发过授权的单独采集为准。
+- 沙箱框架加载 `blob:` 在本次 Chrome 里没有回应，未列入比对。
 
 ## 修复建议
 
-1. A1、A3：小，各一处检查加回归用例。
-2. 权限：中。把现有的三项继承计算扩展成完整功能表（名称、默认范围），`featurePolicy`、`permissions.query` 与各接口统一查询它。
-3. 沙箱与特殊来源、Trusted Types 继承：中，逐项补。
-4. A2：大，要改异步回调的文档归属，影响面广，单独做并跑全部单测。
+| 顺序 | 内容 | 工作量 |
+| --- | --- | --- |
+| 1 | A1、A4、A5、A6、A7、A8，以及改址后的 `Referer` | 各自独立，小到中 |
+| 2 | 沙箱开关（第二节）：跳转、弹窗、表单统一在入口判断 | 中 |
+| 3 | 权限策略（第三节）：建一张功能表，`featurePolicy`、`permissions.query` 与各接口都查它 | 中到大 |
+| 4 | 地址与请求头（第四节）、特殊 `src`（第五节）、策略继承（第六节） | 中 |
+| 5 | A2：改异步回调的归属，影响面最广，单独做 | 大 |
 
-未测：Windows、iframe 动态修改 `allow` 后重新加载、`Permissions-Policy-Report-Only`、多层嵌套。
+未测：Windows 版、`Permissions-Policy-Report-Only` 的上报内容、需要真实手势才放行的开关（`allow-top-navigation-by-user-activation` 等只测了没有手势的情况）。
