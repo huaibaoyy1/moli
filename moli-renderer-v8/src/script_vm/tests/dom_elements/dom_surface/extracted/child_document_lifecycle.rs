@@ -2220,6 +2220,7 @@ async fn child_document_close_without_defer_queues_replacement_domcontentloaded(
 #[test]
 fn inherited_child_document_domain_mutation_updates_aliased_window_security_token() {
     let mut vm = new_storage_test_vm("https://www.example.com/page.html");
+    vm.opt_out_of_origin_agent_cluster_for_test();
 
     vm.exec(
         r#"

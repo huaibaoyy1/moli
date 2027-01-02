@@ -447,6 +447,7 @@ String(timerId > 0)
 async fn initial_empty_document_domain_prevents_local_window_reuse() {
     let loader = ResourceRequestClient::new(&moli_fetch::FetchConfig::default()).expect("loader");
     let mut vm = new_storage_test_vm_with_loader("https://sub.initial-empty-domain.test/", &loader);
+    vm.opt_out_of_origin_agent_cluster_for_test();
 
     assert_eq!(
         vm.eval(
@@ -1922,6 +1923,7 @@ async fn window_post_message_array_second_argument_uses_options_defaults_without
 #[test]
 fn lightweight_blank_popup_document_domain_uses_its_inherited_origin() {
     let mut vm = new_storage_test_vm("https://sub.example.test/creator");
+    vm.opt_out_of_origin_agent_cluster_for_test();
     assert_eq!(
         vm.eval(
             r#"(()=>{
@@ -1954,6 +1956,7 @@ fn opaque_top_document_domain_cannot_use_the_document_urls_host() {
 #[test]
 fn document_domain_setter_records_explicit_parent_domain() {
     let mut vm = new_storage_test_vm("https://www.example.com/path");
+    vm.opt_out_of_origin_agent_cluster_for_test();
 
     let result = vm
         .eval(
@@ -1976,6 +1979,41 @@ fn document_domain_setter_records_explicit_parent_domain() {
         .expect("document.domain setter probe should evaluate");
 
     assert_eq!(result, "www.example.com|example.com|SecurityError:true:18");
+}
+
+#[test]
+fn origin_keyed_document_validates_but_ignores_document_domain() {
+    let probe = r#"
+(() => {
+  const set = value => {
+    try { document.domain = value; return document.domain; }
+    catch (error) { return error.message.split(": ").pop(); }
+  };
+  const frame = document.createElement("iframe");
+  (document.body || document.documentElement || document).appendChild(frame);
+  return [
+    originAgentCluster, set("example.test"), set(""), set("test"), set("other.test"), set("a b"),
+    frame.contentDocument !== null, frame.contentWindow.originAgentCluster,
+  ].join("|");
+})()
+"#;
+    let errors = "'' is an empty domain.|'test' is a top-level domain.|\
+        'other.test' is not a suffix of 'www.example.test'.|'a b' could not be parsed properly.|true";
+    for (url, opt_out, keyed, domain) in [
+        ("https://www.example.test/", false, true, "www.example.test"),
+        ("https://www.example.test/", true, false, "example.test"),
+        ("http://www.example.test/", false, false, "example.test"),
+    ] {
+        let mut vm = new_storage_test_vm(url);
+        if opt_out {
+            vm.opt_out_of_origin_agent_cluster_for_test();
+        }
+        assert_eq!(
+            vm.eval(probe).expect("document.domain probe should evaluate"),
+            format!("{keyed}|{domain}|{errors}|{keyed}"),
+            "{url} 放弃隔离={opt_out}"
+        );
+    }
 }
 
 #[test]

@@ -419,6 +419,11 @@ impl DocumentRuntime {
         self.policy_container.referrer_policy = policy;
     }
 
+    #[cfg(test)]
+    pub(crate) fn opt_out_of_origin_agent_cluster_for_test(&mut self) {
+        self.policy_container.origin_agent_cluster_opt_out = true;
+    }
+
     pub(crate) fn response_referrer_policy(&self) -> Option<&str> {
         self.policy_container.referrer_policy.as_deref()
     }

@@ -390,6 +390,8 @@ impl JsContextHost {
                         .unwrap_or_default(),
                     cross_origin_isolated: refresh_policy_source
                         .is_some_and(|policy| policy.cross_origin_isolated),
+                    origin_agent_cluster_opt_out: refresh_policy_source
+                        .is_some_and(|policy| policy.origin_agent_cluster_opt_out),
                     document_content_security_policies: refresh_policy_source
                         .map(|policy| policy.document_content_security_policies.clone())
                         .unwrap_or_default(),

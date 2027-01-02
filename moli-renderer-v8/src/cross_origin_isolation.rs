@@ -41,6 +41,11 @@ pub(crate) fn cross_origin_embedder_policy_from_headers(
     }
 }
 
+/// 响应头 `Origin-Agent-Cluster` 是否明确写了 `?0`；没有此头或值无效时为 `false`。
+pub(crate) fn origin_agent_cluster_opt_out_from_headers(headers: &[(String, Vec<u8>)]) -> bool {
+    response_header_policy_value(headers, "origin-agent-cluster").as_deref() == Some("?0")
+}
+
 pub(crate) fn document_isolation_policy_from_headers(
     headers: &[(String, Vec<u8>)],
 ) -> DocumentIsolationPolicy {
@@ -129,6 +134,19 @@ mod tests {
         assert!(!response_headers_enable_cross_origin_isolation(
             &url, &headers
         ));
+    }
+
+    #[test]
+    fn origin_agent_cluster_is_opted_out_only_by_an_explicit_false() {
+        for (value, expected) in [("?0", true), ("?0;a=1", true), ("?1", false), ("0", false)] {
+            let headers = [("Origin-Agent-Cluster".to_owned(), value.as_bytes().to_vec())];
+            assert_eq!(
+                origin_agent_cluster_opt_out_from_headers(&headers),
+                expected,
+                "{value}"
+            );
+        }
+        assert!(!origin_agent_cluster_opt_out_from_headers(&[]));
     }
 
     #[test]

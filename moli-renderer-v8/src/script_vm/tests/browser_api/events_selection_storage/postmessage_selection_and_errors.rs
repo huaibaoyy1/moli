@@ -1918,6 +1918,7 @@ fn document_domain_setter_respects_the_original_hosts_public_suffix() {
         ("www.city.kawasaki.jp", "city.kawasaki.jp", true),
     ] {
         let mut vm = new_storage_test_vm(&format!("https://{host}/path"));
+        vm.opt_out_of_origin_agent_cluster_for_test();
         let result = vm
             .eval(&format!(
                 r#"((value) => {{

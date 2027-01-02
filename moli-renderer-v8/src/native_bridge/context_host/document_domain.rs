@@ -30,37 +30,94 @@ impl JsContextHost {
             .unwrap_or_default()
     }
 
+    /// 执行 `document.domain = value`；返回是否改变了文档来源，校验不通过时返回 `SecurityError` 的正文。
+    ///
+    /// 来源已按源隔离（`originAgentCluster` 为 `true`）时照常校验，但赋值不起作用，读取值也不变。
     pub(crate) fn set_document_domain_for_document_handle(
         &mut self,
         document_handle: DomHandle,
         value: &str,
-    ) -> bool {
+    ) -> Result<bool, String> {
         if document_handle == self.document_handle() {
-            if self.document_sandbox_policy().sandboxes_document_domain {
-                return false;
-            }
-            let Some(current_host) = self.main_document_domain_host() else {
-                return false;
-            };
-            let Some(domain) = normalize_document_domain_value(value) else {
-                return false;
-            };
-            if !document_domain_is_allowed_for_host(&current_host, &domain) {
-                return false;
-            }
-            self.document_domain_override = Some(domain);
-            return true;
+            return self.set_main_document_domain(value);
         }
-        let Some(child_handle) =
+        if let Some(child_handle) =
             self.child_browsing_context_handle_for_stored_document(document_handle)
-        else {
-            let Some(popup_id) = self.lightweight_popup_id_for_document_handle(document_handle)
-            else {
-                return false;
-            };
-            return self.set_lightweight_popup_document_domain(popup_id, document_handle, value);
+        {
+            return self.set_child_browsing_context_document_domain(child_handle, value);
+        }
+        match self.lightweight_popup_id_for_document_handle(document_handle) {
+            Some(popup_id) => {
+                self.set_lightweight_popup_document_domain(popup_id, document_handle, value)
+            }
+            None => Err("A browsing context is required to set a domain.".to_owned()),
+        }
+    }
+
+    fn set_main_document_domain(&mut self, value: &str) -> Result<bool, String> {
+        let domain = checked_document_domain(
+            self.document_sandbox_policy().sandboxes_document_domain,
+            self.main_document_domain_host(),
+            value,
+        )?;
+        if self.origin_is_agent_cluster_keyed(&self.main_document_security_origin()) {
+            return Ok(false);
+        }
+        self.document_domain_override = Some(domain);
+        Ok(true)
+    }
+
+    /// 记下某来源第一次从网络载入时是否用 `Origin-Agent-Cluster: ?0` 放弃按源隔离；同一页面里之后的
+    /// 同源文档沿用第一次的结果。主文档的来源直接看它自己的响应头，不在此登记。
+    ///
+    /// shortcut: 只在本页面内共享，不跨弹窗；真有网页在弹窗间混用两种响应头时改为随浏览上下文组共享。
+    pub(in crate::native_bridge::context_host) fn note_origin_agent_cluster(
+        &mut self,
+        origin: &str,
+        opted_out: bool,
+    ) {
+        if !self.origin_agent_cluster_opt_outs.contains_key(origin) {
+            self.origin_agent_cluster_opt_outs
+                .insert(origin.to_owned(), opted_out);
+        }
+    }
+
+    /// 该来源的文档是否按源隔离。与 Chrome 一致：不透明来源总是；不安全来源从不；其余默认是，
+    /// 响应头 `Origin-Agent-Cluster: ?0` 可以放弃。
+    fn origin_is_agent_cluster_keyed(&self, origin: &str) -> bool {
+        let Some(url) = Url::parse(origin).ok().filter(Url::has_host) else {
+            return true;
         };
-        self.set_child_browsing_context_document_domain(child_handle, value)
+        if !moli_url::is_potentially_trustworthy_url(&url) {
+            return false;
+        }
+        if origin == self.main_document_security_origin() {
+            return !self.document_policy_container().origin_agent_cluster_opt_out;
+        }
+        !self
+            .origin_agent_cluster_opt_outs
+            .get(origin)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// `window.originAgentCluster` 的值；`scope` 为该窗口的归属。
+    pub(crate) fn dispatch_scope_is_origin_agent_cluster_keyed(
+        &self,
+        scope: crate::native_bridge::OwnerDispatchScope,
+    ) -> bool {
+        use crate::native_bridge::OwnerDispatchScope;
+        let origin = match scope {
+            OwnerDispatchScope::Top if self.document_sandbox_policy().forces_opaque_origin => None,
+            OwnerDispatchScope::Top => Some(self.main_document_security_origin()),
+            OwnerDispatchScope::Child(handle) => self
+                .child_browsing_context_window_origin(handle)
+                .filter(|_| !self.child_browsing_context_has_opaque_origin(handle)),
+            OwnerDispatchScope::LightweightPopup(popup_id) => {
+                self.lightweight_popup_origin(popup_id)
+            }
+        };
+        origin.is_none_or(|origin| self.origin_is_agent_cluster_keyed(&origin))
     }
 
     pub(crate) fn child_browsing_context_document_domain_override(
@@ -94,71 +151,62 @@ impl JsContextHost {
             .unwrap_or_default()
     }
 
-    pub(crate) fn set_child_browsing_context_document_domain(
+    fn set_child_browsing_context_document_domain(
         &mut self,
         handle: DomHandle,
         value: &str,
-    ) -> bool {
-        if self.child_browsing_context_document_domain_is_sandboxed(handle) {
-            return false;
+    ) -> Result<bool, String> {
+        let domain = checked_document_domain(
+            self.child_browsing_context_document_domain_is_sandboxed(handle),
+            self.child_browsing_context_document_domain_host(handle),
+            value,
+        )?;
+        if self
+            .child_browsing_context_window_origin(handle)
+            .is_none_or(|origin| self.origin_is_agent_cluster_keyed(&origin))
+        {
+            return Ok(false);
         }
-        let Some(current_host) = self.child_browsing_context_document_domain_host(handle) else {
-            return false;
-        };
-        let Some(domain) = normalize_document_domain_value(value) else {
-            return false;
-        };
-        if !document_domain_is_allowed_for_host(&current_host, &domain) {
-            return false;
-        }
-        let Some(origin_owner) = self.child_browsing_context_security_origin_owner(handle) else {
-            return false;
-        };
-        match origin_owner {
-            ChildSecurityOriginOwner::Main => self.document_domain_override = Some(domain),
-            ChildSecurityOriginOwner::Child(owner) => {
+        match self.child_browsing_context_security_origin_owner(handle) {
+            Some(ChildSecurityOriginOwner::Main) => self.document_domain_override = Some(domain),
+            Some(ChildSecurityOriginOwner::Child(owner)) => {
                 let Some(entry) = self.child_browsing_contexts.get_mut(&owner) else {
-                    return false;
+                    return Ok(false);
                 };
                 entry.set_document_domain_override(domain);
             }
+            None => return Ok(false),
         }
-        true
+        Ok(true)
     }
 
-    pub(crate) fn set_lightweight_popup_document_domain(
+    fn set_lightweight_popup_document_domain(
         &mut self,
         popup_id: u64,
         document_handle: DomHandle,
         value: &str,
-    ) -> bool {
-        if self.lightweight_popup_document_domain_is_sandboxed(popup_id) {
-            return false;
-        }
-        let Some(current_host) = self
-            .lightweight_popup_origin(popup_id)
-            .map(|origin| {
-                Url::parse(&origin)
-                    .ok()
-                    .and_then(|origin| url_host_domain(&origin))
-            })
-            .unwrap_or_else(|| {
-                self.dom_host()
-                    .dom()
-                    .node(document_handle)
-                    .and_then(Node::as_document)
-                    .and_then(|document| url_host_domain(document.url()))
-            })
-        else {
-            return false;
+    ) -> Result<bool, String> {
+        let origin = self.lightweight_popup_origin(popup_id);
+        let current_host = match &origin {
+            Some(origin) => Url::parse(origin)
+                .ok()
+                .and_then(|origin| url_host_domain(&origin)),
+            None => self
+                .dom_host()
+                .dom()
+                .node(document_handle)
+                .and_then(Node::as_document)
+                .and_then(|document| url_host_domain(document.url())),
         };
-        let Some(domain) = normalize_document_domain_value(value) else {
-            return false;
-        };
-        if !document_domain_is_allowed_for_host(&current_host, &domain) {
-            return false;
+        let domain = checked_document_domain(
+            self.lightweight_popup_document_domain_is_sandboxed(popup_id),
+            current_host,
+            value,
+        )?;
+        if origin.is_some_and(|origin| self.origin_is_agent_cluster_keyed(&origin)) {
+            return Ok(false);
         }
-        self.set_lightweight_popup_document_domain_override(popup_id, domain)
+        Ok(self.set_lightweight_popup_document_domain_override(popup_id, domain))
     }
 
     fn main_document_domain_host(&self) -> Option<String> {
@@ -240,6 +288,31 @@ fn url_host_domain(url: &Url) -> Option<String> {
         Host::Domain(domain) => Some(domain.to_ascii_lowercase()),
         Host::Ipv4(ip) => Some(ip.to_string()),
         Host::Ipv6(ip) => Some(ip.to_string()),
+    }
+}
+
+/// 校验 `document.domain` 的新值，返回规范化后的域名；不通过时返回 Chrome 的报错正文。
+fn checked_document_domain(
+    sandboxed: bool,
+    current_host: Option<String>,
+    value: &str,
+) -> Result<String, String> {
+    if sandboxed {
+        return Err("Assignment is forbidden for sandboxed iframes.".to_owned());
+    }
+    if value.is_empty() {
+        return Err("'' is an empty domain.".to_owned());
+    }
+    let Some(domain) = normalize_document_domain_value(value) else {
+        return Err(format!("'{value}' could not be parsed properly."));
+    };
+    let current_host = current_host.unwrap_or_default();
+    if document_domain_is_allowed_for_host(&current_host, &domain) {
+        Ok(domain)
+    } else if host_matches_document_domain(&current_host, &domain) {
+        Err(format!("'{domain}' is a top-level domain."))
+    } else {
+        Err(format!("'{domain}' is not a suffix of '{current_host}'."))
     }
 }
 

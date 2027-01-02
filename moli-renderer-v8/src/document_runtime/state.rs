@@ -523,6 +523,8 @@ pub(crate) struct DocumentPolicyContainer {
         crate::cross_origin_isolation::CrossOriginEmbedderPolicy,
     pub(crate) document_isolation_policy: crate::cross_origin_isolation::DocumentIsolationPolicy,
     pub(crate) cross_origin_isolated: bool,
+    /// 响应头 `Origin-Agent-Cluster: ?0`：放弃按源隔离，允许用 `document.domain` 放宽来源。
+    pub(crate) origin_agent_cluster_opt_out: bool,
     pub(crate) document_content_security_policies: Vec<String>,
     pub(crate) response_content_security_policies: Vec<String>,
     pub(crate) response_content_security_report_only_policies: Vec<String>,

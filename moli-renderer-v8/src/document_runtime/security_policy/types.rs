@@ -162,6 +162,8 @@ impl DocumentPolicyContainer {
                 crate::cross_origin_isolation::response_headers_enable_cross_origin_isolation(
                     final_url, headers,
                 ),
+            origin_agent_cluster_opt_out:
+                crate::cross_origin_isolation::origin_agent_cluster_opt_out_from_headers(headers),
             document_content_security_policies: response_content_security_policies.clone(),
             sandbox,
             response_content_security_policies,

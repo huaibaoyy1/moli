@@ -123,6 +123,13 @@ impl ScriptVm {
             .set_response_content_security_report_only_policies(policies);
     }
 
+    /// 等同主文档响应头带 `Origin-Agent-Cluster: ?0`，让 `document.domain` 赋值生效。
+    #[cfg(test)]
+    pub(crate) fn opt_out_of_origin_agent_cluster_for_test(&mut self) {
+        self.document_runtime
+            .opt_out_of_origin_agent_cluster_for_test();
+    }
+
     #[cfg(test)]
     pub(crate) fn set_response_referrer_policy(&mut self, policy: Option<String>) {
         self.document_runtime.set_response_referrer_policy(policy);

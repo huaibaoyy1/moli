@@ -493,6 +493,7 @@ fn captured_tuple_environment_releases_source_document_before_consumption() {
 
 fn assert_captured_context_token_releases_realm_on_cancellation(url: &str, relax_domain: bool) {
     let mut vm = new_parsed_test_vm(url, "<body>source document</body>");
+    vm.opt_out_of_origin_agent_cluster_for_test();
     if relax_domain {
         vm.eval("document.domain=location.hostname").unwrap();
     }

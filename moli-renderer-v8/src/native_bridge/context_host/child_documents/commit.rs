@@ -268,6 +268,8 @@ impl JsContextHost {
             local_window_transition,
         } = window_commit;
         let resource_context_origin = origin.clone();
+        let origin_agent_cluster_opt_out = document_policy_container.origin_agent_cluster_opt_out;
+        let loaded_from_network = navigation_loader.is_some();
         let current_document_handle = self
             .child_browsing_context_document_handles
             .get(&handle)
@@ -297,6 +299,9 @@ impl JsContextHost {
                 .clone()
         });
         let web_mcp_navigation = self.current_child_navigation_load(handle);
+        if loaded_from_network {
+            self.note_origin_agent_cluster(&resource_context_origin, origin_agent_cluster_opt_out);
+        }
         let owner_transition = self
             .frame_owner_store
             .replace_child_document_with_local_window_transition(

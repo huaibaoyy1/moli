@@ -317,10 +317,9 @@ pub(in crate::native_bridge) fn bridge_set_detached_document_domain_callback<'a>
         return;
     };
     let value = value.to_rust_string_lossy(scope);
-    if set_detached_document_domain_value(scope, document, &value) {
-        return;
+    if let Err(message) = set_detached_document_domain_value(scope, document, &value) {
+        throw_document_domain_security_error(scope, message);
     }
-    throw_document_domain_security_error(scope, &value, None, false);
 }
 
 fn detached_document_domain_value<'s>(
@@ -336,13 +335,13 @@ fn set_detached_document_domain_value<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     document: v8::Local<'s, v8::Object>,
     value: &str,
-) -> bool {
-    let Some(host_ptr) = crate::util::context_host_ptr_from_global_bridge(scope) else {
-        return false;
-    };
-    let Some(document_handle) = detached_native_handle_for_runtime(scope, host_ptr, document)
-    else {
-        return false;
+) -> Result<bool, String> {
+    let target = crate::util::context_host_ptr_from_global_bridge(scope).and_then(|host_ptr| {
+        detached_native_handle_for_runtime(scope, host_ptr, document)
+            .map(|document_handle| (host_ptr, document_handle))
+    });
+    let Some((host_ptr, document_handle)) = target else {
+        return Err("A browsing context is required to set a domain.".to_owned());
     };
     unsafe { &mut *host_ptr }.set_document_domain_for_document_handle(document_handle, value)
 }

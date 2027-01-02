@@ -962,6 +962,7 @@ fn document_state_and_collection_accessors_live_on_document_prototype() {
         "https://example.com/path/page.html",
         "<!doctype html><html><head></head><body></body></html>",
     );
+    vm.opt_out_of_origin_agent_cluster_for_test();
 
     let result = vm
         .eval(

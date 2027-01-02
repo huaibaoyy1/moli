@@ -539,6 +539,12 @@ impl JsContextHost {
             self.retire_lightweight_popup_document_owner(retired_owner);
         }
         if changed_document {
+            if commit.navigation_loader.is_some() {
+                let opted_out = self
+                    .lightweight_popup_policy_container(popup_id)
+                    .is_some_and(|policy| policy.origin_agent_cluster_opt_out);
+                self.note_origin_agent_cluster(&resource_context_origin, opted_out);
+            }
             let resource_authority = match commit.navigation_loader {
                 Some(loader) => {
                     let seed = loader.commit(committed_document_url.clone()).expect(

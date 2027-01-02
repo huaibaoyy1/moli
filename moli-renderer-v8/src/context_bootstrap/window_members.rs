@@ -44,13 +44,26 @@ struct StyleMediaPrototypeDeclaration {
     tag: (),
 }
 
+/// `window.originAgentCluster`：该窗口的文档是否按源隔离；窗口已失效时按默认值 `true`。
+fn window_is_origin_agent_cluster_keyed<'s>(scope: &mut v8::PinScope<'s, '_>, window: v8::Local<'s, v8::Object>) -> bool {
+    use crate::native_bridge::OwnerDispatchScope;
+    let Some(host) = super::window_accessors::window_host_ptr(scope, window) else { return true };
+    let owner = if let Some(popup) = crate::native_bridge::lightweight_popup_id_from_window(scope, window) {
+        OwnerDispatchScope::LightweightPopup(popup)
+    } else {
+        super::window_accessors::window_child_context_handle(scope, window).map_or(OwnerDispatchScope::Top, OwnerDispatchScope::Child)
+    };
+    unsafe { &*host }.dispatch_scope_is_origin_agent_cluster_keyed(owner)
+}
+
 /// 读取成员；data 为属性名，非 Window receiver 抛 TypeError，对象在 Window 自己的 Realm 中创建。
 pub(super) fn member_getter<'s>(scope: &mut v8::PinScope<'s, '_>, args: v8::FunctionCallbackArguments<'s>, mut rv: v8::ReturnValue<'s, v8::Value>) {
     let window = args.this();
     if !require_window_receiver(scope, window) { return; }
     let name = args.data().to_rust_string_lossy(scope);
     match name.as_str() {
-        "originAgentCluster" | "offscreenBuffering" => { rv.set_bool(true); return; }
+        "originAgentCluster" => { rv.set_bool(window_is_origin_agent_cluster_keyed(scope, window)); return; }
+        "offscreenBuffering" => { rv.set_bool(true); return; }
         "fence" => { rv.set_null(); return; }
         _ => {}
     }

@@ -878,6 +878,8 @@ pub(crate) struct JsContextHost {
     force_child_default_context_preflight_failure: bool,
     child_browsing_context_document_handles: HashMap<DomHandle, DomHandle>,
     document_domain_override: Option<String>,
+    /// 各子框架、弹窗来源首次载入时是否放弃按源隔离，见 `note_origin_agent_cluster`。
+    origin_agent_cluster_opt_outs: HashMap<String, bool>,
     next_child_browsing_context_id: u64,
     next_child_document_load_id: u64,
     next_child_classic_script_load_id: u64,
