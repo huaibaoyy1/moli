@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           rustup toolchain install "$(tr -d '[:space:]' < rust-toolchain)" --profile minimal --no-self-update
           bash .github/scripts/install-linux-clang.sh lld-22
-      # 第 1 轮：深层选择器优化
+      # 第 2 轮：深层选择器优化
       - name: Test
         shell: bash
         run: |

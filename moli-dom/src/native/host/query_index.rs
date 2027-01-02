@@ -1496,7 +1496,8 @@ mod tests {
     fn tree_scoped_id_candidates_follow_mutation_and_stay_in_their_own_tree() {
         let mut host = test_host();
         let document = host.document_handle();
-        let body = host.ensure_html_document_body().expect("body");
+        host.reset_html_document_shell();
+        let body = host.document_body_handle().expect("body");
         let first = host.create_element("p");
         let second = host.create_element("p");
         let detached = host.create_element("p");
@@ -1534,7 +1535,8 @@ mod tests {
     #[test]
     fn handles_sort_in_tree_order_for_both_small_and_large_sets() {
         let mut host = test_host();
-        let body = host.ensure_html_document_body().expect("body");
+        host.reset_html_document_shell();
+        let body = host.document_body_handle().expect("body");
         let expected = (0..40)
             .map(|_| {
                 let handle = host.create_element("div");

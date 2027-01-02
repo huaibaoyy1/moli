@@ -85,10 +85,9 @@ pub(crate) use selector_parse::validate_supports_selector_list;
 pub(crate) use selector_parse::{
     DomApiSelectorList, ParsedDomApiSelectorList,
     normalize_nested_style_rule_selector_list_with_namespaces, normalize_scope_end_selector_list,
-    normalize_scope_selector_list,
-    normalize_scope_style_rule_selector_list_with_namespaces, parse_dom_api_selector_list,
-    parse_dom_api_selector_list_for_url, validate_style_rule_selector_list,
-    validate_style_rule_selector_list_with_namespaces,
+    normalize_scope_selector_list, normalize_scope_style_rule_selector_list_with_namespaces,
+    parse_dom_api_selector_list, parse_dom_api_selector_list_for_url,
+    validate_style_rule_selector_list, validate_style_rule_selector_list_with_namespaces,
     validate_supports_selector_condition_argument,
 };
 pub use style_traversal::{

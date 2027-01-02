@@ -123,7 +123,7 @@ fn input_type_tokens_and_support_matrices_are_shared() {
         Some(InputType::Submit),
         None
     ));
-    assert!(form_control_type_supports_intrinsic_validation(
+    assert!(!form_control_type_supports_intrinsic_validation(
         "input",
         Some(InputType::Image),
         None

@@ -804,57 +804,24 @@ mod tests {
         );
     }
 
+    /// 默认身份 Chrome 156 不认识的伪类必须报语法错误，不能当成有效选择器。
     #[test]
-    fn dom_api_selectors_match_heading_pseudo_class() {
+    fn dom_api_selectors_reject_pseudo_classes_missing_from_chrome_156() {
         let url = url::Url::parse("https://example.test/").unwrap();
-        let mut host = DomHost::from_dom(NativeDom::new_html(url));
-        host.reset_html_document_shell();
-        let body = host.document_body_handle().unwrap();
-        let h1 = host.create_element("h1");
-        let h2 = host.create_element("h2");
-        let h7 = host.create_element("h7");
-        let role_heading = host.create_element("p");
-        let ancestor = host.create_element("section");
-        let nested_h1 = host.create_element("h1");
-        let subject = host.create_element("div");
-        assert!(host.set_attribute(role_heading, "role", "heading"));
-        assert!(host.set_attribute(role_heading, "aria-level", "1"));
-        assert!(host.set_attribute(ancestor, "id", "ancestor"));
-        assert!(host.set_attribute(subject, "id", "subject"));
-        assert!(host.append_child(body, h1));
-        assert!(host.append_child(body, h2));
-        assert!(host.append_child(body, h7));
-        assert!(host.append_child(body, role_heading));
-        assert!(host.append_child(body, ancestor));
-        assert!(host.append_child(ancestor, nested_h1));
-        assert!(host.append_child(body, subject));
-
-        let engine = QueryEngine;
-        assert!(engine.matches_host(&host, h1, ":heading").unwrap());
-        assert!(engine.matches_host(&host, h1, ":heading(1)").unwrap());
-        assert!(!engine.matches_host(&host, h1, ":heading(2)").unwrap());
-        assert!(engine.matches_host(&host, h2, ":heading(1, 2)").unwrap());
-        assert!(!engine.matches_host(&host, h7, ":heading").unwrap());
-        assert!(
-            !engine
-                .matches_host(&host, role_heading, ":heading(1)")
-                .unwrap()
-        );
-        assert_eq!(
-            engine.query_selector_host(&host, ":heading(2)").unwrap(),
-            Some(h2)
-        );
-        assert_eq!(
-            engine.query_selector_host(&host, ":heading(0, 7)").unwrap(),
-            None
-        );
-        assert!(
-            engine
-                .matches_host(&host, subject, "#ancestor:has(:heading(1)) ~ #subject")
-                .unwrap()
-        );
-        assert!(engine.query_selector_host(&host, ":heading()").is_err());
-        assert!(engine.query_selector_host(&host, ":heading(2n)").is_err());
+        let host = DomHost::from_dom(NativeDom::new_html(url));
+        for selector in [
+            ":heading",
+            ":heading(1)",
+            ":paused",
+            ":playing",
+            ":muted",
+            ":seeking",
+        ] {
+            assert!(
+                QueryEngine.query_selector_host(&host, selector).is_err(),
+                "{selector}"
+            );
+        }
     }
 
     #[test]
@@ -907,38 +874,49 @@ mod tests {
     }
 
     #[test]
-    fn dom_api_selectors_match_media_pseudo_classes() {
+    fn parsed_selector_reuse_and_id_index_agree_with_full_tree_matching() {
         let url = url::Url::parse("https://example.test/").unwrap();
         let mut host = DomHost::from_dom(NativeDom::new_html(url));
         host.reset_html_document_shell();
+        let document = host.document_handle();
         let body = host.document_body_handle().unwrap();
-        let subject = host.create_element("section");
-        let video = host.create_element("video");
-        assert!(host.append_child(body, subject));
-        assert!(host.append_child(subject, video));
-
+        let shadow_host = host.create_element("div");
+        assert!(host.append_child(body, shadow_host));
+        let root = host.attach_shadow_root(shadow_host, "closed").unwrap();
+        let mut add = |parent, id: &str, class: &str| {
+            let handle = host.create_element("p");
+            assert!(host.set_attribute(handle, "id", id));
+            assert!(host.set_attribute(handle, "class", class));
+            assert!(host.append_child(parent, handle));
+            handle
+        };
+        let light = add(body, "x", "a");
+        let nested = add(light, "x", "b");
+        let inner = add(root, "x", "a");
         let engine = QueryEngine;
-        assert!(engine.matches_host(&host, video, ":paused").unwrap());
-        assert!(!engine.matches_host(&host, video, ":playing").unwrap());
-        assert!(
-            engine
-                .matches_host(&host, subject, "section:has(:paused)")
-                .unwrap()
-        );
-
-        assert!(host.set_media_paused(video, false));
-        assert!(!engine.matches_host(&host, video, ":paused").unwrap());
-        assert!(engine.matches_host(&host, video, ":playing").unwrap());
-        assert!(
-            engine
-                .matches_host(&host, subject, "section:has(:playing)")
-                .unwrap()
-        );
-
-        assert!(host.set_media_muted(video, true));
-        assert!(engine.matches_host(&host, video, ":muted").unwrap());
-        assert!(host.set_media_seeking(video, true));
-        assert!(engine.matches_host(&host, video, ":seeking").unwrap());
+        // `:is(#x)` 取不到最右侧 id，只能整树匹配，用来核对索引路径。
+        for (indexed, full) in [
+            ("#x", ":is(#x)"),
+            ("p#x.a", "p:is(#x).a"),
+            ("#x > #x", ":is(#x) > :is(#x)"),
+            (":host > #x", ":host > :is(#x)"),
+            ("#X", ":is(#X)"),
+        ] {
+            let indexed = engine.parse_selector(&host, indexed).unwrap();
+            let full = engine.parse_selector(&host, full).unwrap();
+            for tree in [document, root] {
+                let expected = engine.query_all_parsed(&host, tree, &full);
+                assert_eq!(engine.query_all_parsed(&host, tree, &indexed), expected);
+                assert_eq!(
+                    engine.query_first_parsed(&host, tree, &indexed),
+                    expected.first().copied()
+                );
+            }
+        }
+        let by_id = engine.parse_selector(&host, "#x").unwrap();
+        assert_eq!(engine.query_all_parsed(&host, document, &by_id), [light, nested]);
+        assert_eq!(engine.query_all_parsed(&host, root, &by_id), [inner]);
+        assert_eq!(engine.query_all_parsed(&host, light, &by_id), [nested]);
     }
 
     #[test]
