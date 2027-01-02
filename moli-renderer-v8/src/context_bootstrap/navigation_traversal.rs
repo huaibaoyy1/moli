@@ -512,7 +512,7 @@ fn history_traverse<'s>(
             source_owner,
         )
         && plan.targets.iter().any(|target| {
-            super::location_navigation::sandbox_blocks_ancestor_or_top_navigation_from_source(
+            super::location_navigation::child_frame_navigation_is_disallowed(
                 scope,
                 source_handle,
                 target.owner,
@@ -542,7 +542,7 @@ fn queue_browser_owned_top_level_history_traversal<'s>(
     let top_owner = super::navigation_window::runtime_top_window_owner(scope, owner);
     if let Some(source_handle) =
         super::navigation_window::child_browsing_context_handle_for_runtime_owner(scope, owner)
-        && super::location_navigation::sandbox_blocks_ancestor_or_top_navigation_from_source(
+        && super::location_navigation::child_frame_navigation_is_disallowed(
             scope,
             source_handle,
             top_owner,

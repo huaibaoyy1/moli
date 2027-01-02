@@ -543,7 +543,10 @@ pub(crate) struct DocumentSandboxPolicy {
     pub(crate) forces_opaque_origin: bool,
     pub(crate) allows_scripts: bool,
     pub(crate) allows_modals: bool,
+    pub(crate) allows_forms: bool,
+    pub(crate) allows_popups: bool,
     pub(crate) allows_top_navigation: bool,
+    pub(crate) allows_top_navigation_by_user_activation: bool,
     pub(crate) allows_popups_to_escape: bool,
     pub(crate) sandboxes_document_domain: bool,
 }
@@ -554,7 +557,10 @@ impl Default for DocumentSandboxPolicy {
             forces_opaque_origin: false,
             allows_scripts: true,
             allows_modals: true,
+            allows_forms: true,
+            allows_popups: true,
             allows_top_navigation: true,
+            allows_top_navigation_by_user_activation: true,
             allows_popups_to_escape: false,
             sandboxes_document_domain: false,
         }
@@ -563,6 +569,9 @@ impl Default for DocumentSandboxPolicy {
 
 impl DocumentSandboxPolicy {
     pub(crate) fn from_response_content_security_policies(policies: &[String]) -> Self {
+        let allows = |token| {
+            crate::content_security_policy::content_security_policy_sandbox_allows(policies, token)
+        };
         Self {
             forces_opaque_origin:
                 crate::content_security_policy::content_security_policy_forces_opaque_origin(
@@ -576,10 +585,12 @@ impl DocumentSandboxPolicy {
                 crate::content_security_policy::content_security_policy_sandbox_allows_modals(
                     policies,
                 ),
-            allows_top_navigation:
-                crate::content_security_policy::content_security_policy_sandbox_allows_top_navigation(
-                    policies,
-                ),
+            allows_forms: allows("allow-forms"),
+            allows_popups: allows("allow-popups"),
+            allows_top_navigation: allows("allow-top-navigation"),
+            allows_top_navigation_by_user_activation: allows(
+                "allow-top-navigation-by-user-activation",
+            ),
             allows_popups_to_escape:
                 crate::content_security_policy::content_security_policy_sandbox_allows_popups_to_escape(
                     policies,
@@ -596,7 +607,11 @@ impl DocumentSandboxPolicy {
             self.forces_opaque_origin |= response.forces_opaque_origin;
             self.allows_scripts &= response.allows_scripts;
             self.allows_modals &= response.allows_modals;
+            self.allows_forms &= response.allows_forms;
+            self.allows_popups &= response.allows_popups;
             self.allows_top_navigation &= response.allows_top_navigation;
+            self.allows_top_navigation_by_user_activation &=
+                response.allows_top_navigation_by_user_activation;
             self.allows_popups_to_escape = if self.sandboxes_document_domain {
                 self.allows_popups_to_escape && response.allows_popups_to_escape
             } else {

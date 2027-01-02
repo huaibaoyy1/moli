@@ -1642,6 +1642,17 @@ fn anchor_click_default_action(
     let special_target = target_name
         .as_deref()
         .and_then(SpecialBrowsingContextTarget::parse);
+    if matches!(
+        special_target,
+        Some(SpecialBrowsingContextTarget::Top | SpecialBrowsingContextTarget::Parent)
+    ) && let Some(source) = runtime.owner_dispatch_scope_for_node(handle)
+        && !runtime.frame_can_navigate_ancestor(
+            source,
+            special_target == Some(SpecialBrowsingContextTarget::Top),
+        )
+    {
+        return None;
+    }
     if (target_name.is_none() || special_target == Some(SpecialBrowsingContextTarget::Current))
         && navigate_hyperlink_source_browsing_context(scope, runtime_ptr, handle, &resolved)
     {

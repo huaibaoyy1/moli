@@ -571,6 +571,16 @@ impl JsContextHost {
         owner: OwnerDispatchScope,
         source: &str,
     ) -> bool {
+        // 来源为 `null` 的文档不执行 `javascript:` 地址。
+        let has_opaque_origin = match owner {
+            OwnerDispatchScope::Child(handle) => self.child_browsing_context_has_opaque_origin(handle),
+            owner => self
+                .sandbox_policy_for_dispatch_scope(owner)
+                .forces_opaque_origin,
+        };
+        if has_opaque_origin {
+            return false;
+        }
         self.allows_inline_source_by_csp(
             scope,
             owner,

@@ -189,9 +189,11 @@ pub(crate) fn submit_form_with_submit_event(
     submitter_handle: Option<DomHandle>,
     user_initiated: bool,
 ) -> bool {
+    // 沙箱没给 `allow-forms` 时连 `submit` 事件也不触发。
     let form_can_dispatch_submit_event = {
         let runtime = unsafe { &*runtime_ptr };
         form_is_connected_or_in_detached_document(runtime, form_handle)
+            && runtime.sandbox_policy_for_node(form_handle).allows_forms
     };
     if !form_can_dispatch_submit_event {
         return false;
@@ -593,6 +595,12 @@ pub(in crate::native_bridge) fn submit_form_default_action(
     submitter: Option<DomHandle>,
     user_initiated: bool,
 ) -> bool {
+    if !unsafe { &*runtime_ptr }
+        .sandbox_policy_for_node(form_handle)
+        .allows_forms
+    {
+        return false;
+    }
     let method = {
         let runtime = unsafe { &*runtime_ptr };
         resolve_form_submission_method(runtime, form_handle, submitter)
@@ -635,6 +643,28 @@ pub(in crate::native_bridge) fn submit_form_default_action(
     let special_target = target_name
         .as_deref()
         .and_then(SpecialBrowsingContextTarget::parse);
+    if let Some(source) = source_document
+        .and_then(|document| unsafe { &*runtime_ptr }.owner_dispatch_scope_for_node(document))
+    {
+        let runtime = unsafe { &*runtime_ptr };
+        let allowed = match special_target {
+            Some(SpecialBrowsingContextTarget::Blank) => {
+                runtime
+                    .sandbox_policy_for_dispatch_scope(source)
+                    .allows_popups
+            }
+            Some(SpecialBrowsingContextTarget::Parent) => {
+                runtime.frame_can_navigate_ancestor(source, false)
+            }
+            Some(SpecialBrowsingContextTarget::Top) => {
+                runtime.frame_can_navigate_ancestor(source, true)
+            }
+            Some(SpecialBrowsingContextTarget::Current) | None => true,
+        };
+        if !allowed {
+            return false;
+        }
+    }
     // A popup is its own top-level context: _parent and _top also refer to it,
     // even when the submit method was borrowed from its opener's realm.
     if let Some(popup_id) = source_popup

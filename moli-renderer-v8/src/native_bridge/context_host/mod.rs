@@ -98,6 +98,7 @@ mod file_chooser;
 mod file_entry_file_callbacks;
 mod focus;
 mod frame_document_ready_routes;
+mod frame_navigation_access;
 mod hash_changes;
 mod host_environment;
 pub(crate) use host_environment::default_permission_state;

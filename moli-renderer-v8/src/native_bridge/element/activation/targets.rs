@@ -218,6 +218,12 @@ fn navigate_hyperlink_popup_target(
     resolved_url: &str,
     disposition: RendererPopupDisposition,
 ) -> bool {
+    if !unsafe { &*runtime_ptr }
+        .sandbox_policy_for_node(source_handle)
+        .allows_popups
+    {
+        return false;
+    }
     let relations = hyperlink_popup_relations(unsafe { &*runtime_ptr }, source_handle, target_name);
     let Some(dispatch_scope) =
         browsing_context_dispatch_scope_for_node(scope, runtime_ptr, source_handle)
@@ -514,6 +520,14 @@ pub(crate) fn navigate_existing_browsing_context_target<'s>(
         "a new-context target cannot use existing-context navigation"
     );
     let dispatch_scope = unsafe { &*runtime_ptr }.entered_owner_dispatch_scope(scope);
+    if target != SpecialBrowsingContextTarget::Current
+        && !unsafe { &*runtime_ptr }.frame_can_navigate_ancestor(
+            dispatch_scope,
+            target == SpecialBrowsingContextTarget::Top,
+        )
+    {
+        return None;
+    }
     let source_window =
         browsing_context_window_for_dispatch_scope(scope, runtime_ptr, dispatch_scope)?;
     navigate_special_target_from_window(
@@ -772,17 +786,27 @@ pub(in crate::native_bridge) fn named_iframe_target_handle_for_navigation(
     source_document: Option<DomHandle>,
 ) -> Option<DomHandle> {
     let runtime = unsafe { &mut *runtime_ptr };
-    if let Some(document) = source_document
-        && let Some(handle) = runtime
-            .child_browsing_context_handle_by_name_for_navigation_from_document(
+    let source = source_document
+        .and_then(|document| runtime.owner_dispatch_scope_for_node(document))
+        .unwrap_or_else(|| runtime.entered_owner_dispatch_scope(scope));
+    source_document
+        .and_then(|document| {
+            runtime.child_browsing_context_handle_by_name_for_navigation_from_document(
                 scope,
                 target_name,
                 document,
             )
-    {
-        return Some(handle);
-    }
-    runtime.child_browsing_context_handle_by_name_for_navigation(scope, target_name)
+        })
+        .or_else(|| {
+            runtime.child_browsing_context_handle_by_name_for_navigation(scope, target_name)
+        })
+        // 无权跳转的同名框架视为不存在，与 Chrome 一样改走新窗口。
+        .filter(|handle| {
+            runtime.frame_can_navigate(
+                source,
+                crate::native_bridge::OwnerDispatchScope::Child(*handle),
+            )
+        })
 }
 
 pub(in crate::native_bridge) fn navigate_named_iframe_target_from_document<'s>(

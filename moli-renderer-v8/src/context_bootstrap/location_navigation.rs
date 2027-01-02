@@ -319,10 +319,12 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
     if navigation_unload_event_active(scope, owner) {
         return;
     }
-    if sandbox_blocks_ancestor_or_top_location_navigation(scope, owner) {
+    if location_navigation_is_disallowed(scope, owner) {
         crate::context_bootstrap::throw_dom_exception_value(
             scope,
-            "Blocked a sandboxed frame from navigating an ancestor browsing context.",
+            &format!(
+                "The current window does not have permission to navigate the target frame to '{resolved}'."
+            ),
             "SecurityError",
         );
         return;
@@ -847,19 +849,21 @@ fn capture_location_navigation_source<'s>(
     }
 }
 
-fn sandbox_blocks_ancestor_or_top_location_navigation<'s>(
+/// 发起脚本所在的框架是否无权让 `owner` 跳转。
+fn location_navigation_is_disallowed<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     owner: v8::Local<'s, v8::Object>,
 ) -> bool {
-    let Some(source_handle) =
-        crate::context_bootstrap::current_child_browsing_context_handle_for_runtime_scope(scope)
+    let Some(host_ptr) = context_host_ptr_for_navigation_owner(scope, owner)
+        .or_else(|| context_host_ptr_from_global_bridge(scope))
     else {
         return false;
     };
-    sandbox_blocks_ancestor_or_top_navigation_from_source(scope, source_handle, owner)
+    let source = unsafe { &*host_ptr }.incumbent_owner_dispatch_scope(scope);
+    navigation_target_is_disallowed(scope, host_ptr, source, owner)
 }
 
-pub(super) fn sandbox_blocks_ancestor_or_top_navigation_from_source<'s>(
+pub(super) fn child_frame_navigation_is_disallowed<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     source_handle: crate::document_runtime::DomHandle,
     owner: v8::Local<'s, v8::Object>,
@@ -869,36 +873,30 @@ pub(super) fn sandbox_blocks_ancestor_or_top_navigation_from_source<'s>(
     else {
         return false;
     };
-    let host = unsafe { &*host_ptr };
-    if host.child_browsing_context_allows_top_navigation(source_handle) {
-        return false;
-    }
-    if let Some(popup_id) = crate::native_bridge::lightweight_popup_id_from_window(scope, owner)
-        && host.lightweight_popup_id_for_node_owner_document(source_handle) != Some(popup_id)
-    {
-        return false;
-    }
-    match child_browsing_context_handle_for_runtime_owner(scope, owner) {
-        Some(target_handle) => {
-            child_browsing_context_is_ancestor(host, target_handle, source_handle)
-        }
-        None => runtime_window_uses_top_level_history_model(scope, owner),
-    }
+    let source = crate::native_bridge::OwnerDispatchScope::Child(source_handle);
+    navigation_target_is_disallowed(scope, host_ptr, source, owner)
 }
 
-fn child_browsing_context_is_ancestor(
-    host: &JsContextHost,
-    ancestor: crate::document_runtime::DomHandle,
-    child: crate::document_runtime::DomHandle,
+fn navigation_target_is_disallowed<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    host_ptr: *mut JsContextHost,
+    source: crate::native_bridge::OwnerDispatchScope,
+    owner: v8::Local<'s, v8::Object>,
 ) -> bool {
-    let mut current = host.child_browsing_context_parent_handle(child);
-    while let Some(handle) = current {
-        if handle == ancestor {
-            return true;
-        }
-        current = host.child_browsing_context_parent_handle(handle);
-    }
-    false
+    use crate::native_bridge::OwnerDispatchScope;
+    let target = if let Some(handle) = child_browsing_context_handle_for_runtime_owner(scope, owner)
+    {
+        OwnerDispatchScope::Child(handle)
+    } else if let Some(popup_id) =
+        crate::native_bridge::lightweight_popup_id_from_window(scope, owner)
+    {
+        OwnerDispatchScope::LightweightPopup(popup_id)
+    } else if runtime_window_uses_top_level_history_model(scope, owner) {
+        OwnerDispatchScope::Top
+    } else {
+        return false;
+    };
+    !unsafe { &*host_ptr }.frame_can_navigate(source, target)
 }
 
 fn window_for_child_cross_document_location_navigation<'s>(

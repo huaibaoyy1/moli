@@ -372,13 +372,14 @@ pub(crate) fn content_security_policy_sandbox_allows_modals(policies: &[String])
         .all(|policy| policy_sandbox_allows_modals(policy).unwrap_or(true))
 }
 
-pub(crate) fn content_security_policy_sandbox_allows_top_navigation(policies: &[String]) -> bool {
+/// 所有带 `sandbox` 指令的策略是否都写了开关 `token`；没有 `sandbox` 指令时放行。
+pub(crate) fn content_security_policy_sandbox_allows(policies: &[String], token: &str) -> bool {
     policies.iter().all(|policy| {
         let directives = parsed_directives(policy);
         directive_source_list(&directives, SANDBOX).is_none_or(|sources| {
             sources
                 .iter()
-                .any(|token| token.eq_ignore_ascii_case("allow-top-navigation"))
+                .any(|source| source.eq_ignore_ascii_case(token))
         })
     })
 }

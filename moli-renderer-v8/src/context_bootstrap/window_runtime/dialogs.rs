@@ -263,6 +263,14 @@ pub(crate) fn window_open_callback<'s>(
         return;
     }
     let host = unsafe { &mut *host_ptr };
+    let source_scope = host.entered_owner_dispatch_scope(scope);
+    if !host
+        .sandbox_policy_for_dispatch_scope(source_scope)
+        .allows_popups
+    {
+        rv.set(v8::null(scope).into());
+        return;
+    }
     let window_open_event = RendererPendingWindowOpenEvent {
         url: url.clone(),
         window_name: if parsed.target_name.is_empty() {
@@ -273,7 +281,6 @@ pub(crate) fn window_open_callback<'s>(
         window_features: parsed_features.enabled_feature_strings(),
         user_gesture: host.protocol_user_gesture_activation(),
     };
-    let source_scope = host.entered_owner_dispatch_scope(scope);
     let Some((_, root_document, source)) =
         host.renderer_window_document_source_for_dispatch_scope(source_scope)
     else {
@@ -568,6 +575,10 @@ fn existing_named_child_window_for_window_open<'s>(
     }
     let host = unsafe { &mut *host_ptr };
     let handle = host.child_browsing_context_handle_by_name(target_name)?;
+    let source = host.entered_owner_dispatch_scope(scope);
+    if !host.frame_can_navigate(source, OwnerDispatchScope::Child(handle)) {
+        return None;
+    }
     host.child_browsing_context_window_wrapper(scope, handle)
 }
 

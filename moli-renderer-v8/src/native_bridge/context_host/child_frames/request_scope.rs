@@ -894,11 +894,6 @@ impl JsContextHost {
         (policy.sandboxes_document_domain && !policy.allows_popups_to_escape).then_some(policy)
     }
 
-    pub(crate) fn child_browsing_context_allows_top_navigation(&self, handle: DomHandle) -> bool {
-        self.child_browsing_contexts
-            .get(&handle)
-            .is_some_and(|entry| entry.document_sandbox_policy().allows_top_navigation)
-    }
 }
 
 fn web_storage_key_for_origin_and_top_level_site_with_nonce(
@@ -1003,7 +998,13 @@ pub(in crate::native_bridge::context_host) fn document_sandbox_policy_from_attri
         forces_opaque_origin: sandbox_attribute_forces_opaque_origin(value),
         allows_scripts: sandbox_attribute_allows_scripts(value),
         allows_modals: sandbox_attribute_allows_modals(value),
-        allows_top_navigation: sandbox_attribute_allows_top_navigation(value),
+        allows_forms: sandbox_attribute_has_token(value, "allow-forms"),
+        allows_popups: sandbox_attribute_has_token(value, "allow-popups"),
+        allows_top_navigation: sandbox_attribute_has_token(value, "allow-top-navigation"),
+        allows_top_navigation_by_user_activation: sandbox_attribute_has_token(
+            value,
+            "allow-top-navigation-by-user-activation",
+        ),
         allows_popups_to_escape: sandbox_attribute_allows_popups_to_escape(value),
         sandboxes_document_domain: sandbox_attribute_sets_document_domain_flag(value),
     }
@@ -1033,10 +1034,10 @@ fn sandbox_attribute_allows_modals(value: &str) -> bool {
         .any(|token| token.eq_ignore_ascii_case("allow-modals"))
 }
 
-fn sandbox_attribute_allows_top_navigation(value: &str) -> bool {
+fn sandbox_attribute_has_token(value: &str, expected: &str) -> bool {
     value
         .split_ascii_whitespace()
-        .any(|token| token.eq_ignore_ascii_case("allow-top-navigation"))
+        .any(|token| token.eq_ignore_ascii_case(expected))
 }
 
 fn sandbox_attribute_allows_popups_to_escape(value: &str) -> bool {
