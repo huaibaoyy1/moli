@@ -525,6 +525,47 @@ pub(crate) fn navigate_existing_browsing_context_target<'s>(
     )
 }
 
+/// 子框架内指向本文档的锚点链接只改地址的锚点部分，不重新请求文档。返回是否已处理。
+fn navigate_child_hyperlink_fragment(
+    scope: &mut v8::PinScope<'_, '_>,
+    runtime_ptr: *mut JsContextHost,
+    child_handle: DomHandle,
+    source_handle: DomHandle,
+    resolved_url: &str,
+) -> bool {
+    let runtime = unsafe { &*runtime_ptr };
+    let Some(current) = runtime.child_browsing_context_current_url(child_handle) else {
+        return false;
+    };
+    if !url::Url::parse(resolved_url)
+        .is_ok_and(|target| super::default_action::same_document_fragment_target(&current, &target))
+    {
+        return false;
+    }
+    let Some(window) = runtime.existing_child_browsing_context_window_wrapper(scope, child_handle)
+    else {
+        return false;
+    };
+    let Some(context) = window.get_creation_context(scope) else {
+        return false;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let Some(location) = window
+        .get(scope, v8str(scope, "location").into())
+        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
+    else {
+        return false;
+    };
+    let source_element = crate::util::node_wrapper_from_handle(scope, source_handle);
+    crate::context_bootstrap::navigate_location_to_anchor_fragment(
+        scope,
+        location,
+        resolved_url.to_owned(),
+        source_element,
+    );
+    true
+}
+
 pub(super) fn navigate_hyperlink_source_browsing_context(
     scope: &mut v8::PinScope<'_, '_>,
     runtime_ptr: *mut JsContextHost,
@@ -538,8 +579,22 @@ pub(super) fn navigate_hyperlink_source_browsing_context(
     };
     match dispatch_scope {
         crate::native_bridge::OwnerDispatchScope::Top => false,
-        crate::native_bridge::OwnerDispatchScope::Child(handle) => unsafe { &mut *runtime_ptr }
-            .navigate_child_browsing_context_to_url(scope, handle, resolved_url),
+        crate::native_bridge::OwnerDispatchScope::Child(handle) => {
+            if navigate_child_hyperlink_fragment(
+                scope,
+                runtime_ptr,
+                handle,
+                source_handle,
+                resolved_url,
+            ) {
+                return true;
+            }
+            unsafe { &mut *runtime_ptr }.navigate_child_browsing_context_to_url(
+                scope,
+                handle,
+                resolved_url,
+            )
+        }
         crate::native_bridge::OwnerDispatchScope::LightweightPopup(popup_id) => {
             let Some(source_window) =
                 unsafe { &*runtime_ptr }.lightweight_popup_window(scope, popup_id)

@@ -449,6 +449,9 @@ fn child_document_close<'s>(
                 return;
             }
         };
+        if unsafe { &*host_ptr }.child_document_parser_is_active(handle) {
+            unsafe { &mut *host_ptr }.note_child_frame_load_started_for_parent(handle);
+        }
         let _ = unsafe { &mut *host_ptr }.pump_child_document_write_parser(
             scope,
             script_context,
@@ -722,7 +725,8 @@ impl JsContextHost {
                     document_handle,
                     document_url,
                 );
-                host.note_child_frame_load_started_for_parent(child_handle);
+                // 流没有关闭前不拖住父文档的 load（与 Chrome 一致）；close() 时再重新计入。
+                host.release_parent_load_for_open_child_stream(child_handle);
                 host.queue_child_frame_document_opened_event(child_handle);
                 tracing::debug!(
                     ?child_handle,

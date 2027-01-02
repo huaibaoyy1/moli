@@ -425,6 +425,15 @@ impl JsContextHost {
     ) -> ChildFrameLoadDeliveryPhaseResult {
         let handle = action.child_handle();
         self.record_frame_owner_resource_timing_before_load(scope, action);
+        // 在 iframe 元素所在文档自己的窗口里派发，否则祖先节点会被创建成顶层窗口的对象。
+        let context = self
+            .child_browsing_context_parent_handle(handle)
+            .and_then(|parent| {
+                self.ensure_prebootstrapped_child_default_context(scope, parent)
+                    .ok()
+            })
+            .unwrap_or_else(|| scope.get_current_context());
+        let scope = &mut v8::ContextScope::new(scope, context);
         let Some(event) = construct_original_event(scope, "load") else {
             self.abort_and_requeue_child_load_delivery(action);
             return ChildFrameLoadDeliveryPhaseResult::without_callback(None);

@@ -35,6 +35,7 @@ pub(in crate::native_bridge::context_host) use classic_scripts::PendingChildExte
 pub(crate) use request_scope::{StorageDenial, WebStorageScope};
 pub(in crate::native_bridge::context_host) use request_scope::{
     document_sandbox_policy_from_attribute, sandbox_attribute_forces_opaque_origin,
+    url_scheme_has_opaque_document_origin,
 };
 
 #[derive(Debug, Clone)]

@@ -594,7 +594,7 @@ impl JsContextHost {
         if document
             .get_attribute(handle, "sandbox")
             .is_some_and(|sandbox| sandbox_attribute_forces_opaque_origin(&sandbox))
-            || url.scheme() == "data"
+            || url_scheme_has_opaque_document_origin(url)
         {
             let top_level_site = site_for_url(self.document_url());
             let relation = if moli_url::is_about_blank(url) {
@@ -787,7 +787,7 @@ impl JsContextHost {
             return false;
         }
         self.child_browsing_context_current_url(handle)
-            .is_some_and(|url| url.scheme() == "data")
+            .is_some_and(|url| url_scheme_has_opaque_document_origin(&url))
     }
 
     pub(crate) fn child_browsing_context_scripting_enabled(&self, handle: DomHandle) -> bool {
@@ -978,6 +978,13 @@ impl StorageDenial {
             Self::DataUrl => self.message(subject),
         }
     }
+}
+
+/// 文档来源是否必为不透明来源：`data:` 文档与导航失败后的错误页。
+pub(in crate::native_bridge::context_host) fn url_scheme_has_opaque_document_origin(
+    url: &Url,
+) -> bool {
+    matches!(url.scheme(), "data" | "chrome-error")
 }
 
 pub(in crate::native_bridge::context_host) fn sandbox_attribute_forces_opaque_origin(

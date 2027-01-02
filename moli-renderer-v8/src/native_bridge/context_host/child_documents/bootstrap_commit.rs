@@ -11,7 +11,7 @@ impl JsContextHost {
         &mut self,
         scope: &mut v8::PinScope<'_, '_>,
         handle: DomHandle,
-        bootstrap: ChildBrowsingContextBootstrap,
+        mut bootstrap: ChildBrowsingContextBootstrap,
         navigation_load: FrameDocumentNavigationLoadBinding,
         initiator: ChildDocumentNavigationInitiator,
     ) -> Option<ChildDocumentCommitResult> {
@@ -53,15 +53,35 @@ impl JsContextHost {
                 self.dispatch_frame_navigation_csp_violation_event_best_effort(
                     scope, handle, &violation,
                 );
-                self.cancel_child_document_navigation_after_csp_block(handle, navigation_load);
+                self.cancel_child_document_navigation(handle, navigation_load);
+                return Some(ChildDocumentCommitResult::ready(None));
+            }
+        }
+        let mut cached_snapshot =
+            self.materialize_local_child_snapshot_for_bootstrap(handle, &bootstrap);
+        let requires_async_load = cached_snapshot.is_none()
+            && self.child_document_bootstrap_requires_async_load(&bootstrap);
+        if cached_snapshot.is_none() && !requires_async_load {
+            if matches!(
+                &bootstrap,
+                ChildBrowsingContextBootstrap::Url(url)
+                    if url.scheme() == "data"
+                        && crate::network_host::local_url_response(url).is_none()
+            ) {
+                let error_page = ChildBrowsingContextSnapshot::navigation_error_page();
+                if let Some(entry) = self.child_browsing_contexts.get_mut(&handle) {
+                    entry.rewrite_current_navigation_url_after_load(&error_page.url);
+                }
+                bootstrap = ChildBrowsingContextBootstrap::Url(error_page.url.clone());
+                cached_snapshot = Some(error_page);
+            } else {
+                // 外部协议、失效的 blob 或只能下载的内容不产生新文档：保留原文档，也不触发 load。
+                self.cancel_child_document_navigation(handle, navigation_load);
+                self.sync_existing_child_browsing_context_window_state(scope, handle);
                 return Some(ChildDocumentCommitResult::ready(None));
             }
         }
         self.cancel_child_meta_refresh_navigation(handle);
-        let cached_snapshot =
-            self.materialize_local_child_snapshot_for_bootstrap(handle, &bootstrap);
-        let requires_async_load = cached_snapshot.is_none()
-            && self.child_document_bootstrap_requires_async_load(&bootstrap);
         let owner_credentialless = self
             .child_browsing_contexts
             .get(&handle)
@@ -216,7 +236,7 @@ impl JsContextHost {
         Some(snapshot)
     }
 
-    fn cancel_child_document_navigation_after_csp_block(
+    fn cancel_child_document_navigation(
         &mut self,
         handle: DomHandle,
         navigation_load: FrameDocumentNavigationLoadBinding,
@@ -256,7 +276,7 @@ fn child_document_frame_csp_request_url(bootstrap: &ChildBrowsingContextBootstra
             return None;
         }
     };
-    if moli_url::is_about_blank(url) || url.scheme() == "javascript" {
+    if matches!(url.scheme(), "about" | "javascript") {
         return None;
     }
     Some(url)

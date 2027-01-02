@@ -4,7 +4,7 @@ use crate::document_response_decoder::decode_document_response;
 use crate::document_runtime::{DocumentPolicyContainer, DomHandle};
 use moli_fetch::Request;
 use moli_web_mime::{
-    is_html_document_mime, resource_mime_essence_for_url, response_document_content_type,
+    is_supported_document_mime_type, resource_mime_essence_for_url, response_document_content_type,
 };
 use url::Url;
 
@@ -29,7 +29,7 @@ impl JsContextHost {
         let snapshot = self.apply_page_csp_bypass_to_child_snapshot(
             self.materialize_local_child_snapshot_for_url(url)?,
         );
-        if moli_url::is_about_blank(&snapshot.url) {
+        if snapshot.url.scheme() == "about" {
             Some(snapshot.with_fallback_base_url(self.document_base_url_for_child_context(handle)))
         } else {
             Some(snapshot)
@@ -41,14 +41,14 @@ impl JsContextHost {
         url: &Url,
     ) -> Option<ChildBrowsingContextSnapshot> {
         match url.scheme() {
-            "about" if url.path() == "blank" => Some(ChildBrowsingContextSnapshot::html(
+            "about" => Some(ChildBrowsingContextSnapshot::html(
                 url.clone(),
                 "<!DOCTYPE html><html><head></head><body></body></html>".into(),
             )),
             "http" | "https" => None,
             "blob" => {
                 let (body, mime_type) = crate::blob::object_url_body_and_type(url.as_str())?;
-                if !mime_type.is_empty() && !is_html_document_mime(&mime_type) {
+                if !mime_type.is_empty() && !is_supported_document_mime_type(&mime_type) {
                     return None;
                 }
                 let character_set = self.document_character_set().to_owned();
@@ -56,13 +56,19 @@ impl JsContextHost {
                     url.clone(),
                     body,
                     child_document_content_type_from_header_value(&mime_type)
-                        .or_else(|| Some("text/html".to_owned())),
+                        .or_else(|| Some("text/plain".to_owned())),
                     character_set,
                 ))
             }
-            "data" => crate::network_host::local_url_response(url).map(|response| {
+            "data" => crate::network_host::local_url_response(url).and_then(|response| {
                 let head = response.head();
                 let content_type = child_document_content_type_from_headers(&head.headers);
+                if content_type
+                    .as_deref()
+                    .is_some_and(|mime| !is_supported_document_mime_type(mime))
+                {
+                    return None;
+                }
                 let (body, character_set) = decode_document_response(
                     response.body_bytes(),
                     &head.headers,
@@ -74,13 +80,15 @@ impl JsContextHost {
                     &head.headers,
                     &head.final_url,
                 );
-                ChildBrowsingContextSnapshot::with_character_set(
-                    head.final_url,
-                    body,
-                    content_type,
-                    character_set,
+                Some(
+                    ChildBrowsingContextSnapshot::with_character_set(
+                        head.final_url,
+                        body,
+                        content_type,
+                        character_set,
+                    )
+                    .with_policy_container(policy_container),
                 )
-                .with_policy_container(policy_container)
             }),
             _ => None,
         }

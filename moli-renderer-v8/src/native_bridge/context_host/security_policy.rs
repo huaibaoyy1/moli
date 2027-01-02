@@ -1122,6 +1122,8 @@ impl JsContextHost {
         let source_location = (capture_current_script_location && !self.active_inspector_dispatch)
             .then(|| v8::StackTrace::current_stack_trace(scope, 1))
             .flatten()
+            // 栈为空时取第 0 帧会让进程崩溃。
+            .filter(|stack| stack.get_frame_count() > 0)
             .and_then(|stack| stack.get_frame(scope, 0))
             .map(|frame| {
                 let source_file = frame

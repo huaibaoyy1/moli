@@ -195,6 +195,24 @@ pub(crate) fn navigate_top_level_meta_refresh(
             && location_href_slot(scope, location).as_deref() == Some(target.as_str()))
 }
 
+/// 激活指向同一文档的锚点链接。目标与当前地址完全相同时也按锚点导航处理，不重新载入文档。
+pub(crate) fn navigate_location_to_anchor_fragment<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    location: v8::Local<'s, v8::Object>,
+    target: String,
+    source_element: Option<v8::Local<'s, v8::Object>>,
+) {
+    navigate_location_object_with_source_element_and_child_navigate_event(
+        scope,
+        location,
+        LocationNavigationKind::Assign,
+        Some(target),
+        source_element,
+        false,
+        true,
+    );
+}
+
 pub(crate) fn navigate_location_object_with_source_element<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     location: v8::Local<'s, v8::Object>,

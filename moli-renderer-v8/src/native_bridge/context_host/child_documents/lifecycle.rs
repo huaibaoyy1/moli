@@ -352,6 +352,20 @@ impl JsContextHost {
         );
     }
 
+    /// `document.open()` 之后的子文档在流关闭前不再阻塞父文档的 `load`。
+    pub(in crate::native_bridge::context_host) fn release_parent_load_for_open_child_stream(
+        &mut self,
+        child_handle: DomHandle,
+    ) {
+        self.note_lightweight_popup_child_frame_load_finished(child_handle);
+        let released_parent = self
+            .frame_owner_store
+            .cancel_child_frame_parent_document_load(child_handle);
+        if let Some(completion) = released_parent {
+            self.reconcile_parent_lifecycle_after_descendant_completion(completion);
+        }
+    }
+
     pub(in crate::native_bridge::context_host) fn replace_child_navigation_load(
         &mut self,
         child_handle: DomHandle,

@@ -1286,6 +1286,13 @@ pub(crate) fn eval_blocked_message(policy: &str) -> String {
     format!("Evaluating a string as JavaScript violates the following Content Security Policy directive because 'unsafe-eval' is not an allowed source of script: {directive}\".\n")
 }
 
+/// 强制执行的策略里是否写了 `frame-ancestors`；写了就不再看 `X-Frame-Options`。
+pub(crate) fn content_security_policy_has_frame_ancestors(policies: &[String]) -> bool {
+    policies.iter().any(|policy| {
+        directive_source_list(&parsed_directives(policy), FRAME_ANCESTORS).is_some()
+    })
+}
+
 fn parsed_directives(policy: &str) -> Vec<(&str, Vec<&str>)> {
     policy
         .split(';')
@@ -2108,7 +2115,9 @@ fn inline_source_matches_hash(source: &str, hash_source: CspHashSourceValue<'_>)
 pub(crate) fn current_script_violation_location(
     scope: &mut v8::PinScope<'_, '_>,
 ) -> Option<(String, i32, i32)> {
-    let stack = v8::StackTrace::current_stack_trace(scope, 1)?;
+    // 栈可能为空（例如跨框架回调没有脚本在执行），此时取第 0 帧会让进程崩溃。
+    let stack = v8::StackTrace::current_stack_trace(scope, 1)
+        .filter(|stack| stack.get_frame_count() > 0)?;
     let frame = stack.get_frame(scope, 0)?;
     let source_file = frame
         .get_script_name_or_source_url(scope)

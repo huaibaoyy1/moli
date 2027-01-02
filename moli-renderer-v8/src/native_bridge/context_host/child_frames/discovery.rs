@@ -157,8 +157,10 @@ impl JsContextHost {
 
     fn resolve_child_frame_owner_attribute_url(&self, handle: DomHandle, raw: &str) -> Url {
         let base = self.document_base_url_for_child_context(handle);
-        parse_url_with_document_query_encoding(self, handle, &base, raw)
-            .unwrap_or_else(|_| Url::parse("about:blank").expect("static about:blank should parse"))
+        // Chrome 把无法解析的 src 换成 about:blank#blocked，页面仍是可访问的空白页。
+        parse_url_with_document_query_encoding(self, handle, &base, raw).unwrap_or_else(|_| {
+            Url::parse("about:blank#blocked").expect("static about:blank should parse")
+        })
     }
 
     pub(in crate::native_bridge::context_host) fn child_browsing_context_bootstrap_for_handle(

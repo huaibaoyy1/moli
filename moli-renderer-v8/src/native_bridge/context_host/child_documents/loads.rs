@@ -19,7 +19,7 @@ use crate::{
     },
     types::{
         ChildDocumentLoadCompletion, ChildDocumentLoadNetworkAttribution, ChildDocumentLoadOutcome,
-        LoadedChildDocument, SubresourceResponseBody,
+        FrameOptions, LoadedChildDocument, SubresourceResponseBody,
     },
 };
 
@@ -480,11 +480,45 @@ impl JsContextHost {
                         "child document response blocked by Content Security Policy `{}` for `{}`",
                         violation.effective_directive, violation.blocked_uri
                     ))
+                } else if !loaded
+                    .frame_options
+                    .allows(&loaded.final_url, &ancestor_origins)
+                {
+                    Err(format!(
+                        "child document response blocked by X-Frame-Options for `{}`",
+                        loaded.final_url
+                    ))
                 } else {
                     Ok(ChildDocumentLoadOutcome::Loaded(loaded))
                 }
             }
             result => result,
+        };
+        // 网络错误或被拒绝嵌入时显示跨源错误页，并像普通文档一样触发 load。
+        let (outcome, navigation_error) = match result {
+            Ok(outcome) => (outcome, None),
+            Err(error) => {
+                tracing::debug!(
+                    ?handle,
+                    url = %pending.target_url,
+                    error,
+                    "child document load failed"
+                );
+                let page = super::super::ChildBrowsingContextSnapshot::navigation_error_page();
+                let document = LoadedChildDocument {
+                    final_url: page.url,
+                    policy_container: page.policy_container,
+                    content_type: page.content_type,
+                    character_set: page.character_set,
+                    markup: page.markup,
+                    frame_options: FrameOptions::Allow,
+                    document_network: None,
+                };
+                (
+                    ChildDocumentLoadOutcome::Loaded(Box::new(document)),
+                    Some(error),
+                )
+            }
         };
         let document_credentialless = pending.document_credentialless;
         let credentialless_storage_nonce = pending.credentialless_storage_nonce;
@@ -498,8 +532,8 @@ impl JsContextHost {
         let window_commit_preflight = self.capture_child_document_window_commit_preflight(handle);
         let mut completed_document_network = None;
         let mut body_activity = ChildDocumentLoadBodyActivity::NoPageCodeOrEventDispatch;
-        let snapshot_to_install = match result {
-            Ok(ChildDocumentLoadOutcome::IgnoredNavigation) => {
+        let snapshot_to_install = match outcome {
+            ChildDocumentLoadOutcome::IgnoredNavigation => {
                 self.clear_child_browsing_context_pending_navigation(handle);
                 if let Some(entry) = self.child_browsing_contexts.get_mut(&handle) {
                     entry.restore_navigation_entry_seed_from_committed();
@@ -518,7 +552,7 @@ impl JsContextHost {
                     body_activity,
                 };
             }
-            Ok(ChildDocumentLoadOutcome::Loaded(loaded)) => {
+            ChildDocumentLoadOutcome::Loaded(loaded) => {
                 let loaded = *loaded;
                 if self.dispatch_child_browsing_context_unload_lifecycle_if_needed(scope, handle) {
                     body_activity = ChildDocumentLoadBodyActivity::PageCodeOrEventDispatch;
@@ -548,10 +582,18 @@ impl JsContextHost {
                 let sandbox = self
                     .child_browsing_context_sandbox_policy_from_owner(handle)
                     .with_response_content_security_policy(loaded.policy_container.sandbox);
-                let final_url = child_document_final_url_with_request_fragment(
-                    loaded.final_url.clone(),
-                    &pending.target_url,
-                );
+                let final_url = if let Some(error) = navigation_error {
+                    self.reject_replaced_service_worker_child_client_navigation(
+                        handle,
+                        format!("Cannot navigate to URL: {error}"),
+                    );
+                    loaded.final_url.clone()
+                } else {
+                    child_document_final_url_with_request_fragment(
+                        loaded.final_url.clone(),
+                        &pending.target_url,
+                    )
+                };
                 let permissions_policy = self
                     .child_browsing_context_permissions_policy_for_document(
                         handle,
@@ -600,69 +642,6 @@ impl JsContextHost {
                 )
                 .with_resource_was_cached(resource_was_cached);
                 self.cache_child_snapshot_with_current_document_policy(handle, snapshot)
-            }
-            Err(error) => {
-                if self.dispatch_child_browsing_context_unload_lifecycle_if_needed(scope, handle) {
-                    body_activity = ChildDocumentLoadBodyActivity::PageCodeOrEventDispatch;
-                }
-                if !self.child_document_window_commit_preflight_is_current(
-                    handle,
-                    &window_commit_preflight,
-                ) || self.current_child_navigation_load(handle) != Some(target.navigation_load())
-                {
-                    self.clear_pending_service_worker_child_client_if_matches(
-                        handle,
-                        pending.reserved_service_worker_client_id,
-                    );
-                    let _ = self.finish_child_frame_navigation_without_load_dispatch(
-                        handle,
-                        target.navigation_load(),
-                    );
-                    return ChildDocumentLoadApplication::SupersededDuringApplication {
-                        completion: ChildDocumentLoadCompletion::new(
-                            target,
-                            network_attribution,
-                            Err(error),
-                        ),
-                        body_activity,
-                    };
-                }
-                tracing::debug!(
-                    ?handle,
-                    url = %pending.target_url,
-                    error,
-                    "child document load failed"
-                );
-                self.clear_child_browsing_context_pending_navigation(handle);
-                let Some(entry) = self.child_browsing_contexts.get_mut(&handle) else {
-                    self.clear_pending_service_worker_child_client_if_matches(
-                        handle,
-                        pending.reserved_service_worker_client_id,
-                    );
-                    let _ = self.finish_child_frame_navigation_without_load_dispatch(
-                        handle,
-                        target.navigation_load(),
-                    );
-                    return ChildDocumentLoadApplication::SupersededDuringApplication {
-                        completion: ChildDocumentLoadCompletion::new(
-                            target,
-                            network_attribution,
-                            Err(error),
-                        ),
-                        body_activity,
-                    };
-                };
-                entry.clear_cached_snapshot();
-                entry.clear_completed_document_network();
-                self.reject_replaced_service_worker_child_client_navigation(
-                    handle,
-                    format!("Cannot navigate to URL: {error}"),
-                );
-                let _ = self.finish_child_frame_navigation_without_load_dispatch(
-                    handle,
-                    target.navigation_load(),
-                );
-                None
             }
         };
         let mut initial_classic_ready_work = None;
@@ -802,8 +781,16 @@ fn child_document_load_outcome_from_response(
     };
     let policy_container =
         DocumentPolicyContainer::from_navigation_response_headers(&head.headers, &head.final_url);
+    let frame_options = if crate::content_security_policy::content_security_policy_has_frame_ancestors(
+        &policy_container.response_content_security_policies,
+    ) {
+        FrameOptions::Allow
+    } else {
+        FrameOptions::from_response_headers(&head.headers)
+    };
     Ok(ChildDocumentLoadOutcome::Loaded(Box::new(
         LoadedChildDocument {
+            frame_options,
             final_url: head.final_url.clone(),
             policy_container,
             content_type,

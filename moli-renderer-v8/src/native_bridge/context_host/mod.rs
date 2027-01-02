@@ -1209,7 +1209,7 @@ impl ChildBrowsingContextBootstrap {
 }
 
 fn child_browsing_context_url_inherits_security_origin(url: &url::Url) -> bool {
-    (url.scheme() == "about" && url.path() == "blank") || url.scheme() == "javascript"
+    matches!(url.scheme(), "about" | "javascript")
 }
 
 #[cfg(feature = "devtools-protocol")]

@@ -993,6 +993,7 @@ fn child_browsing_context_bootstrap_uses_initial_empty_load(
     matches!(
         bootstrap,
         ChildBrowsingContextBootstrap::Url(url)
-            if moli_url::is_about_blank(url) || url.scheme() == "javascript"
+            if (url.scheme() == "about" && url.path() != "srcdoc")
+                || url.scheme() == "javascript"
     )
 }

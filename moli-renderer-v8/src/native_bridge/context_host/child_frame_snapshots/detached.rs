@@ -264,7 +264,8 @@ impl JsContextHost {
                 .is_some_and(|sandbox| {
                     super::super::child_frames::sandbox_attribute_forces_opaque_origin(&sandbox)
                 })
-                || (!security_origin_inherited && url.scheme() == "data");
+                || (!security_origin_inherited
+                    && super::super::child_frames::url_scheme_has_opaque_document_origin(&url));
         let storage_scope = self.detached_child_frame_web_storage_scope(
             document,
             handle,

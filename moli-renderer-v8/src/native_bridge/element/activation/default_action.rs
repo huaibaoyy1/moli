@@ -1,5 +1,6 @@
 use crate::context_bootstrap::{
     LocationNavigationKind, editing, navigate_location_object_with_source_element,
+    navigate_location_to_anchor_fragment,
     selection_value_for_window,
 };
 use crate::dom::{
@@ -1647,6 +1648,7 @@ fn anchor_click_default_action(
         return None;
     }
     if (target_name.is_none() || special_target == Some(SpecialBrowsingContextTarget::Current))
+        && runtime.host_document().url().fragment().is_none()
         && runtime.host_document().url().as_str() == resolved
     {
         let global = scope.get_current_context().global(scope);
@@ -1687,13 +1689,7 @@ fn anchor_click_default_action(
             .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
         {
             let source_element = node_wrapper_from_handle(scope, handle);
-            navigate_location_object_with_source_element(
-                scope,
-                location,
-                LocationNavigationKind::Assign,
-                Some(resolved),
-                source_element,
-            );
+            navigate_location_to_anchor_fragment(scope, location, resolved, source_element);
         }
         return None;
     }
@@ -1882,7 +1878,7 @@ fn navigation_owner_window_for_handle<'s>(
     runtime.existing_child_browsing_context_window_wrapper(scope, child_handle)
 }
 
-fn same_document_fragment_target(current: &url::Url, target: &url::Url) -> bool {
+pub(super) fn same_document_fragment_target(current: &url::Url, target: &url::Url) -> bool {
     let mut current_without_fragment = current.clone();
     current_without_fragment.set_fragment(None);
     let mut target_without_fragment = target.clone();

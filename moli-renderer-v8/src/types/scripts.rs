@@ -453,7 +453,63 @@ pub(super) struct LoadedChildDocument {
     pub(super) content_type: Option<String>,
     pub(super) character_set: String,
     pub(super) markup: String,
+    /// 响应头 `X-Frame-Options` 对嵌入方的要求；有 `frame-ancestors` 时不生效。
+    pub(super) frame_options: FrameOptions,
     pub(super) document_network: Option<crate::protocol_types::ChildFrameDocumentNetworkSnapshot>,
+}
+
+/// `X-Frame-Options` 的判定结果。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum FrameOptions {
+    #[default]
+    Allow,
+    SameOrigin,
+    Deny,
+}
+
+impl FrameOptions {
+    /// 按“取值、解码、拆分”算法解析响应头。多个不同的值里只要有一个有效就视为冲突并拒绝；
+    /// 单个无效值（含 `ALLOWALL`、`ALLOW-FROM`）放行。
+    pub(super) fn from_response_headers(headers: &[(String, Vec<u8>)]) -> Self {
+        let values = headers
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("x-frame-options"))
+            .flat_map(|(_, value)| {
+                String::from_utf8_lossy(value)
+                    .split(',')
+                    .map(|token| {
+                        token
+                            .trim_matches([' ', '\t', '\r', '\n'])
+                            .to_ascii_lowercase()
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+        let conflict = values.len() > 1
+            && values
+                .iter()
+                .any(|value| matches!(value.as_str(), "deny" | "allowall" | "sameorigin"));
+        if conflict || (values.len() == 1 && values.contains("deny")) {
+            Self::Deny
+        } else if values.len() == 1 && values.contains("sameorigin") {
+            Self::SameOrigin
+        } else {
+            Self::Allow
+        }
+    }
+
+    /// 所有祖先框架的来源是否满足要求；`None` 表示不透明来源。
+    pub(super) fn allows(self, url: &Url, ancestor_origins: &[Option<Url>]) -> bool {
+        match self {
+            Self::Allow => true,
+            Self::Deny => false,
+            Self::SameOrigin => ancestor_origins.iter().all(|ancestor| {
+                ancestor
+                    .as_ref()
+                    .is_some_and(|ancestor| ancestor.origin() == url.origin())
+            }),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -661,4 +717,47 @@ pub(super) enum ModuleGraphFetchOrdering {
     DclCritical,
     Runtime,
     BackgroundPreload,
+}
+
+#[cfg(test)]
+mod frame_options_tests {
+    use super::*;
+
+    fn parse(values: &[&str]) -> FrameOptions {
+        let headers = values
+            .iter()
+            .map(|value| ("X-Frame-Options".to_owned(), value.as_bytes().to_vec()))
+            .collect::<Vec<_>>();
+        FrameOptions::from_response_headers(&headers)
+    }
+
+    #[test]
+    fn frame_options_follow_get_decode_and_split() {
+        use FrameOptions::{Allow, Deny, SameOrigin};
+        for (values, expected) in [
+            (vec![], Allow),
+            (vec!["deny"], Deny),
+            (vec![" SAMEORIGIN "], SameOrigin),
+            (vec!["SAMEORIGIN", "sameOrigin"], SameOrigin),
+            (vec!["SAMEORIGIN, DENY"], Deny),
+            (vec!["SAMEORIGIN", "INVALID"], Deny),
+            (vec!["ALLOWALL", "INVALID"], Deny),
+            (vec!["ALLOWALL"], Allow),
+            (vec!["ALLOW-FROM https://a.test/"], Allow),
+            (vec!["INVALID", ""], Allow),
+            (vec!["\u{b}DENY"], Allow),
+        ] {
+            assert_eq!(parse(&values), expected, "{values:?}");
+        }
+    }
+
+    #[test]
+    fn same_origin_requires_every_ancestor_to_match() {
+        let url = Url::parse("https://a.test/x").unwrap();
+        let same = Some(Url::parse("https://a.test").unwrap());
+        let other = Some(Url::parse("https://b.test").unwrap());
+        assert!(FrameOptions::SameOrigin.allows(&url, &[same.clone(), same.clone()]));
+        assert!(!FrameOptions::SameOrigin.allows(&url, &[same.clone(), other]));
+        assert!(!FrameOptions::SameOrigin.allows(&url, &[same, None]));
+    }
 }

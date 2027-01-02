@@ -58,6 +58,7 @@ impl JsContextHost {
                     policy_container.response_content_security_policies.clone();
             }
             let loaded = LoadedChildDocument {
+                frame_options: Default::default(),
                 final_url: snapshot.url,
                 policy_container,
                 content_type: snapshot.content_type,
@@ -145,6 +146,7 @@ impl JsContextHost {
                 );
                 Ok(PopupDocumentLoadOutcome::Loaded(Box::new(
                     LoadedChildDocument {
+                        frame_options: Default::default(),
                         final_url: head.final_url,
                         policy_container,
                         content_type,

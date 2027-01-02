@@ -115,6 +115,14 @@ impl ChildBrowsingContextSnapshot {
         self
     }
 
+    /// 导航失败后显示的错误页：来源不透明，父页拿不到 `contentDocument`，但照常触发 `load`。
+    pub(crate) fn navigation_error_page() -> Self {
+        Self::html(
+            Url::parse("chrome-error://chromewebdata/").expect("static error URL should parse"),
+            "<!DOCTYPE html><html><head></head><body></body></html>".to_owned(),
+        )
+    }
+
     pub(crate) fn with_policy_container(
         mut self,
         policy_container: DocumentPolicyContainer,

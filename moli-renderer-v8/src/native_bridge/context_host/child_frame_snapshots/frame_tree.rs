@@ -6,7 +6,7 @@ pub(in crate::native_bridge::context_host::child_frame_snapshots) fn child_brows
     bootstrap: &ChildBrowsingContextBootstrap,
     url: &Url,
 ) -> bool {
-    bootstrap.security_origin_inherited() || moli_url::is_about_blank(url)
+    bootstrap.security_origin_inherited() || url.scheme() == "about"
 }
 
 impl JsContextHost {
