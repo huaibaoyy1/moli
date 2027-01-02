@@ -14,6 +14,8 @@ function prepare(src){
   if(!fs.existsSync(path.join(src,'.git'))){fs.mkdirSync(src,{recursive:true});git('init','-q');git('remote','add','origin','https://github.com/web-platform-tests/wpt.git')}
   let head='';try{head=git('rev-parse','HEAD')}catch{}
   if(head!==S.wpt){git('fetch','-q','--depth','1','origin',S.wpt);git('checkout','-q','-f','FETCH_HEAD')}
+  // 精简检出会缺文件，用例取不到就失败，容易误当成 Moli 的问题。
+  try{if(git('config','--get','core.sparseCheckout')==='true')console.log('注意：本地 WPT 是精简检出，只有这些目录：'+git('sparse-checkout','list').split('\n').join(' '))}catch{}
   fs.copyFileSync(path.join(__dirname,'report.js'),path.join(src,'resources/testharnessreport.js'));
 }
 /** 从 Chrome 结果汇总得到用例清单，按 scope.json 分出要测与不测的。 */
