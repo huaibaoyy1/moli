@@ -37,6 +37,8 @@
 | `credentialless` 仍发 cookie；`crossOriginIsolated` 的父子关系 | 少见 |
 | `data:` 页面没写编码时 Chrome 按 `windows-1252` 解码，Moli 按 UTF-8 | 少见 |
 | 响应头里带控制字符时 Moli 整页载入失败 | 网络层拒收，正常网站不会发 |
+| `srcdoc`、同源网址的 iframe 插入后立刻读 `contentWindow.chrome.app`：Chrome 没有，Moli 有 | 新发现，**待用户决定** |
+| Trusted Types 与 `eval`（`ttev.cjs`，3556 项差 243）：CSP 只写 `'trusted-types-eval'` 时普通字符串 `eval` 应被拦，Moli 放行；`default` 的 `createScript` 抛错时应统一为 `EvalError`；同时禁 `eval` 时报错文字不同；`setTimeout` 字符串的报错少一段文字 | 修复前就有，**待用户决定** |
 | 父页要求 Trusted Types 而子页没要求时，Chrome 仍会调用子页的默认策略 | 不影响是否拦截 |
 | 弹窗是简化窗口；没有点击时弹窗、自动播放、`AudioContext` 放行 | 不属于 iframe |
 | 沙箱里 `<a download>` 未拦；`about:xyz`、`ABOUT:BLANK`、`about:blank?参数`；历史后退时的策略；违规事件的个别时机 | 少见 |
