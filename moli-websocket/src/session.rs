@@ -100,6 +100,9 @@ pub(super) async fn run_open_session(
         {
             let mut writer = writer.take().expect("writer is idle when nothing is sending");
             sending = Some(Box::pin(async move {
+                // A socket that never blocks would otherwise starve reads until the
+                // whole backlog is written, delaying a peer Close or Ping.
+                tokio::task::yield_now().await;
                 let result = writer.send(frame).await.map(|()| next_flight);
                 (writer, result)
             }));
