@@ -142,7 +142,7 @@ impl JsContextHost {
     ) -> Option<crate::page_task_queue::RendererPageMiscPlatformApiSender> {
         self.page_task_capabilities
             .get()
-            .map(|capabilities| capabilities.misc_platform_api())
+            .map(|capabilities| capabilities.misc_platform_api().clone())
     }
 
     pub(crate) fn page_misc_platform_api_sender(
