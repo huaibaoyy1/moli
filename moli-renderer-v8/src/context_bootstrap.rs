@@ -39,6 +39,7 @@ mod file_api;
 mod form_data_runtime;
 mod geometry_runtime;
 mod history_mutation;
+pub(crate) use history_mutation::replace_url_after_document_open;
 mod history_runtime;
 pub(crate) mod huaibao;
 mod time_ranges;

@@ -23,7 +23,8 @@ use super::navigation_result::{
 };
 use super::navigation_serialize::sync_child_navigation_entry_seed_from_owner;
 use super::navigation_window::{
-    runtime_window_is_global, window_location_for_holder, window_navigation_for_holder,
+    runtime_window_is_global, window_history_for_holder, window_location_for_holder,
+    window_navigation_for_holder,
 };
 use super::*;
 use crate::structured_clone::{deserialize_history_state, serialize_history_state};
@@ -329,6 +330,51 @@ fn mutate_history_object<'s>(
     {
         let _ = unsafe { &mut *host_ptr }.set_dom_document_url_for_handle(document_handle, url);
     }
+}
+
+/// `document.open()` 之后把子框架 `owner` 的当前地址换成调用方文档的地址；不派发导航事件。
+pub(crate) fn replace_url_after_document_open<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    owner: v8::Local<'s, v8::Object>,
+    url: &url::Url,
+) {
+    let Some(context) = owner.get_creation_context(scope) else {
+        return;
+    };
+    let scope = &mut v8::ContextScope::new(scope, context);
+    let (Some(history), Some(location)) = (
+        window_history_for_holder(scope, owner),
+        window_location_for_holder(scope, owner),
+    ) else {
+        return;
+    };
+    let previous = navigation_current_entry(scope, owner);
+    let index = navigation_current_entry_index(scope, owner).unwrap_or(0);
+    let key = previous
+        .and_then(|entry| navigation_entry_key_value(scope, entry))
+        .unwrap_or_else(|| new_navigation_entry_key().as_str().to_owned());
+    let entry = create_navigation_entry(
+        scope,
+        owner,
+        url.as_str(),
+        None,
+        index,
+        &new_navigation_entry_id(),
+        &key,
+    );
+    if let Some(previous) = previous {
+        copy_navigation_entry_document_id(scope, previous, entry);
+    }
+    replace_history_entry(scope, history, entry);
+    sync_location_object(scope, location, url.as_str());
+    sync_navigation_current_entry_from_history_entry(scope, owner, entry);
+    super::session_history::commit(
+        scope,
+        owner,
+        entry,
+        moli_page_types::SessionHistoryCommit::Replace,
+    );
+    sync_child_navigation_entry_seed_from_owner(scope, owner);
 }
 
 fn resolve_history_state_url(base_href: &str, target: &str) -> Option<url::Url> {

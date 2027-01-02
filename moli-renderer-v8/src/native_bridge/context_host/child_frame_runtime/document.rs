@@ -545,12 +545,33 @@ fn begin_child_document_stream_replacement<'s>(
 ) -> Option<v8::Local<'s, v8::Context>> {
     let host_ptr = context_host_ptr_from_global_bridge(scope)?;
     let document_handle = child_document_native_handle_for_runtime(scope, host_ptr, document)?;
-    JsContextHost::begin_child_document_stream_replacement(
+    let context = JsContextHost::begin_child_document_stream_replacement(
         scope,
         host_ptr,
         child_handle,
         document_handle,
-    )
+    )?;
+    // 别的文档调用时，被打开的文档改用调用方的地址（去掉锚点）；自己打开自己则不变。
+    let host = unsafe { &*host_ptr };
+    let caller = match host.entered_owner_dispatch_scope(scope) {
+        crate::native_bridge::OwnerDispatchScope::Top => Some(host.document_handle()),
+        crate::native_bridge::OwnerDispatchScope::Child(handle) => {
+            host.child_browsing_context_document_handle(handle)
+        }
+        crate::native_bridge::OwnerDispatchScope::LightweightPopup(popup) => {
+            host.lightweight_popup_document_handle(popup)
+        }
+    };
+    if let Some(caller) = caller.filter(|caller| *caller != document_handle)
+        && let Some(window) = host.existing_child_browsing_context_window_wrapper(scope, child_handle)
+    {
+        let mut url = host.document_url_for_handle(caller);
+        url.set_fragment(None);
+        if url != host.document_url_for_handle(document_handle) {
+            crate::context_bootstrap::replace_url_after_document_open(scope, window, &url);
+        }
+    }
+    Some(context)
 }
 
 impl JsContextHost {
