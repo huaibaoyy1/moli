@@ -30,14 +30,15 @@ pub(in crate::native_bridge::context_host) use snapshots::child_document_content
 
 fn configure_child_document_navigation_request(
     request: moli_fetch::Request,
-    initiator_url: &Url,
+    initiator: &crate::runtime::RendererNavigationInitiator,
     browser_context: &moli_cookie_jar::BrowserCookieFacadeContext,
 ) -> moli_fetch::Request {
     request
         .with_browser_site_context(browser_context.clone())
         .with_subframe_navigation_cookie_context()
-        .with_initiator_url(initiator_url)
-        .with_request_origin(moli_url::WebOrigin::from_url(initiator_url))
+        .with_initiator_url(initiator.url())
+        .with_request_origin(initiator.origin())
+        .with_navigation_referrer_policy(Some(initiator.referrer_policy().to_owned()))
 }
 
 #[derive(Debug, Clone)]
@@ -51,7 +52,9 @@ pub(super) struct PendingChildDocumentNavigation {
         Option<crate::service_worker_runtime::ServiceWorkerClientId>,
     /// iframe 的 `csp` 属性要求，随请求发给服务器并在响应到达后校验。
     pub(super) required_csp: Option<String>,
-    pub(super) initiator_origin: moli_url::WebOrigin,
+    pub(super) navigation_initiator: crate::runtime::RendererNavigationInitiator,
+    /// 框架元素所在文档的来源，用来核对响应的 `Allow-CSP-From`。
+    pub(super) embedder_origin: moli_url::WebOrigin,
     pub(super) document_credentialless: bool,
     pub(super) credentialless_storage_nonce: Option<OpaqueOriginNonce>,
     pub(super) frame_owner_resource_timing: Option<PendingFrameOwnerResourceTiming>,

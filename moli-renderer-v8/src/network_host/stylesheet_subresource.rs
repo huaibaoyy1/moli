@@ -188,12 +188,10 @@ pub(crate) fn start_stylesheet_subresource_fetch(
     let referrer_url = web_font
         .as_ref()
         .and_then(|font| font.stylesheet_url())
-        .filter(|url| **url != base_url)
-        .unwrap_or(&document_url);
-    let request = Request::new("GET", request_url.as_str(), None, Vec::new())
+        .filter(|url| **url != base_url);
+    let mut request = Request::new("GET", request_url.as_str(), None, Vec::new())
         .map_err(|error| error.to_string())?
         .with_initiator_url(&document_url)
-        .with_referrer_url(referrer_url)
         .with_request_origin(request_origin.clone())
         .with_resource_type(request_resource_type)
         .with_page_network_policy()
@@ -203,6 +201,9 @@ pub(crate) fn start_stylesheet_subresource_fetch(
         .with_redirect_mode(RequestRedirectMode::Follow)
         .with_browser_request_metadata(metadata)
         .with_subframe_context(frame_id.is_some());
+    if let Some(url) = referrer_url {
+        request = request.with_referrer_url(url);
+    }
     let cancel_handle = FetchCancelHandle::new();
     let Some(internal_id) = host.record_async_stylesheet_subresource_fetch(
         v8::Global::new(scope, scope.get_current_context()),

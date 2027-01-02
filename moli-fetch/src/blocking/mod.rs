@@ -853,7 +853,7 @@ mod tests {
     }
 
     #[test]
-    fn opaque_request_origin_is_cross_origin_without_hiding_referrer_url() {
+    fn opaque_request_origin_is_cross_origin_and_sends_only_explicit_referrers() {
         let config = FetchConfig::default();
         let request_url = url("https://app.test/data");
         let request = Request::new("GET", request_url.as_str(), None, Vec::new())
@@ -869,9 +869,13 @@ mod tests {
             header_value(&headers, "sec-fetch-site").as_deref(),
             Some("cross-site")
         );
+        // Chrome 实测：沙箱、`data:` 页面自己发的请求不带来源，样式表与模块仍带自己的地址。
+        assert_eq!(header_value(&headers, "referer"), None);
+        let request = request.with_referrer_url(&url("https://app.test/style.css"));
+        let headers = outgoing_request_headers_for_url(&config, &request, &request_url, None);
         assert_eq!(
             header_value(&headers, "referer").as_deref(),
-            Some("https://app.test/sandboxed-frame")
+            Some("https://app.test/style.css")
         );
     }
 

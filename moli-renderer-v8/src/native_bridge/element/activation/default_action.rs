@@ -2099,6 +2099,7 @@ pub(in crate::native_bridge) fn navigate_form_target_browsing_context(
             let navigated =
                 runtime.navigate_child_browsing_context_to_url(scope, child_handle, resolved_url);
             if navigated {
+                runtime.record_element_navigation_initiator(form_handle, child_handle);
                 crate::context_bootstrap::web_mcp::bind_child_navigation(
                     runtime,
                     form_handle,

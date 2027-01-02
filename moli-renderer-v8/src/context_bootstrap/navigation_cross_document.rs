@@ -117,6 +117,7 @@ pub(super) fn handle_navigation_navigate_cross_document<'s>(
         next_url.as_str(),
         entry_seed,
     );
+    host.record_script_navigation_initiator(scope, child_handle);
     host.sync_existing_child_browsing_context_window_state(scope, child_handle);
     navigation_signal
         .map(|(navigation, signal)| {

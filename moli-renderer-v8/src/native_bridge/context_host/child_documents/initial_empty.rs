@@ -41,7 +41,7 @@ impl JsContextHost {
         self.inherit_parent_content_security_policy(handle, &mut policy_container);
         policy_container.permissions_policy = self.initial_empty_permissions_policy(handle);
         policy_container.document_referrer =
-            self.document_url_for_child_context(handle).to_string();
+            self.embedder_navigation_initiator(handle).outgoing_referrer();
         policy_container
     }
 

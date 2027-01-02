@@ -112,11 +112,11 @@ impl JsContextHost {
             .document_resource_loader_for_dispatch_scope(dispatch_scope)?
             .request_client()
             .clone();
-        let initiator_url = self.document_url_for_child_context(owner_node);
+        let initiator = self.embedder_navigation_initiator(owner_node);
         let browser_context = self.host_document().cookie_browser_context();
         let request = configure_child_document_navigation_request(
             Request::new("GET", url.as_str(), None, Vec::new()).ok()?,
-            &initiator_url,
+            &initiator,
             &browser_context,
         )
         .with_page_network_policy();

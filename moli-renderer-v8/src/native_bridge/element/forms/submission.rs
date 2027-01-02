@@ -718,7 +718,9 @@ pub(in crate::native_bridge) fn submit_form_default_action(
                         None,
                     );
                     if let Some(target_handle) = navigated {
-                        unsafe { &mut *runtime_ptr }.mark_pending_form_submission_child_navigation(
+                        let runtime = unsafe { &mut *runtime_ptr };
+                        runtime.record_element_navigation_initiator(form_handle, target_handle);
+                        runtime.mark_pending_form_submission_child_navigation(
                             form_handle,
                             target_handle,
                         );
@@ -759,7 +761,9 @@ pub(in crate::native_bridge) fn submit_form_default_action(
                         },
                     );
                     if let Some(target_handle) = navigated {
-                        unsafe { &mut *runtime_ptr }.mark_pending_form_submission_child_navigation(
+                        let runtime = unsafe { &mut *runtime_ptr };
+                        runtime.record_element_navigation_initiator(form_handle, target_handle);
+                        runtime.mark_pending_form_submission_child_navigation(
                             form_handle,
                             target_handle,
                         );
@@ -1098,6 +1102,7 @@ fn submit_post_form_to_child_browsing_context(
         },
     );
     if navigated {
+        runtime.record_element_navigation_initiator(form_handle, child_handle);
         crate::context_bootstrap::web_mcp::bind_child_navigation(
             runtime,
             form_handle,

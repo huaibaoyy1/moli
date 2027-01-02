@@ -712,6 +712,7 @@ fn cross_origin_location_replace_callback<'s>(
         target.as_str(),
         true,
     );
+    host.record_script_navigation_initiator(scope, handle);
 }
 
 fn child_handle_from_object<'s>(

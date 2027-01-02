@@ -390,10 +390,17 @@ impl JsContextHost {
                     .expect("synthetic child Document must capture its parent authority"),
             ),
         };
+        // `srcdoc` 里的样式表等请求以父文档地址为来源。
+        let document_url = self.document_url_for_handle(document_handle);
+        let referrer_source_url = if document_url.as_str() == "about:srcdoc" {
+            self.embedder_navigation_initiator(handle).url().clone()
+        } else {
+            document_url
+        };
         self.register_committed_document_resource_loader(
             crate::network::context::DocumentFetchContext::new(
                 crate::native_bridge::WindowDocumentOwner::Frame(current_owner),
-                self.document_url_for_handle(document_handle),
+                referrer_source_url,
                 self.document_base_url_for_handle(document_handle),
                 resource_context_origin,
             ),

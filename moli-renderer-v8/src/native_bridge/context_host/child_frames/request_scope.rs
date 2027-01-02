@@ -255,6 +255,11 @@ impl JsContextHost {
         &self,
         handle: DomHandle,
     ) -> Option<Url> {
+        if let Some(url) = self.document_referrer_source_url_for_dispatch_scope(
+            super::super::OwnerDispatchScope::Child(handle),
+        ) {
+            return Some(url);
+        }
         let owner = self
             .frame_owner_store
             .current_child_owner_snapshot(handle)?;

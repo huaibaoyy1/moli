@@ -45,6 +45,32 @@ impl RendererNavigationInitiator {
         moli_url::WebOrigin::from_serialized(&self.data.origin)
     }
 
+    pub(crate) fn referrer_policy(&self) -> &str {
+        &self.data.referrer_policy
+    }
+
+    /// 从 `requested` 出发、最终落在 `destination` 的导航给新文档的来源地址。
+    ///
+    /// 途经别的来源时地址已被裁成只剩来源，之后跳回同源也不会恢复。
+    pub(crate) fn document_referrer_after_redirect(
+        &self,
+        requested: &url::Url,
+        destination: &url::Url,
+    ) -> String {
+        let referrer = self.document_referrer(requested);
+        url::Url::parse(&referrer)
+            .ok()
+            .and_then(|referrer| {
+                moli_fetch::referrer_value(
+                    &referrer,
+                    destination,
+                    Some(&self.data.referrer_policy),
+                    None,
+                )
+            })
+            .unwrap_or_default()
+    }
+
     pub fn request_metadata(&self) -> moli_fetch::SubresourceRequestMetadata {
         moli_fetch::SubresourceRequestMetadata {
             referrer_policy: Some(self.data.referrer_policy.clone()),

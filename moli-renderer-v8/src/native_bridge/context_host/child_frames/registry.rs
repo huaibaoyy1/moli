@@ -357,7 +357,6 @@ impl JsContextHost {
                 if is_new || attribute_bootstrap_changed || frame_identity_changed {
                     self.note_child_frame_load_started_for_parent(handle);
                 }
-                let creator_document_url = self.document_url_for_child_context(handle);
                 let refresh_policy_source = if is_new {
                     initial_empty_policy_container.as_ref()
                 } else if attribute_bootstrap_changed {
@@ -367,29 +366,14 @@ impl JsContextHost {
                 } else {
                     existing_document_policy.as_ref()
                 };
-                // The internal initial empty Document starts with the creator
-                // URL. A later explicit about:blank navigation must run that
-                // URL through Referrer Policy even though it sends no request.
-                let document_referrer = if !is_new
-                    && attribute_bootstrap_changed
-                    && let ChildBrowsingContextBootstrap::Url(target) = &attribute_bootstrap
-                    && target.as_str() == "about:blank"
-                {
-                    let creator_policy =
-                        self.initial_child_about_blank_policy_container_from_parent(handle);
-                    moli_fetch::referrer_value(
-                        &creator_document_url,
-                        target,
-                        None,
-                        creator_policy.referrer_policy.as_deref(),
-                    )
-                    .unwrap_or_default()
-                } else if attribute_bootstrap_changed || is_new {
-                    creator_document_url.to_string()
+                // 换文档时由提交导航的一方写入新来源，这里只给初始空白文档赋值。
+                let document_referrer = if is_new {
+                    self.embedder_navigation_initiator(handle).outgoing_referrer()
                 } else {
-                    refresh_policy_source
+                    existing_document_policy
+                        .as_ref()
                         .map(|policy| policy.document_referrer.clone())
-                        .unwrap_or_else(|| creator_document_url.to_string())
+                        .unwrap_or_default()
                 };
                 let document_policy_container = ChildDocumentPolicyContainer {
                     document_referrer,
@@ -465,6 +449,10 @@ impl JsContextHost {
                     handle,
                     ChildBrowsingContextEntry {
                         ancestor_origins: existing.as_ref().map(|entry| entry.ancestor_origins.clone()).unwrap_or_else(super::super::ancestor_origins::AncestorOriginList::empty),
+                        pending_navigation_initiator: existing
+                            .as_ref()
+                            .filter(|_| !attribute_bootstrap_changed)
+                            .and_then(|entry| entry.pending_navigation_initiator.clone()),
                         pending_ancestor_origins: ancestor_origin_source,
                         page_clock,
                         frame_id,

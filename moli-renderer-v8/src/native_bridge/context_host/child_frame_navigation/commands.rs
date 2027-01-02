@@ -31,7 +31,9 @@ impl JsContextHost {
             }
         }
         self.sync_existing_child_browsing_context_runtime_surface_from_seed(scope, handle);
-        self.queue_child_browsing_context_navigation_to_url(handle, &url)
+        let queued = self.queue_child_browsing_context_navigation_to_url(handle, &url);
+        self.record_script_navigation_initiator(scope, handle);
+        queued
     }
 
     pub(crate) fn navigate_child_browsing_context_with_request(
@@ -52,7 +54,9 @@ impl JsContextHost {
             }
         }
         self.sync_existing_child_browsing_context_runtime_surface_from_seed(scope, handle);
-        self.queue_child_browsing_context_navigation_request(handle, request)
+        let queued = self.queue_child_browsing_context_navigation_request(handle, request);
+        self.record_script_navigation_initiator(scope, handle);
+        queued
     }
 
     pub(crate) fn queue_child_browsing_context_navigation_from_existing_seed(

@@ -61,6 +61,8 @@ pub(super) struct ChildBrowsingContextEntry {
     page_clock: moli_time::PageClock,
     pending_document_load_id: Option<u64>,
     pub(super) ancestor_origins: std::sync::Arc<super::ancestor_origins::AncestorOriginList>,
+    /// 正在排队的导航由谁发起；没有时按框架元素所在文档发起处理。
+    pub(super) pending_navigation_initiator: Option<crate::runtime::RendererNavigationInitiator>,
     pub(super) pending_ancestor_origins: Option<super::ancestor_origins::AncestorOriginSource>,
     classic_script_document_state: classic_scripts::ChildClassicScriptDocumentState,
     document_domain_override: Option<String>,
@@ -257,6 +259,10 @@ impl ChildBrowsingContextEntry {
 
     pub(super) fn document_referrer(&self) -> &str {
         self.document_policy_container.document_referrer.as_str()
+    }
+
+    pub(super) fn set_document_referrer(&mut self, referrer: String) {
+        self.document_policy_container.document_referrer = referrer;
     }
 
     pub(super) fn document_referrer_policy(&self) -> Option<&str> {
@@ -1005,12 +1011,14 @@ impl ChildBrowsingContextEntry {
         reflects_window_state: bool,
     ) {
         self.pending_attribute_bootstrap_commit = false;
+        self.pending_navigation_initiator = None;
         self.pending_live_navigation = Some(bootstrap);
         self.pending_live_navigation_reflects_window_state = reflects_window_state;
     }
 
     pub(super) fn clear_pending_navigation(&mut self) {
         self.pending_ancestor_origins = None;
+        self.pending_navigation_initiator = None;
         self.pending_attribute_bootstrap_commit = false;
         self.pending_live_navigation = None;
         self.pending_live_navigation_reflects_window_state = false;

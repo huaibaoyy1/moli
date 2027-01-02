@@ -603,11 +603,11 @@ pub(super) fn navigate_hyperlink_source_browsing_context(
             ) {
                 return true;
             }
-            unsafe { &mut *runtime_ptr }.navigate_child_browsing_context_to_url(
-                scope,
-                handle,
-                resolved_url,
-            )
+            let runtime = unsafe { &mut *runtime_ptr };
+            let navigated =
+                runtime.navigate_child_browsing_context_to_url(scope, handle, resolved_url);
+            runtime.record_element_navigation_initiator(source_handle, handle);
+            navigated
         }
         crate::native_bridge::OwnerDispatchScope::LightweightPopup(popup_id) => {
             let Some(source_window) =
@@ -848,7 +848,15 @@ pub(in crate::native_bridge) fn navigate_named_iframe_target_from_document<'s>(
     {
         return true;
     }
-    runtime.navigate_child_browsing_context_to_url(scope, target_iframe, resolved_url)
+    let navigated =
+        runtime.navigate_child_browsing_context_to_url(scope, target_iframe, resolved_url);
+    if let Some(element) = source_element
+        && let Ok((_, element)) =
+            crate::native_bridge::node_runtime_and_handle_from_object(scope, element)
+    {
+        runtime.record_element_navigation_initiator(element, target_iframe);
+    }
+    navigated
 }
 
 pub(in crate::native_bridge) fn queue_deferred_named_iframe_target_navigation_from_document<'s>(

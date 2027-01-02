@@ -45,6 +45,8 @@ pub struct Request {
     pub browser_request_metadata: Option<BrowserRequestMetadata>,
     browser_navigation_kind: BrowserNavigationRequestKind,
     infer_referrer_from_initiator: bool,
+    /// `Referer` 来源由 [`Self::with_referrer_url`] 指定（样式表、模块），不随发起环境的来源变化。
+    explicit_referrer: bool,
     /// 导航请求的来源策略（发起文档策略容器中的值）；仅在没有子资源元数据时用于计算 `Referer`，
     /// 避免为导航挂子资源元数据而改变加载优先级。
     navigation_referrer_policy: Option<String>,
@@ -463,6 +465,7 @@ impl Request {
             browser_request_metadata: None,
             browser_navigation_kind: BrowserNavigationRequestKind::Navigate,
             infer_referrer_from_initiator: true,
+            explicit_referrer: false,
             navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
@@ -504,6 +507,7 @@ impl Request {
             browser_request_metadata: None,
             browser_navigation_kind: BrowserNavigationRequestKind::Navigate,
             infer_referrer_from_initiator: true,
+            explicit_referrer: false,
             navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
@@ -578,6 +582,7 @@ impl Request {
             browser_request_metadata: None,
             browser_navigation_kind: BrowserNavigationRequestKind::Navigate,
             infer_referrer_from_initiator: true,
+            explicit_referrer: false,
             navigation_referrer_policy: None,
             context: RequestContext::Http,
             use_page_network_policy: false,
@@ -757,6 +762,8 @@ impl Request {
 
     pub fn infers_referrer_from_initiator(&self) -> bool {
         self.infer_referrer_from_initiator
+            && (self.explicit_referrer
+                || !self.request_origin().is_some_and(WebOrigin::is_opaque))
     }
 
     /// 标记请求是否由 Worker 全局（含 AudioWorklet）发出，决定 Client Hints、`Origin` 位置与 `Priority`。
@@ -1172,7 +1179,11 @@ impl Request {
     }
 
     /// 只替换 `Referer` 的来源地址，不改动 Cookie 站点判定；须在 `with_initiator_url` 之后调用。
-    pub fn with_referrer_url(mut self, referrer_url: &Url) -> Self { self.cookie_context.initiator_url = Some(referrer_url.clone()); self }
+    pub fn with_referrer_url(mut self, referrer_url: &Url) -> Self {
+        self.cookie_context.initiator_url = Some(referrer_url.clone());
+        self.explicit_referrer = true;
+        self
+    }
 
     pub fn with_site_for_cookies_url(mut self, site_for_cookies_url: &Url) -> Self {
         self.cookie_context = self

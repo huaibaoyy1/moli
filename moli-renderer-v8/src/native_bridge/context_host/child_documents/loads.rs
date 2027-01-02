@@ -113,6 +113,7 @@ impl JsContextHost {
         bootstrap: ChildBrowsingContextBootstrap,
         navigation_load: crate::frame_owner_model::FrameDocumentNavigationLoadBinding,
         initiator: ChildDocumentNavigationInitiator,
+        navigation_initiator: crate::runtime::RendererNavigationInitiator,
     ) -> Option<u64> {
         let target_url = Self::child_browsing_context_bootstrap_url(&bootstrap)?;
         let initiating_loader = self.document_resource_loader_for_owner(navigation_load.owner())?;
@@ -176,7 +177,6 @@ impl JsContextHost {
             .and_then(|entry| entry.pending_service_worker_client_id());
         let frame_owner_resource_timing =
             self.pending_frame_owner_resource_timing(handle, &target_url, initiator);
-        let initiator_url = self.document_url_for_child_context(handle);
         let browser_context = self.host_document().cookie_browser_context();
         let required_csp = self.child_navigation_required_csp(handle);
         let ancestor_origins = self.child_browsing_contexts.get(&handle)
@@ -194,7 +194,8 @@ impl JsContextHost {
                 resource_loader: resource_loader.clone(),
                 reserved_service_worker_client_id: service_worker_client_id,
                 required_csp: required_csp.clone(),
-                initiator_origin: moli_url::WebOrigin::from_url(&initiator_url),
+                navigation_initiator: navigation_initiator.clone(),
+                embedder_origin: self.embedder_navigation_initiator(handle).origin(),
                 document_credentialless,
                 credentialless_storage_nonce,
                 frame_owner_resource_timing,
@@ -211,7 +212,7 @@ impl JsContextHost {
                     child_document_load_request(bootstrap).ok_or_else(|| {
                         "unsupported child document navigation bootstrap".to_owned()
                     })?,
-                    &initiator_url,
+                    &navigation_initiator,
                     &browser_context,
                 )
                 .with_page_network_policy()
@@ -497,7 +498,7 @@ impl JsContextHost {
                         loaded.final_url
                     ))
                 } else if let Some(required) = pending.required_csp.as_deref()
-                    && !loaded.accept_required_csp(required, &pending.initiator_origin)
+                    && !loaded.accept_required_csp(required, &pending.embedder_origin)
                 {
                     Err(format!(
                         "child document response did not accept the required CSP `{required}` for `{}`",
@@ -646,6 +647,11 @@ impl JsContextHost {
                     sandbox,
                     document_credentialless,
                     credentialless_storage_nonce,
+                );
+                entry.set_document_referrer(
+                    pending
+                        .navigation_initiator
+                        .document_referrer_after_redirect(&pending.target_url, &final_url),
                 );
                 entry.pending_ancestor_origins = Some(pending.ancestor_origins.clone());
                 let resource_was_cached = loaded

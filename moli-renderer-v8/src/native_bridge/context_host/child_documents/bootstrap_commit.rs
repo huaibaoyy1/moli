@@ -18,6 +18,12 @@ impl JsContextHost {
         if !self.child_browsing_contexts.contains_key(&handle) {
             return None;
         }
+        let navigation_initiator = self
+            .child_browsing_contexts
+            .get_mut(&handle)
+            .and_then(|entry| entry.pending_navigation_initiator.take())
+            .filter(|_| initiator == ChildDocumentNavigationInitiator::BrowsingContext)
+            .unwrap_or_else(|| self.embedder_navigation_initiator(handle));
         if self.child_browsing_contexts.get(&handle).is_some_and(|entry| entry.pending_ancestor_origins.is_none()) {
             let source = self.capture_child_ancestor_origin_source(handle);
             self.child_browsing_contexts.get_mut(&handle)?.pending_ancestor_origins = Some(source);
@@ -104,7 +110,13 @@ impl JsContextHost {
 
         if requires_async_load {
             if self
-                .start_child_document_load(handle, bootstrap.clone(), navigation_load, initiator)
+                .start_child_document_load(
+                    handle,
+                    bootstrap.clone(),
+                    navigation_load,
+                    initiator,
+                    navigation_initiator,
+                )
                 .is_some()
             {
                 return Some(ChildDocumentCommitResult::pending());
@@ -190,6 +202,7 @@ impl JsContextHost {
                 .unwrap_or_default(),
         );
         {
+            let referrer = Self::local_document_referrer(&navigation_initiator, &bootstrap);
             let entry = self.child_browsing_contexts.get_mut(&handle)?;
             entry.set_document_permissions_policy(permissions_policy);
             entry.commit_new_child_document(
@@ -199,6 +212,7 @@ impl JsContextHost {
                 document_credentialless,
                 credentialless_storage_nonce,
             );
+            entry.set_document_referrer(referrer);
         }
 
         let result = if let Some(snapshot) = cached_snapshot {

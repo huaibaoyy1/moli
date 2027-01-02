@@ -680,6 +680,7 @@ fn navigate_location_object_with_source_element_and_child_navigate_event<'s>(
                     handle,
                     resolved.as_str(),
                 );
+                host.record_script_navigation_initiator(scope, handle);
             }
         }
         return;

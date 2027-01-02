@@ -415,7 +415,11 @@ impl JsContextHost {
             self.sync_existing_child_browsing_context_window_state(scope, handle);
             return None;
         }
+        let initiator = entry_snapshot.pending_navigation_initiator.clone();
         self.clear_child_browsing_context_pending_navigation(handle);
+        if let Some(entry) = self.child_browsing_contexts.get_mut(&handle) {
+            entry.pending_navigation_initiator = initiator;
+        }
         self.clear_pending_form_submission_child_target(handle);
         let commit_result = self.commit_child_document_bootstrap_or_start_load(
             scope,
@@ -707,6 +711,7 @@ impl JsContextHost {
                 document_credentialless,
                 credentialless_storage_nonce,
             );
+            entry.set_document_referrer(String::new());
             entry.pending_ancestor_origins = ancestor_origins;
         }
         let window_commit = self.plan_child_document_window_commit(

@@ -183,7 +183,12 @@ impl JsContextHost {
             .dom_host()
             .document_base_url_for_handle(document)
             .unwrap_or_else(|| context.base_url().clone());
-        Some(context.subresource_environment(base_url, frame_id))
+        let mut environment = context.subresource_environment(base_url, frame_id);
+        // 请求按发出时的地址带来源：`pushState` 后是新地址，`srcdoc` 用父文档地址。
+        if let Some(url) = self.document_referrer_source_url_for_dispatch_scope(dispatch_scope) {
+            environment.document_url = url;
+        }
+        Some(environment)
     }
 
     pub(crate) fn parent_document_resource_loader_for_child_context(
