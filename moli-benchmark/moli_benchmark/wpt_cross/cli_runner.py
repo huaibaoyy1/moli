@@ -204,7 +204,7 @@ def _moli_fixture_host_resolve_args(fixture_server: WptFixtureServer) -> list[st
     server's external IPv6 address so localhost is not treated as a trustworthy
     origin. WPT templates still contain origin-distinguishing hostnames such as
     alt.localhost and www.localhost; those names must stay in the URL for
-    browser-origin semantics, but libcurl needs to connect them back to the
+    browser-origin semantics, but the client needs to connect them back to the
     external fixture listener.
     """
 

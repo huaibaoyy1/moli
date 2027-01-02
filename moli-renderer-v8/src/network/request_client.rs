@@ -714,7 +714,7 @@ impl ResourceRequestClient {
             return response;
         }
         if request.auth_requires_buffered_transport() || (!request.follow_redirects && request.redirect_mode != moli_fetch::RequestRedirectMode::Manual) {
-            // Challenge-response schemes still need libcurl's buffered auth
+            // Challenge-response schemes still need the transport's buffered auth
             // retry behavior until the streaming collector models
             // intermediate authentication challenges explicitly.
             // 手动重定向在流式通道里直接返回 3xx 响应；走缓冲通道会绕过 HTTP 缓存，
@@ -1016,7 +1016,7 @@ impl ResourceRequestClient {
             return Ok(response?);
         }
         if request.auth_requires_buffered_transport() || !request.follow_redirects {
-            // Digest auth retries are still completed inside libcurl on the
+            // Digest auth retries are still completed inside the transport on the
             // buffered path. Keep auth requests there until the streaming
             // collector can distinguish intermediate auth challenges from
             // final responses. Manual redirect callers also need buffered

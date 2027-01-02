@@ -540,7 +540,7 @@ pub struct CommonArgs {
 
     /// Limit active fetch-runtime transfers per origin.
     ///
-    /// This is a scheduler limit, not libcurl's per-host connection-pool cap.
+    /// This is a scheduler limit, not the transport's per-host connection-pool cap.
     /// Use `--http-max-host-connections` to change the HTTP/1-style transport
     /// connection cap.
     #[arg(long)]

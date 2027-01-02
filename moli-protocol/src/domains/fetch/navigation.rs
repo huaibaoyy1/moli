@@ -120,9 +120,9 @@ pub(crate) async fn load_or_pause_navigation_for_auth_into_buffer_async(
         }
 
         let response = if let Some(auth) = auth {
-            // Digest auth retries are still driven by libcurl internally. The
+            // Digest auth retries are still driven by the transport internally. The
             // streaming collector sees the intermediate 401 response head
-            // before libcurl has completed the credential retry, so keep
+            // before the transport has completed the credential retry, so keep
             // credential replay on the buffered path until the fetch runtime
             // can mark intermediate auth responses separately.
             conn.fetch_navigation_auth_raw_response_for_navigation_async(&pending.navigation, auth)

@@ -2,7 +2,7 @@
 //!
 //! This crate owns DNS lookup identity, positive caching, in-flight lookup
 //! coalescing, and the bounded system-resolver worker pool. It deliberately
-//! does not know about HTTP proxy policy, libcurl handles, browser pages, or
+//! does not know about HTTP proxy policy, transport handles, browser pages, or
 //! renderer lifecycle. Callers decide whether a request should use this
 //! resolver and how a successful address list is installed on their transport.
 

@@ -99,7 +99,7 @@ pub(crate) fn local_url_response(url: &url::Url) -> Option<Response> {
 ///
 /// `None` means that the URL is not owned by this resolver. `Some(Err(..))`
 /// means that it is a local URL and therefore must fail locally instead of
-/// being handed to libcurl.
+/// being handed to the transport.
 /// `method` is the request's already normalized method.
 pub(crate) fn local_url_response_result(
     url: &url::Url,

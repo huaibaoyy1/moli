@@ -837,7 +837,7 @@ async fn fetch_response_head_once(
     request: Request,
     cancel_handle: Option<FetchCancelHandle>,
 ) -> Result<ResponseHead, String> {
-    // Challenge-response auth retries are completed inside libcurl on the
+    // Challenge-response auth retries are completed inside the transport on the
     // buffered path. Preemptive Basic auth can still use the streaming head
     // path because credentials are already represented as request headers.
     if request.auth_requires_buffered_transport() {

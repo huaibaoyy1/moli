@@ -85,7 +85,7 @@ pub fn route_navigation_url(
     }
 }
 
-/// Final safety boundary for requests entering the libcurl HTTP transport.
+/// Final safety boundary for requests entering the HTTP transport.
 pub fn ensure_http_network_transport_url(url: &Url) -> Result<(), UrlPolicyError> {
     if BrowserUrlScheme::from_url(url).uses_http_network_transport() {
         Ok(())

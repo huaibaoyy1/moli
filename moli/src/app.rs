@@ -313,7 +313,7 @@ fn load_cookie_state_cookies(config: &AppConfig) -> Result<Vec<moli_cookie_jar::
 fn finalize_fetch_browser(browser: Browser) {
     // Fetch is a one-shot CLI path, but the browser must still be dropped in an
     // orderly way. Letting network threads survive until process exit can race
-    // OpenSSL global cleanup with libcurl transfers still in progress.
+    // OpenSSL global cleanup with network transfers still in progress.
     // Browser::drop owns profile cookie writeback when --profile-dir is set.
     drop(browser);
 }

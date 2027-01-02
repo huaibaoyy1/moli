@@ -7,7 +7,7 @@
 //!
 //! In particular, the HTTP network transport accepts only HTTP(S). A future
 //! local-file loader may consume [`BrowserUrlRoute::LocalFile`], but a file URL
-//! must never be handed to libcurl as an HTTP request.
+//! must never be handed to the transport as an HTTP request.
 
 mod error;
 mod route;
