@@ -2,21 +2,48 @@ pub(crate) type DocumentContentSecurityPolicyViolation = ContentSecurityPolicyUr
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum DocumentSubresourceCspKind {
+    Frame,
     Image,
     Manifest,
     Media,
+    Object,
 }
 
 impl DocumentSubresourceCspKind {
     fn resource_kind(self) -> ContentSecurityPolicyResourceKind {
         match self {
+            Self::Frame => ContentSecurityPolicyResourceKind::DocumentFrame,
             Self::Image => ContentSecurityPolicyResourceKind::DocumentImage,
             Self::Manifest => ContentSecurityPolicyResourceKind::DocumentManifest,
             Self::Media => ContentSecurityPolicyResourceKind::DocumentMedia,
+            Self::Object => ContentSecurityPolicyResourceKind::DocumentObject,
         }
     }
 }
 
+/// 一份文档的内容安全策略：文档节点（用来取 `<meta>` 策略）、匹配 `'self'` 的地址与响应头策略。
+#[derive(Clone, Copy)]
+pub(crate) struct DocumentCspContext<'a> {
+    document_handle: Option<DomHandle>,
+    self_url: &'a Url,
+    policy_container: &'a DocumentPolicyContainer,
+}
+
+impl<'a> DocumentCspContext<'a> {
+    pub(crate) fn new(
+        document_handle: Option<DomHandle>,
+        self_url: &'a Url,
+        policy_container: &'a DocumentPolicyContainer,
+    ) -> Self {
+        Self {
+            document_handle,
+            self_url,
+            policy_container,
+        }
+    }
+}
+
+#[derive(Default)]
 #[must_use = "report-only and enforced CSP results must be handled together"]
 pub(crate) struct DocumentContentSecurityPolicyCheck {
     report_only_violation: Option<DocumentContentSecurityPolicyViolation>,
@@ -183,11 +210,17 @@ impl DocumentPolicyContainer {
     }
 
     pub(crate) fn clear_content_security_policy_for_bypass(&mut self) {
+        self.clear_content_security_policies();
+        self.sandbox = DocumentSandboxPolicy::default();
+    }
+
+    /// 只清空内容安全策略本身，不动沙箱标志。
+    pub(crate) fn clear_content_security_policies(&mut self) {
         self.document_content_security_policies.clear();
         self.response_content_security_policies.clear();
         self.response_content_security_report_only_policies.clear();
         self.content_security_reporting_endpoints = Default::default();
-        self.sandbox = DocumentSandboxPolicy::default();
+        self.csp_self_url = None;
     }
 
     pub(crate) fn with_content_security_policy_bypass(mut self, bypass: bool) -> Self {

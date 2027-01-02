@@ -2,13 +2,13 @@ use super::{JsContextHost, OwnerDispatchScope};
 use crate::{
     content_security_policy::{
         ContentSecurityPolicyDisposition, ContentSecurityPolicyNonUrlKind, ContentSecurityPolicyRedirectStatus,
-        ContentSecurityPolicyReportingEndpoints, ContentSecurityPolicyScriptElementRequest,
+        ContentSecurityPolicyScriptElementRequest,
         ContentSecurityPolicyViolationEventFields, TrustedTypesCheck, TrustedTypesForScriptRequirements,
     },
     context_bootstrap::CHILD_BROWSING_CONTEXT_HANDLE_SLOT,
     document_runtime::{
         DocumentContentSecurityPolicyCheck, DocumentContentSecurityPolicyViolation,
-        DocumentPolicyContainer, DocumentSubresourceCspKind, DomHandle,
+        DocumentPolicyContainer, DocumentSubresourceCspKind, DomHandle, EventTargetHandle,
         create_content_security_policy_violation_event,
     },
     native_bridge::{
@@ -23,7 +23,6 @@ use crate::{
 pub(crate) enum DocumentCspOutcome {
     Allowed,
     Blocked(DocumentContentSecurityPolicyViolation),
-    SkippedNonTopContext,
 }
 
 #[derive(Debug, Clone)]
@@ -66,7 +65,7 @@ impl DocumentCspOutcome {
     pub(crate) fn into_blocking_violation(self) -> Option<DocumentContentSecurityPolicyViolation> {
         match self {
             Self::Blocked(violation) => Some(violation),
-            Self::Allowed | Self::SkippedNonTopContext => None,
+            Self::Allowed => None,
         }
     }
 }
@@ -87,17 +86,14 @@ impl JsContextHost {
                 })
             }
             OwnerDispatchScope::Child(handle) => {
-                let mut policy_container =
+                let policy_container =
                     self.child_browsing_context_policy_container_snapshot(handle)?;
-                policy_container.response_content_security_policies =
-                    self.child_effective_response_content_security_policies(handle);
-                policy_container.response_content_security_report_only_policies =
-                    self.child_effective_response_content_security_report_only_policies(handle);
-                policy_container.content_security_reporting_endpoints =
-                    self.child_effective_content_security_reporting_endpoints(handle);
                 Some(OwnerDocumentPolicySnapshot {
                     document_handle: self.child_browsing_context_document_handle(handle),
-                    document_url: self.child_browsing_context_current_url(handle)?,
+                    document_url: match &policy_container.csp_self_url {
+                        Some(url) => url.clone(),
+                        None => self.child_browsing_context_current_url(handle)?,
+                    },
                     policy_container,
                 })
             }
@@ -325,31 +321,138 @@ impl JsContextHost {
         unsafe { &*self.runtime }.cross_origin_isolated()
     }
 
-    pub(crate) fn check_top_document_subresource_csp<'s>(
+    /// 元素发起的图片、媒体请求按元素所属文档的策略检查，并派发违规事件。
+    pub(crate) fn check_document_subresource_csp<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,
+        element: DomHandle,
         request_url: &url::Url,
         kind: DocumentSubresourceCspKind,
     ) -> DocumentCspOutcome {
-        if policy_owner_dispatch_scope(scope) != OwnerDispatchScope::Top {
-            return DocumentCspOutcome::SkippedNonTopContext;
-        }
-        let (report_only_violation, enforced_violation) = self
-            .document_subresource_csp_check(request_url, kind)
-            .into_violations();
+        let owner = self
+            .owner_dispatch_scope_for_node(element)
+            .unwrap_or_else(|| policy_owner_dispatch_scope(scope));
+        let check = self.with_document_csp_context(owner, |runtime, context| {
+            runtime.document_subresource_csp_check_in(context, request_url, kind)
+        });
+        let Some((report_only_violation, enforced_violation)) =
+            check.map(DocumentContentSecurityPolicyCheck::into_violations)
+        else {
+            return DocumentCspOutcome::Allowed;
+        };
         let host_ptr: *mut JsContextHost = self;
         if let Some(violation) = report_only_violation {
-            self.dispatch_content_security_policy_violation_event_best_effort(
-                scope, host_ptr, &violation,
+            self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
+                scope, host_ptr, owner, &violation,
             );
         }
         let Some(violation) = enforced_violation else {
             return DocumentCspOutcome::Allowed;
         };
-        self.dispatch_content_security_policy_violation_event_best_effort(
-            scope, host_ptr, &violation,
+        self.dispatch_content_security_policy_violation_event_for_owner_best_effort(
+            scope, host_ptr, owner, &violation,
         );
         DocumentCspOutcome::Blocked(violation)
+    }
+
+    /// 借用 `owner` 文档的策略执行一次检查，不复制策略内容。文档不存在时返回 `None`。
+    pub(crate) fn with_document_csp_context<R>(
+        &self,
+        owner: OwnerDispatchScope,
+        check: impl FnOnce(
+            &crate::document_runtime::DocumentRuntime,
+            crate::document_runtime::DocumentCspContext<'_>,
+        ) -> R,
+    ) -> Option<R> {
+        // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+        let runtime = unsafe { &*self.runtime };
+        let (document_handle, document_url, policy_container) = match owner {
+            OwnerDispatchScope::Top => {
+                return Some(check(runtime, runtime.main_csp_context()));
+            }
+            OwnerDispatchScope::Child(handle) => (
+                self.child_browsing_context_document_handle(handle),
+                self.child_browsing_context_current_url(handle)?,
+                self.child_browsing_contexts
+                    .get(&handle)?
+                    .document_policy_container(),
+            ),
+            OwnerDispatchScope::LightweightPopup(popup_id) => (
+                self.lightweight_popup_document_handle(popup_id),
+                self.lightweight_popup_document_url(popup_id)?,
+                self.lightweight_popup_policy_container(popup_id)?,
+            ),
+        };
+        let context = crate::document_runtime::DocumentCspContext::new(
+            document_handle,
+            policy_container.csp_self_url.as_ref().unwrap_or(&document_url),
+            policy_container,
+        );
+        Some(check(runtime, context))
+    }
+
+    /// 子文档外链脚本（含模块）发请求前的 `script-src` 检查。返回 `false` 表示不能请求，违规事件已排队。
+    ///
+    /// shortcut: 不检查重定向后的地址，遇到依赖它的页面时在脚本完成处补一次。
+    pub(crate) fn child_script_request_allowed_by_csp(
+        &mut self,
+        child_handle: DomHandle,
+        request_url: &url::Url,
+        request: ContentSecurityPolicyScriptElementRequest<'_>,
+    ) -> bool {
+        let Some((report_only_violation, enforced_violation)) = self
+            .with_document_csp_context(OwnerDispatchScope::Child(child_handle), |runtime, context| {
+                runtime.script_element_csp_check_in(context, request_url, request)
+            })
+            .map(DocumentContentSecurityPolicyCheck::into_violations)
+        else {
+            return true;
+        };
+        for violation in report_only_violation.iter().chain(&enforced_violation) {
+            self.queue_child_csp_violation(child_handle, None, violation, true);
+        }
+        enforced_violation.is_none()
+    }
+
+    /// 本地协议子文档（`about:`、`srcdoc`、`blob:`、`data:`）创建时复制父文档当时生效的内容安全策略
+    /// （响应头与 `<meta>`），排在自己的策略之前；之后父文档再加 `<meta>` 不影响它。
+    pub(in crate::native_bridge::context_host) fn inherit_parent_content_security_policy(
+        &self,
+        handle: DomHandle,
+        policy: &mut crate::document_runtime::DocumentPolicyContainer,
+    ) {
+        if self.bypass_content_security_policy() {
+            return;
+        }
+        let owner = self
+            .owner_dispatch_scope_for_node(handle)
+            .unwrap_or(OwnerDispatchScope::Top);
+        let Some(parent) = self.owner_document_policy_snapshot(owner) else {
+            return;
+        };
+        let inherited = parent.policy_container;
+        let mut enforced = inherited.response_content_security_policies;
+        if let Some(document) = parent.document_handle {
+            // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+            enforced.extend(
+                unsafe { &*self.runtime }.meta_content_security_policy_strings_for_document(document),
+            );
+        }
+        if policy.response_content_security_policies.is_empty()
+            && policy
+                .response_content_security_report_only_policies
+                .is_empty()
+        {
+            policy.content_security_reporting_endpoints =
+                inherited.content_security_reporting_endpoints;
+        }
+        enforced.append(&mut policy.response_content_security_policies);
+        policy.document_content_security_policies = enforced.clone();
+        policy.response_content_security_policies = enforced;
+        let mut report_only = inherited.response_content_security_report_only_policies;
+        report_only.append(&mut policy.response_content_security_report_only_policies);
+        policy.response_content_security_report_only_policies = report_only;
+        policy.csp_self_url = Some(parent.document_url);
     }
 
     pub(crate) fn owner_dispatch_scope_for_node(
@@ -704,166 +807,62 @@ impl JsContextHost {
         request_url: &url::Url,
         redirect_status: ContentSecurityPolicyRedirectStatus,
     ) -> DocumentContentSecurityPolicyCheck {
-        let response_policies = self.child_response_content_security_policies(handle);
-        let response_report_only_policies =
-            self.child_response_content_security_report_only_policies(handle);
-        let response_reporting_endpoints = self.child_content_security_reporting_endpoints(handle);
+        let Some(policy_container) = self
+            .child_browsing_contexts
+            .get(&handle)
+            .map(|entry| entry.document_policy_container())
+        else {
+            return DocumentContentSecurityPolicyCheck::default();
+        };
         // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
         unsafe { &*self.runtime }.document_connect_csp_check_for_document_with_redirect_status(
             self.child_browsing_context_document_handle(handle),
-            document_url,
-            response_policies,
-            response_report_only_policies,
-            &response_reporting_endpoints,
+            policy_container.csp_self_url.as_ref().unwrap_or(document_url),
+            &policy_container.response_content_security_policies,
+            &policy_container.response_content_security_report_only_policies,
+            &policy_container.content_security_reporting_endpoints,
             request_url,
             redirect_status,
         )
     }
 
-    pub(crate) fn frame_navigation_csp_violation(
+    /// 框架导航前按所属文档的策略检查，返回（仅报告，强制）两种违规。
+    /// `<object>`、`<embed>` 先查 `object-src`，通过后与 `<iframe>` 一样查 `frame-src`。
+    pub(crate) fn frame_navigation_csp_violations(
         &self,
         frame_handle: DomHandle,
         request_url: &url::Url,
-    ) -> Option<DocumentContentSecurityPolicyViolation> {
+    ) -> Option<(
+        Option<DocumentContentSecurityPolicyViolation>,
+        Option<DocumentContentSecurityPolicyViolation>,
+    )> {
         let owner = self.owner_dispatch_scope_for_node(frame_handle)?;
-        let snapshot = self.owner_document_policy_snapshot(owner)?;
-        // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
-        unsafe { &*self.runtime }.document_frame_csp_violation_for_document(
-            snapshot.document_handle,
-            &snapshot.document_url,
-            &snapshot.policy_container.response_content_security_policies,
-            &snapshot
-                .policy_container
-                .content_security_reporting_endpoints,
-            request_url,
-        )
-    }
-
-    pub(crate) fn frame_navigation_csp_report_only_violation(
-        &self,
-        frame_handle: DomHandle,
-        request_url: &url::Url,
-    ) -> Option<DocumentContentSecurityPolicyViolation> {
-        let owner = self.owner_dispatch_scope_for_node(frame_handle)?;
-        let snapshot = self.owner_document_policy_snapshot(owner)?;
-        // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
-        unsafe { &*self.runtime }.document_frame_csp_report_only_violation_for_document(
-            &snapshot.document_url,
-            &snapshot
-                .policy_container
-                .response_content_security_report_only_policies,
-            &snapshot
-                .policy_container
-                .content_security_reporting_endpoints,
-            request_url,
-        )
-    }
-
-    fn child_effective_response_content_security_policies(
-        &self,
-        child_handle: DomHandle,
-    ) -> Vec<String> {
-        let mut policies = Vec::new();
-        if self
-            .child_browsing_contexts
-            .get(&child_handle)
-            .is_some_and(|entry| entry.security_origin_inherited())
-        {
-            policies.extend(self.parent_effective_response_content_security_policies(child_handle));
-        }
-        policies.extend(
-            self.child_browsing_contexts
-                .get(&child_handle)
-                .map(|entry| entry.response_content_security_policies().to_vec())
-                .unwrap_or_default(),
-        );
-        policies
-    }
-
-    fn child_effective_response_content_security_report_only_policies(
-        &self,
-        child_handle: DomHandle,
-    ) -> Vec<String> {
-        let mut policies = Vec::new();
-        if self
-            .child_browsing_contexts
-            .get(&child_handle)
-            .is_some_and(|entry| entry.security_origin_inherited())
-        {
-            policies.extend(
-                self.parent_effective_response_content_security_report_only_policies(child_handle),
-            );
-        }
-        policies.extend(
-            self.child_browsing_contexts
-                .get(&child_handle)
-                .map(|entry| {
-                    entry
-                        .response_content_security_report_only_policies()
-                        .to_vec()
-                })
-                .unwrap_or_default(),
-        );
-        policies
-    }
-
-    fn parent_effective_response_content_security_policies(
-        &self,
-        child_handle: DomHandle,
-    ) -> Vec<String> {
-        match self.child_browsing_context_parent_handle(child_handle) {
-            Some(parent) => self.child_effective_response_content_security_policies(parent),
-            None => unsafe { &*self.runtime }
-                .response_content_security_policies()
-                .to_vec(),
-        }
-    }
-
-    fn parent_effective_response_content_security_report_only_policies(
-        &self,
-        child_handle: DomHandle,
-    ) -> Vec<String> {
-        match self.child_browsing_context_parent_handle(child_handle) {
-            Some(parent) => {
-                self.child_effective_response_content_security_report_only_policies(parent)
+        let is_object = self
+            .dom_host()
+            .node(frame_handle)
+            .and_then(crate::dom::native::Node::as_element)
+            .is_some_and(|element| matches!(element.local_name(), "object" | "embed"));
+        self.with_document_csp_context(owner, |runtime, context| {
+            if is_object {
+                let violations = runtime
+                    .document_subresource_csp_check_in(
+                        context,
+                        request_url,
+                        DocumentSubresourceCspKind::Object,
+                    )
+                    .into_violations();
+                if violations.0.is_some() || violations.1.is_some() {
+                    return violations;
+                }
             }
-            None => unsafe { &*self.runtime }
-                .response_content_security_report_only_policies()
-                .to_vec(),
-        }
-    }
-
-    fn child_effective_content_security_reporting_endpoints(
-        &self,
-        child_handle: DomHandle,
-    ) -> ContentSecurityPolicyReportingEndpoints {
-        let inherits_parent = self
-            .child_browsing_contexts
-            .get(&child_handle)
-            .is_some_and(|entry| entry.security_origin_inherited());
-        let has_own_response_policies = self
-            .child_browsing_contexts
-            .get(&child_handle)
-            .is_some_and(|entry| entry.has_response_content_security_policies());
-        if inherits_parent && !has_own_response_policies {
-            return self.parent_effective_content_security_reporting_endpoints(child_handle);
-        }
-        self.child_browsing_contexts
-            .get(&child_handle)
-            .map(|entry| entry.content_security_reporting_endpoints())
-            .unwrap_or_default()
-    }
-
-    fn parent_effective_content_security_reporting_endpoints(
-        &self,
-        child_handle: DomHandle,
-    ) -> ContentSecurityPolicyReportingEndpoints {
-        match self.child_browsing_context_parent_handle(child_handle) {
-            Some(parent) => self.child_effective_content_security_reporting_endpoints(parent),
-            None => unsafe { &*self.runtime }
-                .content_security_reporting_endpoints()
-                .clone(),
-        }
+            runtime
+                .document_subresource_csp_check_in(
+                    context,
+                    request_url,
+                    DocumentSubresourceCspKind::Frame,
+                )
+                .into_violations()
+        })
     }
 
     /// 检查字符串代码能否执行并派发违规事件；被拦下时返回拦下它的那条策略原文。
@@ -1025,30 +1024,6 @@ impl JsContextHost {
         )
     }
 
-    fn child_response_content_security_policies(&self, handle: DomHandle) -> &[String] {
-        self.child_browsing_contexts
-            .get(&handle)
-            .map(|entry| entry.response_content_security_policies())
-            .unwrap_or_default()
-    }
-
-    fn child_response_content_security_report_only_policies(&self, handle: DomHandle) -> &[String] {
-        self.child_browsing_contexts
-            .get(&handle)
-            .map(|entry| entry.response_content_security_report_only_policies())
-            .unwrap_or_default()
-    }
-
-    fn child_content_security_reporting_endpoints(
-        &self,
-        handle: DomHandle,
-    ) -> ContentSecurityPolicyReportingEndpoints {
-        self.child_browsing_contexts
-            .get(&handle)
-            .map(|entry| entry.content_security_reporting_endpoints())
-            .unwrap_or_default()
-    }
-
     pub(crate) fn dispatch_content_security_policy_violation_event_best_effort<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,
@@ -1155,40 +1130,6 @@ impl JsContextHost {
         blocked
     }
 
-    pub(crate) fn dispatch_child_content_security_policy_violation_event_best_effort<'s>(
-        &mut self,
-        scope: &mut v8::PinScope<'s, '_>,
-        handle: DomHandle,
-        violation: &DocumentContentSecurityPolicyViolation,
-    ) {
-        if let Err(error) = self
-            .dispatch_child_content_security_policy_violation_event(scope, handle, violation, true)
-        {
-            tracing::error!(
-                blocked_uri = violation.blocked_uri.as_str(),
-                message = error.to_string().as_str(),
-                "child securitypolicyviolation dispatch failed"
-            );
-        }
-    }
-
-    fn dispatch_child_content_security_policy_violation_event_without_report_best_effort<'s>(
-        &mut self,
-        scope: &mut v8::PinScope<'s, '_>,
-        handle: DomHandle,
-        violation: &DocumentContentSecurityPolicyViolation,
-    ) {
-        if let Err(error) = self
-            .dispatch_child_content_security_policy_violation_event(scope, handle, violation, false)
-        {
-            tracing::error!(
-                blocked_uri = violation.blocked_uri.as_str(),
-                message = error.to_string().as_str(),
-                "child securitypolicyviolation event-only dispatch failed"
-            );
-        }
-    }
-
     pub(crate) fn dispatch_document_connect_csp_violation_event_for_exact_owner_without_report_best_effort<
         's,
     >(
@@ -1218,10 +1159,9 @@ impl JsContextHost {
                         scope, host_ptr, violation,
                     );
             }
-            OwnerDispatchScope::Child(handle) => self
-                .dispatch_child_content_security_policy_violation_event_without_report_best_effort(
-                    scope, handle, violation,
-                ),
+            OwnerDispatchScope::Child(handle) => {
+                self.queue_child_csp_violation(handle, None, violation, false);
+            }
             OwnerDispatchScope::LightweightPopup(popup_id) => self
                 .dispatch_lightweight_popup_content_security_policy_violation_event_without_report_best_effort(
                     scope, popup_id, violation,
@@ -1241,7 +1181,7 @@ impl JsContextHost {
         );
     }
 
-    fn dispatch_content_security_policy_violation_event_for_element_owner_best_effort<'s>(
+    pub(crate) fn dispatch_content_security_policy_violation_event_for_element_owner_best_effort<'s>(
         &mut self,
         scope: &mut v8::PinScope<'s, '_>,
         host_ptr: *mut JsContextHost,
@@ -1287,7 +1227,7 @@ impl JsContextHost {
                 unsafe { &mut *self.runtime }
                     .record_content_security_policy_inspector_issue(target, violation);
                 self.dispatch_child_content_security_policy_violation_event_best_effort(
-                    scope, handle, violation,
+                    scope, handle, target, violation,
                 );
             }
             OwnerDispatchScope::LightweightPopup(popup_id) => {
@@ -1314,6 +1254,7 @@ impl JsContextHost {
                 self.dispatch_child_content_security_policy_violation_event_best_effort(
                     scope,
                     source_child,
+                    None,
                     violation,
                 );
             }
@@ -1339,40 +1280,88 @@ impl JsContextHost {
         }
     }
 
-    fn dispatch_child_content_security_policy_violation_event<'s>(
+    /// 立即上报子文档的违规，并把事件排进该文档的任务队列。
+    pub(crate) fn dispatch_child_content_security_policy_violation_event_best_effort(
         &mut self,
-        scope: &mut v8::PinScope<'s, '_>,
+        scope: &mut v8::PinScope<'_, '_>,
         handle: DomHandle,
+        element: Option<DomHandle>,
         violation: &DocumentContentSecurityPolicyViolation,
-        send_report: bool,
-    ) -> anyhow::Result<()> {
-        let window = self
-            .child_browsing_context_window_wrapper(scope, handle)
-            .ok_or_else(|| anyhow::anyhow!("child window wrapper is unavailable"))?;
-        let event = create_content_security_policy_violation_event(
-            scope,
-            window.into(),
-            window.into(),
-            violation,
-        )?;
-        if send_report {
-            let fields = ContentSecurityPolicyViolationEventFields::from(violation);
-            let document_owner =
-                self.current_child_document_task_owner(handle)
-                    .ok_or_else(|| {
-                        anyhow::anyhow!("child CSP violation document owner is unavailable")
-                    })?;
+    ) {
+        if let Some(document_owner) = self.current_child_document_task_owner(handle) {
             crate::network_host::send_content_security_policy_reports_for_window(
                 scope,
                 self,
                 document_owner,
                 Some(handle),
-                &fields,
+                &ContentSecurityPolicyViolationEventFields::from(violation),
                 &violation.report_uri_endpoints,
                 &violation.report_to_endpoints,
             );
         }
-        self.dispatch_child_window_event(scope, handle, "securitypolicyviolation", event);
-        Ok(())
+        self.queue_child_csp_violation(handle, element, violation, false);
+    }
+
+    /// 在子文档自己的窗口里派发一条排队的违规事件；触发元素已离开该文档时派发到文档。
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::native_bridge::context_host) fn dispatch_queued_child_csp_violation(
+        &mut self,
+        scope: &mut v8::PinScope<'_, '_>,
+        host_ptr: *mut JsContextHost,
+        owner: OwnerDispatchScope,
+        document_handle: DomHandle,
+        element: Option<DomHandle>,
+        violation: &DocumentContentSecurityPolicyViolation,
+        send_report: bool,
+    ) {
+        let OwnerDispatchScope::Child(handle) = owner else {
+            return;
+        };
+        if send_report && let Some(document_owner) = self.current_child_document_task_owner(handle)
+        {
+            crate::network_host::send_content_security_policy_reports_for_window(
+                scope,
+                self,
+                document_owner,
+                Some(handle),
+                &ContentSecurityPolicyViolationEventFields::from(violation),
+                &violation.report_uri_endpoints,
+                &violation.report_to_endpoints,
+            );
+        }
+        let target = element
+            .filter(|element| {
+                self.dom_host().is_connected(*element)
+                    && self.dom_host().owner_document_handle(*element) == Some(document_handle)
+            })
+            .unwrap_or(document_handle);
+        let Some(target_value) = self
+            .native_bridge_mut()
+            .wrap_handle(scope, host_ptr, target)
+        else {
+            return;
+        };
+        match create_content_security_policy_violation_event(
+            scope,
+            target_value.into(),
+            target_value.into(),
+            violation,
+        ) {
+            Ok(event) => {
+                // SAFETY: JsContextHost is owned by the ScriptVm that owns this DocumentRuntime.
+                let _ = unsafe { &mut *self.runtime }.dispatch_public_event_best_effort(
+                    scope,
+                    host_ptr,
+                    EventTargetHandle::Node(target),
+                    event,
+                    "child securitypolicyviolation",
+                );
+            }
+            Err(error) => tracing::error!(
+                blocked_uri = violation.blocked_uri.as_str(),
+                message = error.to_string().as_str(),
+                "child securitypolicyviolation dispatch failed"
+            ),
+        }
     }
 }

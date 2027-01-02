@@ -179,7 +179,7 @@ impl DocumentRuntime {
         policies
     }
 
-    fn meta_content_security_policy_strings_for_document(
+    pub(crate) fn meta_content_security_policy_strings_for_document(
         &self,
         document_handle: DomHandle,
     ) -> Vec<String> {
@@ -222,6 +222,17 @@ impl DocumentRuntime {
                 || !element
                     .attribute("http-equiv")
                     .is_some_and(|value| value.eq_ignore_ascii_case("content-security-policy"))
+                // 只有 <head> 的直接子元素生效，写在 <body> 里的忽略。
+                || !self
+                    .dom_host
+                    .node(handle)
+                    .and_then(|node| node.parent_node())
+                    .and_then(|parent| self.dom_host.node(parent))
+                    .and_then(|parent| parent.as_element())
+                    .is_some_and(|parent| {
+                        parent.namespace() == "http://www.w3.org/1999/xhtml"
+                            && parent.local_name() == "head"
+                    })
             {
                 return;
             }

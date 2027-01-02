@@ -440,8 +440,9 @@ fn start_media_load(
         .and_then(|selected_source| {
             let request_url = selected_source.request_url;
             if unsafe { &mut *runtime_ptr }
-                .check_top_document_subresource_csp(
+                .check_document_subresource_csp(
                     scope,
+                    handle,
                     &request_url,
                     DocumentSubresourceCspKind::Media,
                 )

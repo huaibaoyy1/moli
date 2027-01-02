@@ -175,116 +175,138 @@ impl DocumentRuntime {
         }
     }
 
+    pub(crate) fn main_csp_context(&self) -> DocumentCspContext<'_> {
+        DocumentCspContext::new(
+            Some(self.document_handle()),
+            self.document_url(),
+            &self.policy_container,
+        )
+    }
+
+    /// 对一份文档的强制策略与仅报告策略各求值一次。
+    fn csp_check_in(
+        &self,
+        context: DocumentCspContext<'_>,
+        violation: impl Fn(
+            Vec<DocumentContentSecurityPolicyString>,
+            ContentSecurityPolicyDisposition,
+        ) -> Option<DocumentContentSecurityPolicyViolation>,
+    ) -> DocumentContentSecurityPolicyCheck {
+        let policy = context.policy_container;
+        DocumentContentSecurityPolicyCheck {
+            enforced_violation: violation(
+                self.document_content_security_policy_strings_for_optional_document(
+                    context.document_handle,
+                    &policy.response_content_security_policies,
+                    &policy.content_security_reporting_endpoints,
+                ),
+                ContentSecurityPolicyDisposition::Enforce,
+            ),
+            report_only_violation: violation(
+                document_response_content_security_policy_strings(
+                    &policy.response_content_security_report_only_policies,
+                    &policy.content_security_reporting_endpoints,
+                ),
+                ContentSecurityPolicyDisposition::Report,
+            ),
+        }
+    }
+
     pub(crate) fn document_subresource_csp_check(
         &self,
         request_url: &Url,
         kind: DocumentSubresourceCspKind,
     ) -> DocumentContentSecurityPolicyCheck {
-        let document_url = self.document_url();
-        let policies = self.document_content_security_policy_strings_for_optional_document(
-            Some(self.document_handle()),
-            &self.policy_container.response_content_security_policies,
-            &self.policy_container.content_security_reporting_endpoints,
-        );
-        let enforced_violation = document_url_policy_violation_from_document_policies(
-            policies,
-            document_url,
-            request_url,
-            kind.resource_kind(),
-            ContentSecurityPolicyRedirectStatus::NoRedirect,
-            ContentSecurityPolicyDisposition::Enforce,
-        );
-        let report_only_violation = document_url_policy_violation(
-            &self
-                .policy_container
-                .response_content_security_report_only_policies,
-            &self.policy_container.content_security_reporting_endpoints,
-            document_url,
-            request_url,
-            kind.resource_kind(),
-            ContentSecurityPolicyRedirectStatus::NoRedirect,
-            ContentSecurityPolicyDisposition::Report,
-        );
-        DocumentContentSecurityPolicyCheck {
-            report_only_violation,
-            enforced_violation,
-        }
+        self.document_subresource_csp_check_in(self.main_csp_context(), request_url, kind)
     }
 
-    pub(crate) fn inline_source_csp_check(
+    pub(crate) fn document_subresource_csp_check_in(
         &self,
+        context: DocumentCspContext<'_>,
+        request_url: &Url,
+        kind: DocumentSubresourceCspKind,
+    ) -> DocumentContentSecurityPolicyCheck {
+        self.csp_check_in(context, |policies, disposition| {
+            document_url_policy_violation_from_document_policies(
+                policies,
+                context.self_url,
+                request_url,
+                kind.resource_kind(),
+                ContentSecurityPolicyRedirectStatus::NoRedirect,
+                disposition,
+            )
+        })
+    }
+
+    pub(crate) fn script_element_csp_check_in(
+        &self,
+        context: DocumentCspContext<'_>,
+        request_url: &Url,
+        request: ContentSecurityPolicyScriptElementRequest<'_>,
+    ) -> DocumentContentSecurityPolicyCheck {
+        self.csp_check_in(context, |policies, disposition| {
+            document_script_element_url_policy_violation_from_document_policies(
+                policies,
+                context.self_url,
+                request_url,
+                ContentSecurityPolicyRedirectStatus::NoRedirect,
+                disposition,
+                request,
+            )
+        })
+    }
+
+    pub(crate) fn inline_source_csp_check_in(
+        &self,
+        context: DocumentCspContext<'_>,
         kind: ContentSecurityPolicyNonUrlKind,
         source: &str,
     ) -> DocumentContentSecurityPolicyCheck {
+        let policy = context.policy_container;
         self.inline_source_csp_check_for_document(
-            Some(self.document_handle()),
-            self.document_url(),
-            &self.policy_container.response_content_security_policies,
-            &self
-                .policy_container
-                .response_content_security_report_only_policies,
-            &self.policy_container.content_security_reporting_endpoints,
+            context.document_handle,
+            context.self_url,
+            &policy.response_content_security_policies,
+            &policy.response_content_security_report_only_policies,
+            &policy.content_security_reporting_endpoints,
             kind,
             source,
         )
     }
 
-    pub(crate) fn inline_script_element_csp_check(
+    pub(crate) fn inline_script_element_csp_check_in(
         &self,
+        context: DocumentCspContext<'_>,
         source: &str,
         request: ContentSecurityPolicyScriptElementRequest<'_>,
     ) -> DocumentContentSecurityPolicyCheck {
+        let policy = context.policy_container;
         self.inline_script_element_csp_check_for_document(
-            Some(self.document_handle()),
-            self.document_url(),
-            &self.policy_container.response_content_security_policies,
-            &self
-                .policy_container
-                .response_content_security_report_only_policies,
-            &self.policy_container.content_security_reporting_endpoints,
+            context.document_handle,
+            context.self_url,
+            &policy.response_content_security_policies,
+            &policy.response_content_security_report_only_policies,
+            &policy.content_security_reporting_endpoints,
             source,
             request,
         )
     }
 
-    pub(crate) fn inline_style_element_csp_check(
+    pub(crate) fn inline_style_element_csp_check_in(
         &self,
+        context: DocumentCspContext<'_>,
         source: &str,
         request: ContentSecurityPolicyStyleElementRequest<'_>,
     ) -> DocumentContentSecurityPolicyCheck {
-        let document_url = self.document_url();
-        let enforced_policies = self
-            .document_content_security_policy_strings_for_optional_document(
-                Some(self.document_handle()),
-                &self.policy_container.response_content_security_policies,
-                &self.policy_container.content_security_reporting_endpoints,
-            );
-        let enforced_violation =
+        self.csp_check_in(context, |policies, disposition| {
             document_inline_style_element_policy_violation_from_document_policies(
-                enforced_policies,
-                document_url,
+                policies,
+                context.self_url,
                 source,
                 request,
-                ContentSecurityPolicyDisposition::Enforce,
-            );
-        let report_only_policies = document_response_content_security_policy_strings(
-            &self
-                .policy_container
-                .response_content_security_report_only_policies,
-            &self.policy_container.content_security_reporting_endpoints,
-        );
-        let report_only_violation =
-            document_inline_style_element_policy_violation_from_document_policies(
-                report_only_policies,
-                document_url,
-                source,
-                request,
-                ContentSecurityPolicyDisposition::Report,
-            );
-        DocumentContentSecurityPolicyCheck {
-            report_only_violation,
-            enforced_violation,
-        }
+                disposition,
+            )
+        })
     }
 
     pub(crate) fn style_element_request_csp_check(
@@ -292,40 +314,25 @@ impl DocumentRuntime {
         request_url: &Url,
         request: ContentSecurityPolicyStyleElementRequest<'_>,
     ) -> DocumentContentSecurityPolicyCheck {
-        let document_url = self.document_url();
-        let enforced_policies = self
-            .document_content_security_policy_strings_for_optional_document(
-                Some(self.document_handle()),
-                &self.policy_container.response_content_security_policies,
-                &self.policy_container.content_security_reporting_endpoints,
-            );
-        let enforced_violation = document_style_element_url_policy_violation_from_document_policies(
-            enforced_policies,
-            document_url,
-            request_url,
-            ContentSecurityPolicyRedirectStatus::NoRedirect,
-            ContentSecurityPolicyDisposition::Enforce,
-            request,
-        );
-        let report_only_policies = document_response_content_security_policy_strings(
-            &self
-                .policy_container
-                .response_content_security_report_only_policies,
-            &self.policy_container.content_security_reporting_endpoints,
-        );
-        let report_only_violation =
+        self.style_element_request_csp_check_in(self.main_csp_context(), request_url, request)
+    }
+
+    pub(crate) fn style_element_request_csp_check_in(
+        &self,
+        context: DocumentCspContext<'_>,
+        request_url: &Url,
+        request: ContentSecurityPolicyStyleElementRequest<'_>,
+    ) -> DocumentContentSecurityPolicyCheck {
+        self.csp_check_in(context, |policies, disposition| {
             document_style_element_url_policy_violation_from_document_policies(
-                report_only_policies,
-                document_url,
+                policies,
+                context.self_url,
                 request_url,
                 ContentSecurityPolicyRedirectStatus::NoRedirect,
-                ContentSecurityPolicyDisposition::Report,
+                disposition,
                 request,
-            );
-        DocumentContentSecurityPolicyCheck {
-            report_only_violation,
-            enforced_violation,
-        }
+            )
+        })
     }
 
     pub(crate) fn response_style_element_request_csp_check(
@@ -495,19 +502,9 @@ impl DocumentRuntime {
         &self,
         request_url: &Url,
     ) -> Option<DocumentContentSecurityPolicyViolation> {
-        let document_url = self.document_url();
-        let policies = self.document_content_security_policy_strings_for_optional_document(
-            Some(self.document_handle()),
-            &self.policy_container.response_content_security_policies,
-            &self.policy_container.content_security_reporting_endpoints,
-        );
-        document_frame_policy_violation_from_document_policies(
-            policies,
-            document_url,
-            request_url,
-            ContentSecurityPolicyRedirectStatus::NoRedirect,
-            ContentSecurityPolicyDisposition::Enforce,
-        )
+        self.document_subresource_csp_check(request_url, DocumentSubresourceCspKind::Frame)
+            .into_violations()
+            .1
     }
 
     pub(crate) fn script_element_request_csp_violation_for_document(
@@ -626,45 +623,6 @@ impl DocumentRuntime {
             report_only_violation,
             enforced_violation,
         }
-    }
-
-    pub(crate) fn document_frame_csp_violation_for_document(
-        &self,
-        document_handle: Option<DomHandle>,
-        document_url: &Url,
-        response_policies: &[String],
-        response_reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
-        request_url: &Url,
-    ) -> Option<DocumentContentSecurityPolicyViolation> {
-        let policies = self.document_content_security_policy_strings_for_optional_document(
-            document_handle,
-            response_policies,
-            response_reporting_endpoints,
-        );
-        document_frame_policy_violation_from_document_policies(
-            policies,
-            document_url,
-            request_url,
-            ContentSecurityPolicyRedirectStatus::NoRedirect,
-            ContentSecurityPolicyDisposition::Enforce,
-        )
-    }
-
-    pub(crate) fn document_frame_csp_report_only_violation_for_document(
-        &self,
-        document_url: &Url,
-        response_report_only_policies: &[String],
-        response_reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
-        request_url: &Url,
-    ) -> Option<DocumentContentSecurityPolicyViolation> {
-        document_frame_policy_violation(
-            response_report_only_policies,
-            response_reporting_endpoints,
-            document_url,
-            request_url,
-            ContentSecurityPolicyRedirectStatus::NoRedirect,
-            ContentSecurityPolicyDisposition::Report,
-        )
     }
 
     pub(crate) fn inline_script_csp_violation_for_document(

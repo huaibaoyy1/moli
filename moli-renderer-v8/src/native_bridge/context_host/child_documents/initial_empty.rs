@@ -37,6 +37,8 @@ impl JsContextHost {
                     .map(|entry| entry.document_policy_container_snapshot())
             })
             .unwrap_or_else(|| self.document_policy_container().clone());
+        policy_container.clear_content_security_policies();
+        self.inherit_parent_content_security_policy(handle, &mut policy_container);
         if let Some(parent_document) = self
             .dom_host()
             .node(handle)

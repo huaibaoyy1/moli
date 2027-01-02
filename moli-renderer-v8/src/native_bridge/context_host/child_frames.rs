@@ -236,6 +236,10 @@ impl ChildBrowsingContextEntry {
         self.live_bootstrap.security_origin_inherited()
     }
 
+    pub(super) fn document_policy_container(&self) -> &ChildDocumentPolicyContainer {
+        &self.document_policy_container
+    }
+
     pub(super) fn document_policy_container_snapshot(&self) -> ChildDocumentPolicyContainer {
         self.document_policy_container.clone()
     }
@@ -294,34 +298,10 @@ impl ChildBrowsingContextEntry {
         self.document_sandbox_policy().allows_scripts
     }
 
-    pub(super) fn response_content_security_policies(&self) -> &[String] {
-        self.document_policy_container
-            .response_content_security_policies
-            .as_slice()
-    }
-
     pub(super) fn document_content_security_policies(&self) -> &[String] {
         self.document_policy_container
             .document_content_security_policies
             .as_slice()
-    }
-
-    pub(super) fn response_content_security_report_only_policies(&self) -> &[String] {
-        self.document_policy_container
-            .response_content_security_report_only_policies
-            .as_slice()
-    }
-
-    pub(super) fn has_response_content_security_policies(&self) -> bool {
-        !self.response_content_security_policies().is_empty()
-    }
-
-    pub(super) fn content_security_reporting_endpoints(
-        &self,
-    ) -> crate::content_security_policy::ContentSecurityPolicyReportingEndpoints {
-        self.document_policy_container
-            .content_security_reporting_endpoints
-            .clone()
     }
 
     pub(super) fn apply_loaded_document_policy(
@@ -352,6 +332,7 @@ impl ChildBrowsingContextEntry {
             .content_security_reporting_endpoints = policy_container
             .content_security_reporting_endpoints
             .clone();
+        self.document_policy_container.csp_self_url = policy_container.csp_self_url.clone();
         self.document_policy_container.permissions_policy = self
             .document_policy_container
             .permissions_policy
@@ -394,6 +375,13 @@ impl ChildBrowsingContextEntry {
             .policy_container
             .content_security_reporting_endpoints
             .clone();
+        self.document_policy_container
+            .document_content_security_policies = snapshot
+            .policy_container
+            .document_content_security_policies
+            .clone();
+        self.document_policy_container.csp_self_url =
+            snapshot.policy_container.csp_self_url.clone();
         self.document_policy_container.permissions_policy = self
             .document_policy_container
             .permissions_policy

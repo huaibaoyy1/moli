@@ -23,6 +23,7 @@ const FRAME_SRC: &str = "frame-src";
 const IMG_SRC: &str = "img-src";
 const MANIFEST_SRC: &str = "manifest-src";
 const MEDIA_SRC: &str = "media-src";
+const OBJECT_SRC: &str = "object-src";
 const SCRIPT_SRC_ATTR: &str = "script-src-attr";
 const SCRIPT_SRC_ELEM: &str = "script-src-elem";
 const SCRIPT_SRC: &str = "script-src";
@@ -41,6 +42,7 @@ pub(crate) enum ContentSecurityPolicyResourceKind {
     DocumentImage,
     DocumentManifest,
     DocumentMedia,
+    DocumentObject,
     DocumentScriptElement,
     DocumentStyleElement,
     SharedWorkerScript,
@@ -948,7 +950,7 @@ fn content_security_policy_url_violation_for_checked_url_with_redirect_status_di
     })
 }
 
-fn csp_url_for_report(url: &Url) -> String {
+pub(crate) fn csp_url_for_report(url: &Url) -> String {
     if !matches!(url.scheme(), "http" | "https" | "ws" | "wss") {
         return url.scheme().to_owned();
     }
@@ -1982,6 +1984,7 @@ impl ContentSecurityPolicyResourceKind {
             Self::DocumentImage => IMG_SRC,
             Self::DocumentManifest => MANIFEST_SRC,
             Self::DocumentMedia => MEDIA_SRC,
+            Self::DocumentObject => OBJECT_SRC,
             Self::DocumentScriptElement | Self::WorkerDynamicModuleImport => SCRIPT_SRC_ELEM,
             Self::DocumentStyleElement => STYLE_SRC_ELEM,
             Self::SharedWorkerScript | Self::WorkerStaticModuleImport => WORKER_SRC,
@@ -1997,6 +2000,7 @@ impl ContentSecurityPolicyResourceKind {
             Self::DocumentImage => &[IMG_SRC, DEFAULT_SRC],
             Self::DocumentManifest => &[MANIFEST_SRC, DEFAULT_SRC],
             Self::DocumentMedia => &[MEDIA_SRC, DEFAULT_SRC],
+            Self::DocumentObject => &[OBJECT_SRC, DEFAULT_SRC],
             Self::DocumentScriptElement => &[SCRIPT_SRC_ELEM, SCRIPT_SRC, DEFAULT_SRC],
             Self::DocumentStyleElement => &[STYLE_SRC_ELEM, STYLE_SRC, DEFAULT_SRC],
             Self::SharedWorkerScript => &[WORKER_SRC, CHILD_SRC, SCRIPT_SRC, DEFAULT_SRC],

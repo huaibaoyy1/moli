@@ -233,6 +233,10 @@ impl NativeModuleGraphFetchRequest {
         &self.source_url
     }
 
+    pub(crate) fn kind(&self) -> ModuleKind {
+        self.kind
+    }
+
     pub(crate) fn initiator_url(&self) -> &Url {
         &self.initiator_url
     }

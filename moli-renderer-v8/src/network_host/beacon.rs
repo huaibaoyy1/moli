@@ -98,6 +98,25 @@ pub(crate) fn navigator_send_beacon_callback<'s>(
         request_cookie_report,
     };
 
+    if host
+        .check_document_connect_csp_for_owner(
+            scope,
+            execution_context.dispatch_scope(),
+            &document_url,
+            &resolved_url,
+        )
+        .blocks_request()
+    {
+        // 被策略拦下时不发请求，但返回值仍是 true，与 Chrome 一致。
+        record_beacon_failure(
+            host,
+            info,
+            "Blocked by document Content Security Policy".to_owned(),
+        );
+        rv.set(v8::Boolean::new(scope, true).into());
+        return;
+    }
+
     if host.should_intercept_subresource(SubresourceResourceType::Ping) {
         host.record_pending_subresource_beacon(
             execution_context,
@@ -233,6 +252,23 @@ pub(crate) fn send_link_audit_ping(
         resource_type: SubresourceResourceType::Ping,
         request_cookie_report,
     };
+
+    if host
+        .check_document_connect_csp_for_owner(
+            scope,
+            execution_context.dispatch_scope(),
+            &document_url,
+            &ping_url,
+        )
+        .blocks_request()
+    {
+        record_beacon_failure(
+            host,
+            info,
+            "Blocked by document Content Security Policy".to_owned(),
+        );
+        return;
+    }
 
     if host.should_intercept_subresource(SubresourceResourceType::Ping) {
         host.record_pending_subresource_beacon(

@@ -17,25 +17,6 @@ fn document_connect_policy_violation(
     )
 }
 
-fn document_frame_policy_violation(
-    policies: &[String],
-    reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
-    document_url: &Url,
-    request_url: &Url,
-    redirect_status: ContentSecurityPolicyRedirectStatus,
-    disposition: ContentSecurityPolicyDisposition,
-) -> Option<DocumentContentSecurityPolicyViolation> {
-    document_url_policy_violation(
-        policies,
-        reporting_endpoints,
-        document_url,
-        request_url,
-        ContentSecurityPolicyResourceKind::DocumentFrame,
-        redirect_status,
-        disposition,
-    )
-}
-
 fn document_url_policy_violation(
     policies: &[String],
     reporting_endpoints: &ContentSecurityPolicyReportingEndpoints,
@@ -129,23 +110,6 @@ fn document_connect_policy_violation_from_document_policies(
         document_url,
         request_url,
         ContentSecurityPolicyResourceKind::DocumentConnect,
-        redirect_status,
-        disposition,
-    )
-}
-
-fn document_frame_policy_violation_from_document_policies(
-    policies: Vec<DocumentContentSecurityPolicyString>,
-    document_url: &Url,
-    request_url: &Url,
-    redirect_status: ContentSecurityPolicyRedirectStatus,
-    disposition: ContentSecurityPolicyDisposition,
-) -> Option<DocumentContentSecurityPolicyViolation> {
-    document_url_policy_violation_from_document_policies(
-        policies,
-        document_url,
-        request_url,
-        ContentSecurityPolicyResourceKind::DocumentFrame,
         redirect_status,
         disposition,
     )

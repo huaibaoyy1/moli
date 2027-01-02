@@ -406,6 +406,8 @@ impl JsContextHost {
                     document_content_security_policies: refresh_policy_source
                         .map(|policy| policy.document_content_security_policies.clone())
                         .unwrap_or_default(),
+                    csp_self_url: refresh_policy_source
+                        .and_then(|policy| policy.csp_self_url.clone()),
                     credentialless: document_credentialless,
                     credentialless_storage_nonce,
                     sandbox: if attribute_bootstrap_changed || is_new {

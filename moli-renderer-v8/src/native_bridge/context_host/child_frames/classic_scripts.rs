@@ -47,6 +47,10 @@ pub(in crate::native_bridge::context_host) use document_state::ChildClassicScrip
 pub(in crate::native_bridge::context_host) use prepare::ChildParserClassicScriptCandidate;
 use prepare::prepare_child_parser_classic_script;
 
+/// 子文档脚本被自己的内容安全策略拦下时的失败原因。
+pub(super) const CHILD_SCRIPT_CSP_BLOCKED: &str =
+    "child script request blocked by document Content Security Policy";
+
 #[derive(Clone, Copy, Debug)]
 enum ChildParserDeferredDelayAction {
     Retain,
@@ -218,6 +222,7 @@ impl JsContextHost {
         document_handle: DomHandle,
         script_handle: DomHandle,
         mut script: PreparedScript,
+        parser_inserted: bool,
     ) -> bool {
         if !matches!(script.source, ScriptSource::External) {
             return false;
@@ -294,6 +299,23 @@ impl JsContextHost {
             })
             .unwrap_or_else(|| self.document_character_set().to_owned());
         let completion_tx = self.resource_completion_tx.clone();
+        if !self.child_script_element_request_allowed_by_csp(
+            handle,
+            script_handle,
+            &script_for_load.url,
+            parser_inserted,
+        ) {
+            let _ = completion_tx.send_child_classic_script(ChildClassicScriptLoadCompletion {
+                owner,
+                load_id,
+                handle,
+                script_handle,
+                result: Err(CHILD_SCRIPT_CSP_BLOCKED.to_owned()),
+                network_result: None,
+                network_attribution,
+            });
+            return true;
+        }
         let task_loader = loader.clone();
         let browser_context_runtime = self.browser_context_runtime();
         let client_id = self.service_worker_client_id_for_subresource_owner(
@@ -570,6 +592,18 @@ impl JsContextHost {
             );
             return FrameDocumentClassicScriptSourceLoadStartOutcome::RejectedBeforeNetworkStart;
         };
+        if !self.child_script_element_request_allowed_by_csp(
+            child_handle,
+            client.metadata().script_handle(),
+            client.script_url(),
+            true,
+        ) {
+            let _ = self.fail_child_classic_source_load_before_start(
+                &task,
+                CHILD_SCRIPT_CSP_BLOCKED,
+            );
+            return FrameDocumentClassicScriptSourceLoadStartOutcome::RejectedBeforeNetworkStart;
+        }
         let Some((owner_document_id, owner_request_id)) = self
             .frame_owner_store
             .begin_child_frame_request(child_handle, FrameRequestKind::ClassicScript)
@@ -611,6 +645,33 @@ impl JsContextHost {
         };
         self.spawn_child_classic_source_load_request(request, loader, network_attribution);
         FrameDocumentClassicScriptSourceLoadStartOutcome::NetworkRequestStarted
+    }
+
+    /// 按子文档策略检查 `<script src>`；`nonce`、`integrity` 取自元素本身。
+    fn child_script_element_request_allowed_by_csp(
+        &mut self,
+        child_handle: DomHandle,
+        script_handle: DomHandle,
+        request_url: &url::Url,
+        parser_inserted: bool,
+    ) -> bool {
+        let integrity = self.dom_host().get_attribute(script_handle, "integrity");
+        let element = self
+            .dom_host()
+            .node(script_handle)
+            .and_then(crate::dom::native::Node::as_element);
+        let nonce = element
+            .and_then(|element| element.cryptographic_nonce())
+            .map(str::to_owned);
+        self.child_script_request_allowed_by_csp(
+            child_handle,
+            request_url,
+            crate::content_security_policy::ContentSecurityPolicyScriptElementRequest {
+                nonce: nonce.as_deref(),
+                integrity: integrity.as_deref(),
+                parser_inserted,
+            },
+        )
     }
 
     pub(crate) fn fail_child_classic_source_load_before_start(

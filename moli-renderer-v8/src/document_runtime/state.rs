@@ -528,6 +528,8 @@ pub(crate) struct DocumentPolicyContainer {
     pub(crate) response_content_security_report_only_policies: Vec<String>,
     pub(crate) content_security_reporting_endpoints:
         crate::content_security_policy::ContentSecurityPolicyReportingEndpoints,
+    /// 继承父文档策略的本地协议文档用来匹配 `'self'` 的地址；自己有来源的文档为空。
+    pub(crate) csp_self_url: Option<Url>,
     pub(crate) credentialless: bool,
     pub(crate) credentialless_storage_nonce: Option<moli_storage_key::OpaqueOriginNonce>,
     pub(crate) sandbox: DocumentSandboxPolicy,

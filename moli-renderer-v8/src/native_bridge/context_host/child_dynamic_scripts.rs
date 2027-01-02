@@ -44,6 +44,7 @@ impl JsContextHost {
                 owner_document_handle,
                 script_handle,
                 script,
+                false,
             ),
         )
     }

@@ -35,6 +35,7 @@ pub(crate) enum RendererPageMiscPlatformApiTaskKind {
     LegacyStorageUsageAndQuota,
     LegacyStorageGrantedQuota,
     LegacyStorageError,
+    SecurityPolicyViolation,
 }
 
 pub(crate) type RendererPageMiscPlatformApiOwner = RendererPageWindowDocumentTaskOwner;

@@ -810,6 +810,30 @@ impl JsContextHost {
         dispatch_detached_simple_event(scope, target, event_type, false, false, false)
     }
 
+    /// 按子文档策略检查模块脚本请求；样式、JSON 等模块不归 `script-src` 管。
+    fn child_module_request_allowed_by_csp(
+        &mut self,
+        child_handle: DomHandle,
+        request: &NativeModuleGraphFetchRequest,
+    ) -> bool {
+        if !matches!(
+            request.kind(),
+            ModuleKind::JavaScript | ModuleKind::WebAssembly
+        ) {
+            return true;
+        }
+        let metadata = request.fetch_metadata();
+        self.child_script_request_allowed_by_csp(
+            child_handle,
+            request.source_url(),
+            crate::content_security_policy::ContentSecurityPolicyScriptElementRequest {
+                nonce: metadata.nonce(),
+                integrity: metadata.integrity(),
+                parser_inserted: metadata.parser_inserted,
+            },
+        )
+    }
+
     pub(crate) fn start_child_module_dependency_fetch(
         &mut self,
         loader: &crate::network::context::DocumentResourceLoader,
@@ -853,7 +877,12 @@ impl JsContextHost {
                 ),
             );
         };
-        if let Err(error) = request.fetch_source_for_document(loader, send_completion) {
+        let started = if self.child_module_request_allowed_by_csp(child_handle, &request) {
+            request.fetch_source_for_document(loader, send_completion)
+        } else {
+            Err(anyhow::anyhow!(super::classic_scripts::CHILD_SCRIPT_CSP_BLOCKED))
+        };
+        if let Err(error) = started {
             let message = error.to_string();
             let _ = self
                 .resource_completion_tx
@@ -914,7 +943,12 @@ impl JsContextHost {
                 ),
             );
         };
-        if let Err(error) = request.fetch_source_for_document(loader, send_completion) {
+        let started = if self.child_module_request_allowed_by_csp(target.child_handle(), &request) {
+            request.fetch_source_for_document(loader, send_completion)
+        } else {
+            Err(anyhow::anyhow!(super::classic_scripts::CHILD_SCRIPT_CSP_BLOCKED))
+        };
+        if let Err(error) = started {
             let message = error.to_string();
             let _ = self
                 .resource_completion_tx

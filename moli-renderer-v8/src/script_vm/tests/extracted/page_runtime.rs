@@ -237,6 +237,7 @@ async fn child_csp_report_keeps_exact_violation_document_without_v8_after_naviga
             .dispatch_child_content_security_policy_violation_event_best_effort(
                 scope,
                 child_handle,
+                None,
                 &violation,
             );
         Ok(())

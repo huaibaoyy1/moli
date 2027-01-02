@@ -68,7 +68,12 @@ pub(crate) fn start_text_track_resource_fetch(
     moli_fetch::FetchUrlList::new(&request_url, &[])
         .validate_request_mode(request_mode, &request_origin)?;
     if host
-        .check_top_document_subresource_csp(scope, &request_url, DocumentSubresourceCspKind::Media)
+        .check_document_subresource_csp(
+            scope,
+            pending.media_handle(),
+            &request_url,
+            DocumentSubresourceCspKind::Media,
+        )
         .blocks_request()
     {
         return Ok(TextTrackResourceFetchStart::Local(Err(

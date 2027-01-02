@@ -183,8 +183,9 @@ fn queue_image_load_event(
             .map_err(|error| error.to_string())
             .and_then(|request_url| {
                 if runtime
-                    .check_top_document_subresource_csp(
+                    .check_document_subresource_csp(
                         scope,
+                        handle,
                         &request_url,
                         DocumentSubresourceCspKind::Image,
                     )

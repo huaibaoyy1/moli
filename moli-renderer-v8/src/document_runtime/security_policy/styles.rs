@@ -1,3 +1,44 @@
+/// 元素所属的文档；没有窗口的文档（如 `DOMParser` 结果）沿用主文档。
+fn element_csp_owner(
+    host_ptr: *mut JsContextHost,
+    element: DomHandle,
+) -> crate::native_bridge::OwnerDispatchScope {
+    unsafe { &*host_ptr }
+        .owner_dispatch_scope_for_node(element)
+        .unwrap_or(crate::native_bridge::OwnerDispatchScope::Top)
+}
+
+/// 用元素所属文档的策略执行一次检查，返回（仅报告，强制）两种违规。
+fn element_csp_check(
+    host_ptr: *mut JsContextHost,
+    element: DomHandle,
+    check: impl FnOnce(&DocumentRuntime, DocumentCspContext<'_>) -> DocumentContentSecurityPolicyCheck,
+) -> (
+    Option<DocumentContentSecurityPolicyViolation>,
+    Option<DocumentContentSecurityPolicyViolation>,
+) {
+    unsafe { &*host_ptr }
+        .with_document_csp_context(element_csp_owner(host_ptr, element), check)
+        .unwrap_or_default()
+        .into_violations()
+}
+
+fn queue_element_csp_violation(
+    scope: &mut v8::PinScope<'_, '_>,
+    host_ptr: *mut JsContextHost,
+    element: DomHandle,
+    violation: &DocumentContentSecurityPolicyViolation,
+) {
+    unsafe { &mut *host_ptr }
+        .dispatch_content_security_policy_violation_event_for_element_owner_best_effort(
+            scope,
+            host_ptr,
+            element_csp_owner(host_ptr, element),
+            element,
+            violation,
+        );
+}
+
 impl DocumentRuntime {
     #[inline]
     pub(super) fn apply_style_csp_mutation_followups<'s>(
@@ -160,12 +201,14 @@ impl DocumentRuntime {
             );
             return;
         };
-        let (report_only_violation, enforced_violation) = self
-            .inline_source_csp_check(
-                ContentSecurityPolicyNonUrlKind::DocumentInlineStyleAttribute,
-                source,
-            )
-            .into_violations();
+        let (report_only_violation, enforced_violation) =
+            element_csp_check(host_ptr, target, |runtime, context| {
+                runtime.inline_source_csp_check_in(
+                    context,
+                    ContentSecurityPolicyNonUrlKind::DocumentInlineStyleAttribute,
+                    source,
+                )
+            });
         unsafe { &mut *host_ptr }.set_element_inline_style_csp_state(
             target,
             if enforced_violation.is_some() {
@@ -178,9 +221,7 @@ impl DocumentRuntime {
             .into_iter()
             .flatten()
         {
-            self.queue_content_security_policy_violation_event_for_element_best_effort(
-                scope, host_ptr, target, &violation,
-            );
+            queue_element_csp_violation(scope, host_ptr, target, &violation);
         }
     }
 
@@ -200,26 +241,30 @@ impl DocumentRuntime {
         let nonce = element.cryptographic_nonce().map(str::to_owned);
         let is_declarative_css_module =
             super::stylesheet_runtime::is_declarative_css_module_style_element(element);
-        let (style_report_only_violation, style_enforced_violation) = self
-            .inline_style_element_csp_check(
-                &source,
-                ContentSecurityPolicyStyleElementRequest {
-                    nonce: nonce.as_deref(),
-                },
-            )
-            .into_violations();
+        let (style_report_only_violation, style_enforced_violation) =
+            element_csp_check(host_ptr, owner, |runtime, context| {
+                runtime.inline_style_element_csp_check_in(
+                    context,
+                    &source,
+                    ContentSecurityPolicyStyleElementRequest {
+                        nonce: nonce.as_deref(),
+                    },
+                )
+            });
         let (script_report_only_violation, script_enforced_violation) = if is_declarative_css_module
         {
             // A declarative CSS module is not a script element and carries no
             // creator-script trust to propagate through `strict-dynamic`.
             // Use the parser-inserted request shape even when script created.
-            self.inline_script_element_csp_check(
-                &source,
-                ContentSecurityPolicyScriptElementRequest::parser_inserted_with_nonce(
-                    nonce.as_deref(),
-                ),
-            )
-            .into_violations()
+            element_csp_check(host_ptr, owner, |runtime, context| {
+                runtime.inline_script_element_csp_check_in(
+                    context,
+                    &source,
+                    ContentSecurityPolicyScriptElementRequest::parser_inserted_with_nonce(
+                        nonce.as_deref(),
+                    ),
+                )
+            })
         } else {
             (None, None)
         };
@@ -239,9 +284,7 @@ impl DocumentRuntime {
         .into_iter()
         .flatten()
         {
-            self.queue_content_security_policy_violation_event_for_element_best_effort(
-                scope, host_ptr, owner, &violation,
-            );
+            queue_element_csp_violation(scope, host_ptr, owner, &violation);
         }
     }
 
@@ -279,14 +322,16 @@ impl DocumentRuntime {
             );
             return;
         };
-        let (report_only_violation, enforced_violation) = self
-            .style_element_request_csp_check(
-                &request_url,
-                ContentSecurityPolicyStyleElementRequest {
-                    nonce: nonce.as_deref(),
-                },
-            )
-            .into_violations();
+        let (report_only_violation, enforced_violation) =
+            element_csp_check(host_ptr, owner, |runtime, context| {
+                runtime.style_element_request_csp_check_in(
+                    context,
+                    &request_url,
+                    ContentSecurityPolicyStyleElementRequest {
+                        nonce: nonce.as_deref(),
+                    },
+                )
+            });
         self.set_stylesheet_owner_csp_disposition(
             host_ptr,
             owner,
@@ -296,9 +341,7 @@ impl DocumentRuntime {
             .into_iter()
             .flatten()
         {
-            self.queue_content_security_policy_violation_event_for_element_best_effort(
-                scope, host_ptr, owner, &violation,
-            );
+            queue_element_csp_violation(scope, host_ptr, owner, &violation);
         }
     }
 
@@ -344,10 +387,6 @@ impl DocumentRuntime {
         self.policy_container.response_content_security_policies = policies.to_vec();
         self.policy_container.sandbox =
             DocumentSandboxPolicy::from_response_content_security_policies(policies);
-    }
-
-    pub(crate) fn response_content_security_policies(&self) -> &[String] {
-        &self.policy_container.response_content_security_policies
     }
 
     #[cfg(test)]
@@ -400,23 +439,11 @@ impl DocumentRuntime {
         self.policy_container.sandbox
     }
 
-    pub(crate) fn response_content_security_report_only_policies(&self) -> &[String] {
-        &self
-            .policy_container
-            .response_content_security_report_only_policies
-    }
-
     #[cfg(test)]
     pub(crate) fn set_content_security_reporting_endpoints(
         &mut self,
         endpoints: ContentSecurityPolicyReportingEndpoints,
     ) {
         self.policy_container.content_security_reporting_endpoints = endpoints;
-    }
-
-    pub(crate) fn content_security_reporting_endpoints(
-        &self,
-    ) -> &ContentSecurityPolicyReportingEndpoints {
-        &self.policy_container.content_security_reporting_endpoints
     }
 }

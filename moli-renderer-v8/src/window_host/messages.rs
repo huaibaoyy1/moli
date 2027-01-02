@@ -134,7 +134,7 @@ fn dispatch_window_message_in_current_target_context(
             );
         }
         host.dispatch_child_content_security_policy_violation_event_best_effort(
-            scope, handle, &violation,
+            scope, handle, None, &violation,
         );
         host.retire_transferred_window_message_ports(&message);
         return WindowMessageDispatchOutcome::Consumed;

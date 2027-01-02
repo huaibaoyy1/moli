@@ -919,6 +919,7 @@ impl JsContextHost {
             document_handle,
             script_handle,
             script,
+            true,
         ) {
             return ScriptDisposition::AdmissionFailed { script_handle };
         }

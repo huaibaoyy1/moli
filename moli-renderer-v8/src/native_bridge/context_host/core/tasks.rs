@@ -136,6 +136,15 @@ impl JsContextHost {
             .clone()
     }
 
+    /// 页面任务能力尚未装好（页面已拆除或仅脚本环境）时返回 `None`。
+    pub(crate) fn page_misc_platform_api_sender_if_installed(
+        &self,
+    ) -> Option<crate::page_task_queue::RendererPageMiscPlatformApiSender> {
+        self.page_task_capabilities
+            .get()
+            .map(|capabilities| capabilities.misc_platform_api())
+    }
+
     pub(crate) fn page_misc_platform_api_sender(
         &self,
     ) -> crate::page_task_queue::RendererPageMiscPlatformApiSender {
