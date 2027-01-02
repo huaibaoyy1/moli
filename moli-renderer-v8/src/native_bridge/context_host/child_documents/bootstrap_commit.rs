@@ -84,6 +84,11 @@ impl JsContextHost {
             && !matches!(bootstrap, ChildBrowsingContextBootstrap::AboutBlank)
         {
             self.inherit_parent_content_security_policy(handle, &mut snapshot.policy_container);
+            let required_csp = self.child_navigation_required_csp(handle);
+            if let Some(required) = &required_csp {
+                snapshot.policy_container.enforce_required_csp(required);
+            }
+            snapshot.policy_container.required_csp = required_csp;
         }
         self.cancel_child_meta_refresh_navigation(handle);
         let owner_credentialless = self

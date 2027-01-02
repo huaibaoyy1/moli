@@ -221,6 +221,18 @@ impl DocumentPolicyContainer {
         self.response_content_security_report_only_policies.clear();
         self.content_security_reporting_endpoints = Default::default();
         self.csp_self_url = None;
+        self.required_csp = None;
+    }
+
+    /// 在已有策略之外再强制执行一条嵌入方要求的策略，含它的 `sandbox` 指令。
+    pub(crate) fn enforce_required_csp(&mut self, required: &str) {
+        self.sandbox = self.sandbox.with_response_content_security_policy(
+            DocumentSandboxPolicy::from_response_content_security_policies(&[required.to_owned()]),
+        );
+        self.response_content_security_policies
+            .push(required.to_owned());
+        self.document_content_security_policies
+            .push(required.to_owned());
     }
 
     pub(crate) fn with_content_security_policy_bypass(mut self, bypass: bool) -> Self {

@@ -408,6 +408,8 @@ impl JsContextHost {
                         .unwrap_or_default(),
                     csp_self_url: refresh_policy_source
                         .and_then(|policy| policy.csp_self_url.clone()),
+                    required_csp: refresh_policy_source
+                        .and_then(|policy| policy.required_csp.clone()),
                     credentialless: document_credentialless,
                     credentialless_storage_nonce,
                     sandbox: if attribute_bootstrap_changed || is_new {

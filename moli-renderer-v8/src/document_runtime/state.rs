@@ -530,6 +530,8 @@ pub(crate) struct DocumentPolicyContainer {
         crate::content_security_policy::ContentSecurityPolicyReportingEndpoints,
     /// 继承父文档策略的本地协议文档用来匹配 `'self'` 的地址；自己有来源的文档为空。
     pub(crate) csp_self_url: Option<Url>,
+    /// 嵌入方用 iframe 的 `csp` 属性要求的策略；自己的子框架也要遵守。
+    pub(crate) required_csp: Option<String>,
     pub(crate) credentialless: bool,
     pub(crate) credentialless_storage_nonce: Option<moli_storage_key::OpaqueOriginNonce>,
     pub(crate) sandbox: DocumentSandboxPolicy,

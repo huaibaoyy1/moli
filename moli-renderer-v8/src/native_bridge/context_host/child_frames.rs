@@ -333,6 +333,7 @@ impl ChildBrowsingContextEntry {
             .content_security_reporting_endpoints
             .clone();
         self.document_policy_container.csp_self_url = policy_container.csp_self_url.clone();
+        self.document_policy_container.required_csp = policy_container.required_csp.clone();
         self.document_policy_container.permissions_policy = self
             .document_policy_container
             .permissions_policy
@@ -382,6 +383,8 @@ impl ChildBrowsingContextEntry {
             .clone();
         self.document_policy_container.csp_self_url =
             snapshot.policy_container.csp_self_url.clone();
+        self.document_policy_container.required_csp =
+            snapshot.policy_container.required_csp.clone();
         self.document_policy_container.permissions_policy = self
             .document_policy_container
             .permissions_policy

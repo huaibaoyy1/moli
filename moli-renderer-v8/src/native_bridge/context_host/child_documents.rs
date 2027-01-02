@@ -49,6 +49,9 @@ pub(super) struct PendingChildDocumentNavigation {
     pub(super) resource_loader: crate::network::navigation::NavigationResourceLoader,
     pub(super) reserved_service_worker_client_id:
         Option<crate::service_worker_runtime::ServiceWorkerClientId>,
+    /// iframe 的 `csp` 属性要求，随请求发给服务器并在响应到达后校验。
+    pub(super) required_csp: Option<String>,
+    pub(super) initiator_origin: moli_url::WebOrigin,
     pub(super) document_credentialless: bool,
     pub(super) credentialless_storage_nonce: Option<OpaqueOriginNonce>,
     pub(super) frame_owner_resource_timing: Option<PendingFrameOwnerResourceTiming>,

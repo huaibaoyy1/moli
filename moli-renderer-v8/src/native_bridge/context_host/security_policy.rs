@@ -455,6 +455,40 @@ impl JsContextHost {
         policy.csp_self_url = Some(parent.document_url);
     }
 
+    /// 本次导航要求子文档遵守的策略：iframe 的 `csp` 属性；没写、不合法，
+    /// 或比父文档自己被要求的更宽时，沿用父文档的要求。
+    pub(in crate::native_bridge::context_host) fn child_navigation_required_csp(
+        &self,
+        handle: DomHandle,
+    ) -> Option<String> {
+        if self.bypass_content_security_policy() {
+            return None;
+        }
+        let parent = self.child_browsing_context_parent_handle(handle);
+        let inherited = parent
+            .and_then(|parent| self.child_browsing_contexts.get(&parent))
+            .and_then(|entry| entry.document_policy_container().required_csp.clone());
+        let own = self
+            .dom_host()
+            .node(handle)
+            .and_then(crate::dom::native::Node::as_element)
+            .filter(|element| element.local_name() == "iframe")
+            .and_then(|element| element.attribute("csp"))
+            .and_then(crate::content_security_policy::valid_required_csp);
+        match (own, inherited) {
+            (Some(own), Some(inherited)) => {
+                let parent_url = self.document_url_for_child_context(handle);
+                let narrower = crate::content_security_policy::required_csp_subsumes(
+                    &inherited,
+                    std::slice::from_ref(&own),
+                    &parent_url,
+                );
+                Some(if narrower { own } else { inherited })
+            }
+            (own, inherited) => own.or(inherited),
+        }
+    }
+
     pub(crate) fn owner_dispatch_scope_for_node(
         &self,
         handle: DomHandle,

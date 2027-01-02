@@ -458,6 +458,33 @@ pub(super) struct LoadedChildDocument {
     pub(super) document_network: Option<crate::protocol_types::ChildFrameDocumentNetworkSnapshot>,
 }
 
+impl LoadedChildDocument {
+    /// 按 iframe 的 `csp` 要求处理响应：响应用 `Allow-CSP-From` 同意时直接附加该策略，
+    /// 否则响应自己的策略必须不宽于它。返回 `false` 表示不能加载。
+    pub(super) fn accept_required_csp(
+        &mut self,
+        required: &str,
+        embedder: &moli_url::WebOrigin,
+    ) -> bool {
+        use crate::content_security_policy::{allow_csp_from_matches, required_csp_subsumes};
+        if self
+            .document_network
+            .as_ref()
+            .is_some_and(|network| allow_csp_from_matches(&network.response_headers, embedder))
+        {
+            self.policy_container.enforce_required_csp(required);
+        } else if !required_csp_subsumes(
+            required,
+            &self.policy_container.response_content_security_policies,
+            &self.final_url,
+        ) {
+            return false;
+        }
+        self.policy_container.required_csp = Some(required.to_owned());
+        true
+    }
+}
+
 /// `X-Frame-Options` 的判定结果。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum FrameOptions {

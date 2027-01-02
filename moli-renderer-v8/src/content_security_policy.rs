@@ -15,6 +15,12 @@ use percent_encoding::percent_decode_str;
 use serde_json::json;
 use url::Url;
 
+mod embedded_enforcement;
+
+pub(crate) use embedded_enforcement::{
+    allow_csp_from_matches, required_csp_subsumes, valid_required_csp,
+};
+
 const CONNECT_SRC: &str = "connect-src";
 const CHILD_SRC: &str = "child-src";
 const DEFAULT_SRC: &str = "default-src";

@@ -178,6 +178,7 @@ impl JsContextHost {
             self.pending_frame_owner_resource_timing(handle, &target_url, initiator);
         let initiator_url = self.document_url_for_child_context(handle);
         let browser_context = self.host_document().cookie_browser_context();
+        let required_csp = self.child_navigation_required_csp(handle);
         let ancestor_origins = self.child_browsing_contexts.get(&handle)
             .and_then(|entry| entry.pending_ancestor_origins.clone()).unwrap_or_else(|| self.capture_child_ancestor_origin_source(handle));
         self.pending_child_document_navigations.insert(
@@ -192,6 +193,8 @@ impl JsContextHost {
                 target_url: target_url.clone(),
                 resource_loader: resource_loader.clone(),
                 reserved_service_worker_client_id: service_worker_client_id,
+                required_csp: required_csp.clone(),
+                initiator_origin: moli_url::WebOrigin::from_url(&initiator_url),
                 document_credentialless,
                 credentialless_storage_nonce,
                 frame_owner_resource_timing,
@@ -204,7 +207,7 @@ impl JsContextHost {
         let task_resource_loader = resource_loader.clone();
         resource_loader.spawn_resource_task(async move {
             let result = async {
-                let request = configure_child_document_navigation_request(
+                let mut request = configure_child_document_navigation_request(
                     child_document_load_request(bootstrap).ok_or_else(|| {
                         "unsupported child document navigation bootstrap".to_owned()
                     })?,
@@ -213,6 +216,11 @@ impl JsContextHost {
                 )
                 .with_page_network_policy()
                 .with_network_partition_key(network_partition_key);
+                if let Some(required) = required_csp {
+                    request.request_headers.overlay(
+                        vec![("Sec-Required-CSP".to_owned(), required)].into(),
+                    );
+                }
                 let request_url = request.url.as_str().to_owned();
                 let request_method = request.method.clone();
                 let request_headers = request.request_headers.to_byte_strings();
@@ -486,6 +494,13 @@ impl JsContextHost {
                 {
                     Err(format!(
                         "child document response blocked by X-Frame-Options for `{}`",
+                        loaded.final_url
+                    ))
+                } else if let Some(required) = pending.required_csp.as_deref()
+                    && !loaded.accept_required_csp(required, &pending.initiator_origin)
+                {
+                    Err(format!(
+                        "child document response did not accept the required CSP `{required}` for `{}`",
                         loaded.final_url
                     ))
                 } else {
