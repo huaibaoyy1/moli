@@ -1308,14 +1308,15 @@ fn parsed_directives(policy: &str) -> Vec<(&str, Vec<&str>)> {
     policy
         .split(';')
         .filter_map(|directive| {
-            // CSP discards the entire non-ASCII directive, independently of
-            // other directives in the same policy and before duplicate lookup.
-            if !directive.is_ascii() {
+            // 与 Chrome 一致：指令里出现空白和可见 ASCII 以外的字符时整条忽略，
+            // 不影响同一策略的其他指令，也不参与重名判断。
+            if !directive
+                .bytes()
+                .all(|byte| byte.is_ascii_whitespace() || byte.is_ascii_graphic())
+            {
                 return None;
             }
             let mut parts = directive.split_ascii_whitespace();
-            // split_ascii_whitespace already trims exactly the CSP whitespace
-            // set. A subsequent str::trim would incorrectly erase vertical tabs.
             Some((parts.next()?, parts.collect()))
         })
         .collect()
@@ -1527,8 +1528,6 @@ fn inline_source_violation_sample(source_list: &[&str], source: &str) -> String 
 }
 
 fn normalized_source_list(sources: Vec<&str>) -> Vec<&str> {
-    // The directive parser already splits on CSP's ASCII whitespace. Trimming
-    // again would turn invalid tokens containing vertical tabs into sources.
     sources
         .into_iter()
         .filter(|source| !source.is_empty())
@@ -2375,7 +2374,7 @@ mod tests {
     }
 
     #[test]
-    fn csp_header_lists_preserve_invalid_whitespace_and_skip_empty_policies() {
+    fn csp_header_lists_skip_empty_and_invalid_policies() {
         for name in [
             "content-security-policy",
             "content-security-policy-report-only",
@@ -2390,10 +2389,10 @@ mod tests {
             );
             assert_eq!(
                 collect(b"img-src *\x0b, img-src 'none'"),
-                ["img-src *\u{000b}", "img-src 'none'"]
+                ["img-src 'none'"]
             );
-            let policies = collect(b"img-src *\x0b");
-            assert!(!content_security_policy_allows_url(
+            let policies = collect(b"img-src 'none'\x0b");
+            assert!(content_security_policy_allows_url(
                 &policies,
                 &protected_url(),
                 &request_url("https://cdn.test/asset"),
@@ -2403,7 +2402,7 @@ mod tests {
     }
 
     #[test]
-    fn csp_keywords_do_not_strip_control_characters_from_source_tokens() {
+    fn csp_directives_with_control_characters_are_ignored_for_every_keyword() {
         use ContentSecurityPolicyNonUrlKind::*;
         for (kind, keyword) in [
             (DocumentInlineScript, "unsafe-inline"),
@@ -2425,7 +2424,6 @@ mod tests {
                 "\u{001f}",
                 "\u{007f}",
             ] {
-                let valid = padding.is_empty() || padding.starts_with(' ');
                 for source in [
                     format!("{padding}'{keyword}'"),
                     format!("'{keyword}'{padding}"),
@@ -2439,7 +2437,7 @@ mod tests {
                         ContentSecurityPolicyDisposition::Enforce,
                         &ContentSecurityPolicyReportingEndpoints::default(),
                     );
-                    assert_eq!(violation.is_none(), valid, "{kind:?}: {policy:?}");
+                    assert!(violation.is_none(), "{kind:?}: {policy:?}");
                 }
             }
         }
@@ -2453,8 +2451,8 @@ mod tests {
             for (prefix, suffix, valid) in [
                 ("", "", true),
                 ("\t\n", " \r\u{000c}", true),
-                ("\u{000b}", "", false),
-                ("", "\u{000b}", false),
+                ("x", "", false),
+                ("", "x", false),
             ] {
                 let token = format!("{prefix}{expression}{suffix}");
                 let policy = format!("default-src {token}");
@@ -2512,10 +2510,10 @@ mod tests {
         let hash = "'sha256-wmuLCpoj8EMqfQlPnt5NIMgKkCK62CxAkAiewI0zZps='";
         for (sources, allowed) in [
             (format!("'unsafe-hashes' {hash}"), true),
-            (format!("\u{000b}'unsafe-hashes' {hash}"), false),
-            (format!("'unsafe-hashes'\u{000b} {hash}"), false),
-            (format!("'unsafe-hashes' \u{000b}{hash}"), false),
-            (format!("'unsafe-hashes' {hash}\u{000b}"), false),
+            (format!("x'unsafe-hashes' {hash}"), false),
+            (format!("'unsafe-hashes'x {hash}"), false),
+            (format!("'unsafe-hashes' x{hash}"), false),
+            (format!("'unsafe-hashes' {hash}x"), false),
         ] {
             for kind in [
                 ContentSecurityPolicyNonUrlKind::DocumentInlineEventHandler,
@@ -2536,8 +2534,8 @@ mod tests {
         for (prefix, suffix, valid) in [
             ("", "", true),
             ("\t", "\r\u{000c}", true),
-            ("\u{000b}", "", false),
-            ("", "\u{000b}", false),
+            ("x", "", false),
+            ("", "x", false),
         ] {
             let policy = format!("script-src {prefix}'report-sample'{suffix}");
             for disposition in [
@@ -3127,8 +3125,6 @@ mod tests {
                 "https://cdn.test/asset/file",
             ),
             ("https://cdn.test/[asset]", "https://cdn.test/[asset]"),
-            ("https://cdn.test/asset\u{000b}", "https://cdn.test/asset"),
-            ("\u{000b}https://cdn.test", "https://cdn.test/asset"),
             ("https://127.1", "https://127.0.0.1/asset"),
         ] {
             for redirect_status in [
@@ -4508,7 +4504,7 @@ mod tests {
             "trusted-types valid policy*name",
             "policy*name"
         ));
-        for wildcard in ["\u{000b}*", "*\u{000b}", "policy*"] {
+        for wildcard in ["x*", "*x", "policy*"] {
             assert!(!policy_allows_trusted_type_policy_name(
                 &format!("trusted-types {wildcard}"),
                 "valid"
@@ -4533,7 +4529,7 @@ mod tests {
     }
 
     #[test]
-    fn csp_directive_parser_discards_each_non_ascii_directive_before_duplicate_matching() {
+    fn csp_directive_parser_discards_each_invalid_directive_before_duplicate_matching() {
         for directive in [
             "trusted-types allowed política",
             "trusted-types\u{a0}allowed",
@@ -4541,6 +4537,9 @@ mod tests {
             "trusted-types allowed\u{a0}",
             "require-trusted-types-for 'script' ポリシー",
             "script-src 'none' https://例子.test",
+            "script-src 'none'\u{000b}",
+            "script-src \u{001f}'none'",
+            "script-src 'none' \u{007f}",
         ] {
             assert!(parsed_directives(directive).is_empty(), "{directive}");
         }
