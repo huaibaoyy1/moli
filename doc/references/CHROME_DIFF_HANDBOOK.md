@@ -188,7 +188,7 @@ check("canvas1.toDataURL()", () => canvas1.toDataURL(), "…");   // 第三个�
 
 ## 第 2 步：两边各跑一遍小测试
 
-Chrome 正式版用时下载、用完删除，规则见 [CLAUDE.md](../../CLAUDE.md)。把怀疑的接口照 `scripts/chrome-diff/cases/trusted-types.js` 写成几条小测试，参数照抄 trace 里的：
+Chrome 正式版固定放在 `/root/.claude/tools/chrome/`，不重复下载，规则见 [CLAUDE.md](../../CLAUDE.md)。把怀疑的接口照 `scripts/chrome-diff/cases/trusted-types.js` 写成几条小测试，参数照抄 trace 里的：
 
 ```bash
 node scripts/chrome-diff/run.cjs chrome <chrome可执行文件> c.json --case <用例名>

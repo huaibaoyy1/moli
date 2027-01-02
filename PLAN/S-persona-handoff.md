@@ -262,7 +262,7 @@ node scripts/gc-bench/s383-accept.cjs <SDK目录>
 
 BCD 用 `npm pack @mdn/browser-compat-data` 取得，解压后用其中的 `data.json`。
 
-Chrome 正式版用时下载、用完删除，下面的 `<Chrome路径>` 换成实际路径；有界面采集先起虚拟屏幕：
+Chrome 正式版固定放在 `/root/.claude/tools/chrome/<完整版本号>/chrome`，不重复下载，下面的 `<Chrome路径>` 换成实际路径；有界面采集先起虚拟屏幕：
 
 ```bash
 Xvfb :97 -screen 0 1920x1080x24 -nolisten tcp &
