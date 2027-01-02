@@ -1,7 +1,7 @@
 use super::{ACTIVE_CHILD_WINDOW_HANDLE_SLOT, JsContextHost};
 use crate::{
     document_runtime::DomHandle,
-    util::{context_host_ptr_from_global_bridge, get_private_value, set_private_value},
+    util::{get_private_value, set_private_value},
 };
 
 /// 当前代码代表的子框架：宿主代子框架执行时看临时标记，子框架自己的代码看所在 Realm 的登记身份。
@@ -42,46 +42,14 @@ pub(crate) fn enter_active_child_window_scope<'s>(
     previous
 }
 
+/// 撤回 [`enter_active_child_window_scope`] 设的标记。标记在进入时的全局对象上，必须在同一上下文里、
+/// 微任务运行之前撤回，否则主页面 `await` 之后的代码会被当成子框架；子框架自己的微任务按 Realm 识别。
 pub(crate) fn restore_active_child_window_scope<'s>(
     scope: &mut v8::PinScope<'s, '_>,
     previous: v8::Local<'s, v8::Value>,
 ) {
     let global = scope.get_current_context().global(scope);
     set_private_value(scope, global, ACTIVE_CHILD_WINDOW_HANDLE_SLOT, previous);
-}
-
-pub(crate) fn defer_active_child_window_restore<'s>(
-    scope: &mut v8::PinScope<'s, '_>,
-    previous: v8::Local<'s, v8::Value>,
-) {
-    let previous_handle = child_window_handle_from_marker_data(scope, previous);
-    let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) else {
-        restore_active_child_window_scope(scope, previous);
-        return;
-    };
-    unsafe { &mut *host_ptr }.defer_active_child_window_restore_until_checkpoint(previous_handle);
-}
-
-pub(crate) fn restore_deferred_active_child_window_scope_if_present(
-    scope: &mut v8::PinScope<'_, '_>,
-    host: &mut JsContextHost,
-) -> bool {
-    let Some(previous) = host.take_deferred_active_child_window_restore() else {
-        return false;
-    };
-    restore_active_child_window_scope_to_handle(scope, previous);
-    true
-}
-
-fn restore_active_child_window_scope_to_handle(
-    scope: &mut v8::PinScope<'_, '_>,
-    handle: Option<DomHandle>,
-) {
-    let value = handle
-        .map(|handle| v8::BigInt::new_from_u64(scope, handle.index() as u64).into())
-        .unwrap_or_else(|| v8::undefined(scope).into());
-    let global = scope.get_current_context().global(scope);
-    set_private_value(scope, global, ACTIVE_CHILD_WINDOW_HANDLE_SLOT, value);
 }
 
 pub(crate) fn child_window_handle_from_marker_data(

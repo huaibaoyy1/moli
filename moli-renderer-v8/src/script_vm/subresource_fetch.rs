@@ -419,9 +419,9 @@ fn enter_subresource_owner_async_scope<'s>(
     }
 }
 
-/// Leave the Window attribution installed until the selected resource task reaches
-/// its checkpoint, where a child marker is removed before any reaction runs:
-/// child reactions are identified by their own realm, popup reactions by the marker.
+/// A child marker is removed here, before the task's checkpoint runs any
+/// reaction: child reactions are identified by their own realm. A popup marker
+/// stays installed until that checkpoint has finished.
 fn defer_subresource_owner_async_scope<'s>(
     context_host: &Rc<RefCell<JsContextHost>>,
     scope: &mut v8::PinScope<'s, '_>,
@@ -430,10 +430,9 @@ fn defer_subresource_owner_async_scope<'s>(
 ) {
     match (owner, previous) {
         (OwnerDispatchScope::Child(_), Some(previous)) => {
-            crate::native_bridge::defer_active_child_window_restore(scope, previous);
             context_host
                 .borrow_mut()
-                .defer_child_subresource_request_scope_pop_until_checkpoint();
+                .leave_child_async_continuation_scope(scope, previous);
         }
         (OwnerDispatchScope::LightweightPopup(_), Some(previous)) => {
             crate::native_bridge::defer_active_lightweight_popup_restore(scope, previous);

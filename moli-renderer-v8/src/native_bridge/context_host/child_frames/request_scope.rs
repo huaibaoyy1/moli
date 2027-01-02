@@ -191,26 +191,14 @@ impl JsContextHost {
         let _ = self.active_child_subresource_request_scopes.pop();
     }
 
-    /// Keep the request-attribution stack aligned with the active child
-    /// Window marker until the selected resource task reaches its checkpoint.
-    /// Only one selected task can be between body and checkpoint on this
-    /// owner-local lane.
-    pub(crate) fn defer_child_subresource_request_scope_pop_until_checkpoint(&mut self) {
-        assert!(
-            !self.pending_child_subresource_request_scope_pop,
-            "a second child subresource body cannot precede the selected task checkpoint"
-        );
-        self.pending_child_subresource_request_scope_pop = true;
-    }
-
-    /// Consume the deferred request-attribution scope before the task-end
-    /// checkpoint runs reactions. Returns whether a scope was restored.
-    pub(crate) fn finish_deferred_child_subresource_request_scope_pop(&mut self) -> bool {
-        if !std::mem::take(&mut self.pending_child_subresource_request_scope_pop) {
-            return false;
-        }
+    /// 结束 [`Self::enter_child_async_continuation_scope`]，须在微任务运行之前、同一上下文里调用。
+    pub(crate) fn leave_child_async_continuation_scope<'s>(
+        &mut self,
+        scope: &mut v8::PinScope<'s, '_>,
+        previous: v8::Local<'s, v8::Value>,
+    ) {
+        crate::native_bridge::restore_active_child_window_scope(scope, previous);
         self.pop_child_subresource_request_scope();
-        true
     }
 
     pub(crate) fn enter_child_async_continuation_scope<'s>(

@@ -48,9 +48,8 @@ pub(crate) use identity::{
 
 pub(crate) use active_child_window::{
     active_child_window_handle, child_window_handle_from_marker_data,
-    defer_active_child_window_restore, enter_active_child_window_scope,
+    enter_active_child_window_scope,
     entered_child_window_handle, restore_active_child_window_scope,
-    restore_deferred_active_child_window_scope_if_present,
 };
 pub(crate) use child_window_surface::CALLBACK_ERROR_WINDOW_HANDLE_SLOT;
 pub(crate) use collections::{

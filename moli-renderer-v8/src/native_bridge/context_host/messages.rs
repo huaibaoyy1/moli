@@ -251,19 +251,6 @@ impl JsContextHost {
         }
     }
 
-    pub(crate) fn defer_active_child_window_restore_until_checkpoint(
-        &mut self,
-        previous: Option<DomHandle>,
-    ) {
-        self.pending_active_child_window_restore = Some(previous);
-    }
-
-    pub(crate) fn take_deferred_active_child_window_restore(
-        &mut self,
-    ) -> Option<Option<DomHandle>> {
-        self.pending_active_child_window_restore.take()
-    }
-
     pub(crate) fn defer_active_lightweight_popup_restore_after_microtasks(
         &mut self,
         previous: Option<u64>,

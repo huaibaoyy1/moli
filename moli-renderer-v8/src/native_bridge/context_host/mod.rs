@@ -417,13 +417,13 @@ impl OwnerDispatchScope {
                     scope,
                     previous.previous_popup,
                 );
-                crate::native_bridge::defer_active_child_window_restore(
+                crate::native_bridge::restore_active_child_window_scope(
                     scope,
                     previous.previous_child,
                 );
             }
             Self::LightweightPopup(_) => {
-                crate::native_bridge::defer_active_child_window_restore(
+                crate::native_bridge::restore_active_child_window_scope(
                     scope,
                     previous.previous_child,
                 );
@@ -928,13 +928,7 @@ pub(crate) struct JsContextHost {
     indexed_db_context_tasks: IndexedDbContextState,
     window_execution_contexts: HashMap<WindowExecutionContextOwner, WindowExecutionContextBinding>,
     current_window_message_source: Option<PendingWindowMessageEndpoint>,
-    pending_active_child_window_restore: Option<Option<DomHandle>>,
     pending_active_lightweight_popup_restore: Option<Option<u64>>,
-    /// One child async-subresource body can keep its request attribution
-    /// scope active until the enclosing selected task runs its checkpoint.
-    /// The task dispatcher consumes this bit immediately after that
-    /// checkpoint; it must never survive into another selected task.
-    pending_child_subresource_request_scope_pop: bool,
     pending_text_control_change_commit: Option<PendingTextControlChangeCommit>,
     directory_reader_callbacks: directory_reader_callbacks::DirectoryReaderCallbackState,
     misc_platform_api_tasks: misc_platform_api_tasks::MiscPlatformApiTaskState,

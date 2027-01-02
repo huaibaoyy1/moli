@@ -199,13 +199,6 @@ pub(crate) fn perform_microtask_checkpoint_and_report_pending_promise_rejections
         }
     }
     let checkpoint_started = trace_enabled.then(Instant::now);
-    // 子框架的临时标记挂在主页面的全局对象上，必须在微任务之前撤掉，否则主页面 `await` 之后的
-    // 代码会被当成子框架；子框架自己的微任务按所在 Realm 识别，不需要标记。
-    if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
-        let host = unsafe { &mut *host_ptr };
-        crate::native_bridge::restore_deferred_active_child_window_scope_if_present(scope, host);
-        host.finish_deferred_child_subresource_request_scope_pop();
-    }
     scope.perform_microtask_checkpoint();
     if let Some(host_ptr) = context_host_ptr_from_global_bridge(scope) {
         let host = unsafe { &mut *host_ptr };

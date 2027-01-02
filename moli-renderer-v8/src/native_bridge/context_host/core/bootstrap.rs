@@ -161,9 +161,7 @@ impl JsContextHost {
             indexed_db_context_tasks: IndexedDbContextState::default(),
             window_execution_contexts: HashMap::new(),
             current_window_message_source: None,
-            pending_active_child_window_restore: None,
             pending_active_lightweight_popup_restore: None,
-            pending_child_subresource_request_scope_pop: false,
             pending_text_control_change_commit: None,
             directory_reader_callbacks:
                 super::directory_reader_callbacks::DirectoryReaderCallbackState::default(),
