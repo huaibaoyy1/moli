@@ -464,7 +464,15 @@ fn scanned_stylesheet_admission_uses_processed_meta_csp() {
                 );
                 assert!(dom_host.set_attribute(meta, "http-equiv", "content-security-policy"));
                 assert!(dom_host.set_attribute(meta, "content", "style-src 'none'"));
-                assert!(dom_host.append_child(body, meta));
+                // `<meta>` 里的策略只有放在 `<head>` 内才生效。
+                let html = dom_host.node(body).and_then(|node| node.parent_node());
+                let head = dom_host.create_parser_element_without_attributes(
+                    "head".to_owned(),
+                    "http://www.w3.org/1999/xhtml".to_owned(),
+                    None,
+                );
+                assert!(dom_host.append_child(html.expect("body has a parent"), head));
+                assert!(dom_host.append_child(head, meta));
                 meta
             };
             page_vm

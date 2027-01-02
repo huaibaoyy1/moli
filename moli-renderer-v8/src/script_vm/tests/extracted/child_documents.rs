@@ -1184,11 +1184,12 @@ async fn child_document_open_nested_frame_uses_inherited_frame_src_policy() {
         .expect("nested child navigation commit should use the selected-task dispatcher"),
         "the nested frame navigation should reach the CSP gate after both outer realm turns"
     );
-    assert!(
-        vm.run_one_window_message_executor_turn(&loader)
-            .await
-            .expect("the child CSP report should dispatch to the top Window")
-    );
+    // 违规事件先排队派发，监听器再发消息给顶层窗口。
+    while vm
+        .run_one_oldest_ready_page_task_executor_turn(&loader)
+        .await
+        .expect("the child CSP report should dispatch to the top Window")
+    {}
     assert_eq!(
         vm.eval("JSON.stringify(globalThis.__childFrameCspEvents)")
             .expect("child frame CSP events should be observable"),

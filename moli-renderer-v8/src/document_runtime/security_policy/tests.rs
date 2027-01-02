@@ -218,11 +218,14 @@ mod tests {
             "content",
             "require-trusted-types-for 'script'"
         ));
-        assert!(
-            runtime
-                .dom_host_mut()
-                .append_child(child_document, child_meta)
+        // `<meta>` 里的策略只有放在 `<head>` 内才生效。
+        let child_head = runtime.dom_host_mut().create_element("head");
+        assert_eq!(
+            runtime.dom_host_mut().adopt_node(child_document, child_head),
+            Some(child_head)
         );
+        assert!(runtime.dom_host_mut().append_child(child_document, child_head));
+        assert!(runtime.dom_host_mut().append_child(child_head, child_meta));
         let reporting_endpoints = ContentSecurityPolicyReportingEndpoints::default();
 
         assert!(

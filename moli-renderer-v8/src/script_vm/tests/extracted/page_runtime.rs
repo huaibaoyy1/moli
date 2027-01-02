@@ -457,11 +457,12 @@ async fn child_javascript_url_nested_frame_uses_inherited_frame_src_policy() {
         .await
         .expect("nested frame navigation should reach the inherited CSP gate")
     );
-    assert!(
-        vm.run_one_window_message_executor_turn(&loader)
-            .await
-            .expect("child CSP report should dispatch to the top Window")
-    );
+    // 违规事件先排队派发，监听器再发消息给顶层窗口。
+    while vm
+        .run_one_oldest_ready_page_task_executor_turn(&loader)
+        .await
+        .expect("child CSP report should dispatch to the top Window")
+    {}
     assert_eq!(
         vm.eval("JSON.stringify(globalThis.__childJavascriptUrlFrameCspEvents)")
             .expect("child javascript URL CSP events should be observable"),
