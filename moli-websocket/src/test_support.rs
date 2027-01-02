@@ -1186,7 +1186,7 @@ fn header_entries(headers: &http::HeaderMap) -> Vec<(String, String)> {
 pub fn header_value(headers: &[(String, String)], name: &str) -> Option<String> {
     headers
         .iter()
-        .find_map(|(header_name, value)| (header_name == name).then(|| value.clone()))
+        .find_map(|(header_name, value)| header_name.eq_ignore_ascii_case(name).then(|| value.clone()))
 }
 
 /// Observes physical transport retirement without cooperating in a Close handshake.

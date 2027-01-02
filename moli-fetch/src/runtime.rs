@@ -54,7 +54,6 @@ mod wreq_integration;
 use wreq_integration::{empty_http_navigation_https_upgrade_url, should_retry_wreq_http2_failure_over_http1};
 use wreq_integration::record_wreq_request_headers;
 
-const RUNTIME_POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// fetch 运行时 owner 每轮对单个输入（新请求、已完成传输）最多处理的事件数，取自上游 `eddaf627ad`。
 const MAX_EVENTS_PER_BATCH: usize = 64;
 static NEXT_FETCH_RUNTIME_ID: AtomicU64 = AtomicU64::new(0);

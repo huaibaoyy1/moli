@@ -747,3 +747,14 @@
 - 【发现时间】：20270102。
 - 【清理代价】：压缩为中（帧编解码加 RSV1、上下文保留与解压上限）；证书要 wreq 支持代理单独的 TLS 配置。
 - 【下次跟进】：有网站依赖压缩扩展，或有人同时使用 HTTPS 代理与客户端证书时。
+
+## moli-fetch 有 17 个旧测试失败，其中一处是真实缺陷
+
+- 【位置】：`moli-fetch/src/error.rs::browser_network_error_text`；`moli-fetch/src/tests/` 的 `header_eof`（7 个）、`network_metadata_*`（5 个）、`header_bytes`、`cookie_store`、`web_bot_auth_*`、`tls_credentials`（2 个）。
+- 【负债类型】：
+  - 真实缺陷：网页请求的证书校验失败时，调试协议里的错误文字是 `net::ERR_CONNECTION_REFUSED`，应为 `net::ERR_CERT_AUTHORITY_INVALID`。wreq 把握手失败归为连接错误，`is_tls()` 不成立。网页脚本看到的结果不受影响。
+  - 其余 16 个未逐个归因，怀疑是改用 wreq 后没有更新的断言。
+- 【确认状态】：缺陷已确认；其余待确认。S398 改动前的代码上同样失败（Actions 53226819215）；日常单测任务不跑这个包，所以没有暴露。
+- 【发现时间】：20270102。
+- 【清理代价】：缺陷小；其余中。
+- 【下次跟进】：下次改动 `moli-fetch` 时。

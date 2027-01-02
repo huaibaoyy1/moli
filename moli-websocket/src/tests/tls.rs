@@ -150,8 +150,10 @@ async fn websocket_tls_rejects_missing_wrong_or_locked_client_identity() {
     ] {
         let (url, server) = fixture.spawn(true).await;
         exercise_tls_connection(url, tls_context(tls), false).await;
+        // 身份文件无效时客户端不会发起连接，不必等服务器自己超时。
+        let served = timeout(Duration::from_millis(500), server).await;
         assert!(
-            server.await.unwrap().is_err(),
+            !matches!(served, Ok(Ok(Ok(_)))),
             "{name}: mTLS must not succeed"
         );
     }

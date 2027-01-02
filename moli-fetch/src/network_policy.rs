@@ -23,10 +23,6 @@ impl NetworkAddressPolicy {
         }
     }
 
-    pub fn is_enforced(&self) -> bool {
-        self.block_private_networks || !self.block_cidrs.is_empty()
-    }
-
     pub fn check_addresses(&self, addresses: &[IpAddr], target: &str) -> Result<()> {
         for &address in addresses {
             self.check_address(address, target)?;
