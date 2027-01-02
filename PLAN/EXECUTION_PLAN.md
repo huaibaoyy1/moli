@@ -1318,3 +1318,8 @@ D 构建流程增加默认关闭的单测选项，逐条对照 Chrome 154 处理
 - 网络单测：`moli-websocket` 78 条全过；`moli-fetch` 387 条通过，17 条失败，改动前就失败，见 [DEBT.md](DEBT.md)。
 - 恢复条件：用户同意后 `platforms=all` 编译，再合并、发布。
 
+## S399 iframe 权限与 Trusted Types（调研完成，未改代码，待用户决定，2027-01-02）
+
+- 结论与修复建议：[IFRAME_PERMISSIONS_DIFF.md](../doc/references/IFRAME_PERMISSIONS_DIFF.md)。
+- 证据：`doc/evidence/s399/`，含 Chrome 159 采样，修复后可直接比对，不必重新下载 Chrome。
+- 恢复条件：用户选定范围后从 A1、A3 开始。
