@@ -89,6 +89,15 @@ impl<'a> QueryNode<'a> {
         self.handle
     }
 
+    pub(in crate::stylo) fn host(self) -> &'a DomHost {
+        self.host
+    }
+
+    /// 同一查询环境下的另一个节点。
+    pub(in crate::stylo) fn with_handle(self, handle: NodeId) -> Self {
+        Self { handle, ..self }
+    }
+
     pub(crate) fn as_element(self) -> Option<QueryElement<'a>> {
         self.node()?.as_element()?;
         Some(QueryElement {
@@ -191,22 +200,6 @@ impl Hash for QueryDocument<'_> {
 }
 
 impl<'a> QueryDocument<'a> {
-    pub(super) fn new(
-        host: &'a DomHost,
-        handle: NodeId,
-        shared_lock: &'a SharedRwLock,
-        style_data: Option<&'a StyloElementDataStore>,
-        atom_cache: &'a QueryAtomCache,
-    ) -> Self {
-        Self {
-            host,
-            handle,
-            shared_lock,
-            style_data,
-            atom_cache,
-        }
-    }
-
     pub(crate) fn read_quirks_mode(self) -> QuirksMode {
         self.host
             .node(self.handle)

@@ -344,16 +344,29 @@ impl DomHost {
                         .is_some_and(&matches)
             })
             .collect::<Vec<_>>();
+        self.sort_in_scope_tree_order(scope, &mut handles);
+        handles
+    }
+
+    /// 把同属 `root`（Document 或 ShadowRoot）这棵树的句柄按树顺序排好；`root` 不存在时不改动。
+    pub fn sort_handles_in_tree_order(&self, root: DomHandle, handles: &mut Vec<DomHandle>) {
+        if let Some(scope) = ElementQueryScope::for_root(self, root, false) {
+            self.sort_in_scope_tree_order(scope, handles);
+        }
+    }
+
+    /// 句柄少时两两比较位置，多时改为遍历整棵树一次，避免比较次数随数量急剧增长。
+    fn sort_in_scope_tree_order(&self, scope: ElementQueryScope, handles: &mut Vec<DomHandle>) {
         if handles.len() <= 1 {
-            return handles;
+            return;
         }
         if handles.len().saturating_mul(handles.len()) >= self.dom.len() {
-            let candidates = handles.into_iter().collect::<HashSet<_>>();
-            return self.element_query_candidates_in_scope_tree_order(scope, &candidates);
+            let candidates = handles.drain(..).collect::<HashSet<_>>();
+            *handles = self.element_query_candidates_in_scope_tree_order(scope, &candidates);
+            return;
         }
         handles
             .sort_unstable_by(|left, right| self.compare_handles_in_document_order(*left, *right));
-        handles
     }
 
     fn element_query_matches_within_budget(
@@ -1477,5 +1490,62 @@ mod tests {
         assert!(host.remove_child(document, root));
         assert!(host.name_index.borrow().is_some());
         assert_eq!(host.element_handle_by_name("target"), None);
+    }
+
+    #[test]
+    fn tree_scoped_id_candidates_follow_mutation_and_stay_in_their_own_tree() {
+        let mut host = test_host();
+        let document = host.document_handle();
+        let body = host.ensure_html_document_body().expect("body");
+        let first = host.create_element("p");
+        let second = host.create_element("p");
+        let detached = host.create_element("p");
+        let shadow_host = host.create_element("div");
+        for handle in [first, second, detached] {
+            assert!(host.set_attribute(handle, "id", "x"));
+        }
+        // 先插后一个再插前一个，结果必须按树顺序而不是登记顺序。
+        assert!(host.append_child(body, second));
+        assert!(host.insert_before(body, first, Some(second)));
+        assert!(host.append_child(body, shadow_host));
+        let root = host.attach_shadow_root(shadow_host, "closed").unwrap();
+        let inner = host.create_element("p");
+        assert!(host.set_attribute(inner, "id", "x"));
+        assert!(host.append_child(root, inner));
+
+        assert_eq!(
+            host.elements_with_id_in_tree(document, "x", 8),
+            Some(vec![first, second])
+        );
+        assert_eq!(host.elements_with_id_in_tree(root, "x", 8), Some(vec![inner]));
+        assert_eq!(host.elements_with_id_in_tree(document, "none", 8), Some(vec![]));
+        // 候选总数超限时交回整树匹配，不返回残缺结果。
+        assert_eq!(host.elements_with_id_in_tree(document, "x", 3), None);
+
+        assert!(host.set_attribute(first, "id", "y"));
+        assert!(host.append_child(root, second));
+        assert_eq!(host.elements_with_id_in_tree(document, "x", 8), Some(vec![]));
+        assert_eq!(
+            host.elements_with_id_in_tree(root, "x", 8),
+            Some(vec![inner, second])
+        );
+    }
+
+    #[test]
+    fn handles_sort_in_tree_order_for_both_small_and_large_sets() {
+        let mut host = test_host();
+        let body = host.ensure_html_document_body().expect("body");
+        let expected = (0..40)
+            .map(|_| {
+                let handle = host.create_element("div");
+                assert!(host.append_child(body, handle));
+                handle
+            })
+            .collect::<Vec<_>>();
+        for count in [0, 1, 2, 40] {
+            let mut handles = expected[..count].iter().rev().copied().collect::<Vec<_>>();
+            host.sort_handles_in_tree_order(host.document_handle(), &mut handles);
+            assert_eq!(handles, expected[..count]);
+        }
     }
 }

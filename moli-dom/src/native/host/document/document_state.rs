@@ -166,6 +166,7 @@ impl DomHost {
         })
     }
 
+    #[inline]
     pub fn node(&self, handle: DomHandle) -> Option<&Node> {
         self.dom.node(handle)
     }

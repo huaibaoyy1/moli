@@ -173,6 +173,41 @@ impl DomHost {
             .and_then(|handles| self.first_current_named_candidate(handles, id, Element::id))
     }
 
+    /// 取 `root`（Document 或 ShadowRoot）这棵树里 id 等于 `id` 的元素，按树顺序排列，不含下级 shadow 树。
+    ///
+    /// 同名候选（含其他树和离树节点）超过 `limit` 个时返回 `None`：逐个回溯祖先会比遍历整棵树更慢，
+    /// 由调用方改走整树匹配。
+    pub fn elements_with_id_in_tree(
+        &self,
+        root: DomHandle,
+        id: &str,
+        limit: usize,
+    ) -> Option<Vec<DomHandle>> {
+        self.ensure_id_index();
+        let index = self.id_index.borrow();
+        let Some(candidates) = index
+            .as_ref()
+            .and_then(|index| index.handles_by_value.get(id))
+        else {
+            return Some(Vec::new());
+        };
+        if candidates.iter().count() > limit {
+            return None;
+        }
+        let mut handles = candidates
+            .iter()
+            .copied()
+            .filter(|handle| {
+                self.node(*handle)
+                    .and_then(Node::as_element)
+                    .is_some_and(|element| element.id() == Some(id))
+                    && self.root_node_handle(*handle) == Some(root)
+            })
+            .collect();
+        self.sort_handles_in_tree_order(root, &mut handles);
+        Some(handles)
+    }
+
     pub fn element_handle_by_name(&self, name: &str) -> Option<DomHandle> {
         self.ensure_name_index();
         self.name_index

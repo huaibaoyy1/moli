@@ -70,6 +70,7 @@ impl NodeData {
         }
     }
 
+    #[inline]
     pub fn as_element(&self) -> Option<&Element> {
         match self {
             Self::Element(element) => Some(element),

@@ -1,6 +1,7 @@
-use selectors::{Element as SelectorsElement, matching::MatchingContext};
+use selectors::{Element as SelectorsElement, matching::MatchingContext, parser::Component};
 use style::{
-    dom::TDocument,
+    context::QuirksMode,
+    dom::{TDocument, TNode, TShadowRoot},
     dom_apis::{
         MayUseInvalidation, QueryAll, QueryFirst, element_closest, element_matches, query_selector,
     },
@@ -78,12 +79,13 @@ pub use invalidation::{
 };
 pub use presentation::is_svg_presentation_attribute_name;
 pub(crate) use query::html_directionality;
-use query::{QueryDocument, QueryElement, QueryNode};
+use query::{QueryElement, QueryNode};
 #[cfg(test)]
 pub(crate) use selector_parse::validate_supports_selector_list;
 pub(crate) use selector_parse::{
-    ParsedDomApiSelectorList, normalize_nested_style_rule_selector_list_with_namespaces,
-    normalize_scope_end_selector_list, normalize_scope_selector_list,
+    DomApiSelectorList, ParsedDomApiSelectorList,
+    normalize_nested_style_rule_selector_list_with_namespaces, normalize_scope_end_selector_list,
+    normalize_scope_selector_list,
     normalize_scope_style_rule_selector_list_with_namespaces, parse_dom_api_selector_list,
     parse_dom_api_selector_list_for_url, validate_style_rule_selector_list,
     validate_style_rule_selector_list_with_namespaces,
@@ -123,20 +125,6 @@ impl StyloDomApiAdapter {
         }
     }
 
-    fn document<'a>(
-        &'a self,
-        host: &'a DomHost,
-        atom_cache: &'a QueryAtomCache,
-    ) -> QueryDocument<'a> {
-        QueryDocument::new(
-            host,
-            host.document_handle(),
-            &self.shared_lock,
-            None,
-            atom_cache,
-        )
-    }
-
     fn node<'a>(
         &'a self,
         host: &'a DomHost,
@@ -147,102 +135,109 @@ impl StyloDomApiAdapter {
             .map(|_| QueryNode::new(host, handle, &self.shared_lock, None, atom_cache))
     }
 
-    pub(super) fn query_selector_all(
-        &self,
-        host: &DomHost,
-        selector: &str,
-    ) -> Result<Vec<NodeId>, SelectorError> {
-        let atom_cache = QueryAtomCache::default();
-        let selector_list = match parse_dom_api_selector_list(host, selector)? {
-            ParsedDomApiSelectorList::EmptyKnownPseudoElement => return Ok(Vec::new()),
-            ParsedDomApiSelectorList::Parsed(selector_list) => selector_list,
-        };
-        let mut results =
-            <QueryAll as style::dom_apis::SelectorQuery<QueryElement<'_>>>::Output::default();
-        query_selector::<QueryElement<'_>, QueryAll>(
-            self.document(host, &atom_cache).as_node(),
-            &selector_list,
-            &mut results,
-            MayUseInvalidation::No,
-        );
-        Ok(results.into_iter().map(QueryElement::handle).collect())
-    }
-
-    pub(super) fn query_selector_all_in(
+    /// 在 `root` 的后代里匹配已解析的选择器，结果按树顺序；同一份解析结果可用于多棵树。
+    pub(super) fn query_all_parsed(
         &self,
         host: &DomHost,
         root: NodeId,
-        selector: &str,
-    ) -> Result<Vec<NodeId>, SelectorError> {
-        if host.node(root).is_none() {
-            return Ok(Vec::new());
-        }
+        selector_list: &DomApiSelectorList,
+    ) -> Vec<NodeId> {
         let atom_cache = QueryAtomCache::default();
-        let selector_list = match parse_dom_api_selector_list(host, selector)? {
-            ParsedDomApiSelectorList::EmptyKnownPseudoElement => return Ok(Vec::new()),
-            ParsedDomApiSelectorList::Parsed(selector_list) => selector_list,
-        };
         let Some(root) = self.node(host, root, &atom_cache) else {
-            return Ok(Vec::new());
+            return Vec::new();
         };
+        if let Some(matches) = self.id_matches(root, selector_list, usize::MAX) {
+            return matches;
+        }
         let mut results =
             <QueryAll as style::dom_apis::SelectorQuery<QueryElement<'_>>>::Output::default();
         query_selector::<QueryElement<'_>, QueryAll>(
             root,
-            &selector_list,
+            selector_list,
             &mut results,
             MayUseInvalidation::No,
         );
-        Ok(results.into_iter().map(QueryElement::handle).collect())
+        results.into_iter().map(QueryElement::handle).collect()
     }
 
-    pub(super) fn query_selector(
-        &self,
-        host: &DomHost,
-        selector: &str,
-    ) -> Result<Option<NodeId>, SelectorError> {
-        let atom_cache = QueryAtomCache::default();
-        let selector_list = match parse_dom_api_selector_list(host, selector)? {
-            ParsedDomApiSelectorList::EmptyKnownPseudoElement => return Ok(None),
-            ParsedDomApiSelectorList::Parsed(selector_list) => selector_list,
-        };
-        let mut result =
-            <QueryFirst as style::dom_apis::SelectorQuery<QueryElement<'_>>>::Output::default();
-        query_selector::<QueryElement<'_>, QueryFirst>(
-            self.document(host, &atom_cache).as_node(),
-            &selector_list,
-            &mut result,
-            MayUseInvalidation::No,
-        );
-        Ok(result.map(QueryElement::handle))
-    }
-
-    pub(super) fn query_selector_in(
+    /// 与 [`Self::query_all_parsed`] 相同，但找到第一个就停。
+    pub(super) fn query_first_parsed(
         &self,
         host: &DomHost,
         root: NodeId,
-        selector: &str,
-    ) -> Result<Option<NodeId>, SelectorError> {
-        if host.node(root).is_none() {
-            return Ok(None);
-        }
+        selector_list: &DomApiSelectorList,
+    ) -> Option<NodeId> {
         let atom_cache = QueryAtomCache::default();
-        let selector_list = match parse_dom_api_selector_list(host, selector)? {
-            ParsedDomApiSelectorList::EmptyKnownPseudoElement => return Ok(None),
-            ParsedDomApiSelectorList::Parsed(selector_list) => selector_list,
-        };
-        let Some(root) = self.node(host, root, &atom_cache) else {
-            return Ok(None);
-        };
+        let root = self.node(host, root, &atom_cache)?;
+        if let Some(matches) = self.id_matches(root, selector_list, 1) {
+            return matches.first().copied();
+        }
         let mut result =
             <QueryFirst as style::dom_apis::SelectorQuery<QueryElement<'_>>>::Output::default();
         query_selector::<QueryElement<'_>, QueryFirst>(
             root,
-            &selector_list,
+            selector_list,
             &mut result,
             MayUseInvalidation::No,
         );
-        Ok(result.map(QueryElement::handle))
+        result.map(QueryElement::handle)
+    }
+
+    /// 最右侧含 `#id` 的单个选择器直接从 id 索引取候选，不遍历整棵树；不适用时返回 `None`。
+    ///
+    /// 只用于 Document/ShadowRoot 根；怪异模式下 id 不区分大小写，索引用不上。
+    fn id_matches(
+        &self,
+        root: QueryNode<'_>,
+        selector_list: &DomApiSelectorList,
+        limit: usize,
+    ) -> Option<Vec<NodeId>> {
+        /// 同名元素超过这个数就不值得逐个回溯祖先。
+        const MAX_CANDIDATES: usize = 8;
+        let [selector] = selector_list.slice() else {
+            return None;
+        };
+        let shadow_root = root.as_shadow_root();
+        if shadow_root.is_none() && root.as_document().is_none() {
+            return None;
+        }
+        // `iter` 只走最右侧的复合选择器，不会取到祖先条件里的 id。
+        let id = selector.iter().find_map(|component| match component {
+            Component::ID(id) => Some(id),
+            _ => None,
+        })?;
+        let quirks_mode = root.owner_doc().quirks_mode();
+        if quirks_mode == QuirksMode::Quirks {
+            return None;
+        }
+        let candidates =
+            root.host()
+                .elements_with_id_in_tree(root.handle(), id.as_ref(), MAX_CANDIDATES)?;
+        let mut selector_caches = selectors::matching::SelectorCaches::default();
+        let mut context = MatchingContext::new(
+            selectors::matching::MatchingMode::Normal,
+            None,
+            &mut selector_caches,
+            quirks_mode,
+            selectors::matching::NeedsSelectorFlags::No,
+            selectors::matching::MatchingForInvalidation::No,
+        );
+        context.current_host = shadow_root.map(|root| TShadowRoot::host(&root).opaque());
+        Some(
+            candidates
+                .into_iter()
+                .filter(|handle| {
+                    root.with_handle(*handle).as_element().is_some_and(|element| {
+                        selectors::matching::matches_selector_list(
+                            selector_list,
+                            &element,
+                            &mut context,
+                        )
+                    })
+                })
+                .take(limit)
+                .collect(),
+        )
     }
 
     pub(super) fn matches(

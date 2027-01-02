@@ -94,6 +94,9 @@ mod selector {
 #[derive(Debug, Clone, Default)]
 pub struct QueryEngine;
 
+/// 已解析的 DOM 选择器；解析一次后可在同一宿主的多棵树上重复查询。
+pub struct ParsedSelector(stylo::ParsedDomApiSelectorList);
+
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct StyleRuleNamespaceContext {
     pub default_namespace_uri: Option<String>,
@@ -146,7 +149,7 @@ impl QueryEngine {
         host: &DomHost,
         selector: &str,
     ) -> Result<Option<NodeId>, SelectorError> {
-        self.adapter().query_selector(host, selector)
+        self.query_selector_in_host(host, host.document_handle(), selector)
     }
 
     pub fn query_selector_all_host(
@@ -154,7 +157,7 @@ impl QueryEngine {
         host: &DomHost,
         selector: &str,
     ) -> Result<Vec<NodeId>, SelectorError> {
-        self.adapter().query_selector_all(host, selector)
+        self.query_selector_all_in_host(host, host.document_handle(), selector)
     }
 
     pub fn query_selector_in_host(
@@ -163,7 +166,8 @@ impl QueryEngine {
         root: NodeId,
         selector: &str,
     ) -> Result<Option<NodeId>, SelectorError> {
-        self.adapter().query_selector_in(host, root, selector)
+        let selector = self.parse_selector(host, selector)?;
+        Ok(self.query_first_parsed(host, root, &selector))
     }
 
     pub fn query_selector_all_in_host(
@@ -172,7 +176,47 @@ impl QueryEngine {
         root: NodeId,
         selector: &str,
     ) -> Result<Vec<NodeId>, SelectorError> {
-        self.adapter().query_selector_all_in(host, root, selector)
+        let selector = self.parse_selector(host, selector)?;
+        Ok(self.query_all_parsed(host, root, &selector))
+    }
+
+    /// 解析一次选择器供多棵树复用；无效选择器返回语法错误。
+    pub fn parse_selector(
+        &self,
+        host: &DomHost,
+        selector: &str,
+    ) -> Result<ParsedSelector, SelectorError> {
+        stylo::parse_dom_api_selector_list(host, selector).map(ParsedSelector)
+    }
+
+    /// 在 `root` 的后代里取全部匹配，按树顺序；不进入 shadow 树和 iframe。
+    pub fn query_all_parsed(
+        &self,
+        host: &DomHost,
+        root: NodeId,
+        selector: &ParsedSelector,
+    ) -> Vec<NodeId> {
+        match &selector.0 {
+            stylo::ParsedDomApiSelectorList::EmptyKnownPseudoElement => Vec::new(),
+            stylo::ParsedDomApiSelectorList::Parsed(list) => {
+                self.adapter().query_all_parsed(host, root, list)
+            }
+        }
+    }
+
+    /// 在 `root` 的后代里取树顺序的第一个匹配，找到即停。
+    pub fn query_first_parsed(
+        &self,
+        host: &DomHost,
+        root: NodeId,
+        selector: &ParsedSelector,
+    ) -> Option<NodeId> {
+        match &selector.0 {
+            stylo::ParsedDomApiSelectorList::EmptyKnownPseudoElement => None,
+            stylo::ParsedDomApiSelectorList::Parsed(list) => {
+                self.adapter().query_first_parsed(host, root, list)
+            }
+        }
     }
 
     pub fn matches_host(

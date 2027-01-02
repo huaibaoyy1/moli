@@ -66,6 +66,7 @@ impl NativeNodeStorage {
         self.len == 0
     }
 
+    #[inline]
     fn get(&self, index: usize) -> Option<&Node> {
         let chunk = self.chunks.get(index / NATIVE_DOM_NODE_CHUNK_CAPACITY)?;
         chunk.get(index % NATIVE_DOM_NODE_CHUNK_CAPACITY)
@@ -234,6 +235,7 @@ impl NativeDom {
         self.parse_errors.push(error);
     }
 
+    #[inline]
     pub fn node(&self, node_id: NativeNodeId) -> Option<&Node> {
         self.nodes.get(node_id.index())
     }
@@ -309,22 +311,27 @@ impl NativeDom {
         Some(index)
     }
 
+    #[inline]
     pub fn parent_node(&self, node_id: NativeNodeId) -> Option<NativeNodeId> {
         self.node(node_id).and_then(Node::parent_node)
     }
 
+    #[inline]
     pub fn first_child(&self, node_id: NativeNodeId) -> Option<NativeNodeId> {
         self.node(node_id).and_then(Node::first_child)
     }
 
+    #[inline]
     pub fn last_child(&self, node_id: NativeNodeId) -> Option<NativeNodeId> {
         self.node(node_id).and_then(Node::last_child)
     }
 
+    #[inline]
     pub fn next_sibling(&self, node_id: NativeNodeId) -> Option<NativeNodeId> {
         self.node(node_id).and_then(Node::next_sibling)
     }
 
+    #[inline]
     pub fn previous_sibling(&self, node_id: NativeNodeId) -> Option<NativeNodeId> {
         self.node(node_id).and_then(Node::prev_sibling)
     }

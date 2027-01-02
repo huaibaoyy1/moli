@@ -29,6 +29,7 @@ impl Attribute {
         }
     }
 
+    #[inline]
     pub fn local_name(&self) -> &str {
         self.local_name.as_ref()
     }
@@ -58,6 +59,7 @@ impl Attribute {
         push_str(local_name);
     }
 
+    #[inline]
     pub fn name_matches(&self, name: &str) -> bool {
         match self.prefix.as_deref() {
             Some(prefix) if !prefix.is_empty() => {

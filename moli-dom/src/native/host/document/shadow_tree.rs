@@ -417,6 +417,11 @@ impl DomHost {
         self.shadow_hosts_by_root.borrow().contains_key(&handle)
     }
 
+    /// 返回全部登记了 Shadow Root 的宿主，含离树宿主，顺序不定。
+    pub fn shadow_host_handles(&self) -> Vec<DomHandle> {
+        self.shadow_roots_by_host.borrow().keys().copied().collect()
+    }
+
     /// 返回继承所属文档注册表的声明式根句柄。结果不借用宿主，无需复制根初始化数据。
     pub fn declarative_shadow_roots_with_document_registry(&self) -> Vec<DomHandle> {
         self.shadow_roots_by_host

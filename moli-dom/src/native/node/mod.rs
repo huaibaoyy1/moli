@@ -267,6 +267,7 @@ impl Node {
         self.data.as_document_type()
     }
 
+    #[inline]
     pub fn as_element(&self) -> Option<&Element> {
         self.data.as_element()
     }

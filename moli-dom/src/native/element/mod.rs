@@ -156,6 +156,7 @@ impl Element {
         self.rare_data.control_state_mut()
     }
 
+    #[inline]
     pub fn local_name(&self) -> &str {
         self.local_name.as_ref()
     }
@@ -199,6 +200,7 @@ impl Element {
         &self.attributes
     }
 
+    #[inline]
     pub fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()

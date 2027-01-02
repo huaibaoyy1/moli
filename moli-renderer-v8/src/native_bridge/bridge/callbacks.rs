@@ -93,6 +93,41 @@ pub(crate) fn wrapped_handle_value<'s>(
     Some(live.into())
 }
 
+/// 把同属 `document` 的一批节点包装成 JS 对象追加到 `values`，结果与逐个调用 [`wrapped_handle_value`] 相同。
+///
+/// 是否为离线配对文档只取决于文档本身，整批只判断一次；任一节点无法包装时返回 `None`。
+pub(crate) fn push_wrapped_document_handles<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    runtime_ptr: *mut JsContextHost,
+    document: DomHandle,
+    handles: &[DomHandle],
+    values: &mut Vec<v8::Local<'s, v8::Value>>,
+) -> Option<()> {
+    let detached_owner = crate::native_bridge::document::paired_detached_native_object_for_handle(
+        scope,
+        runtime_ptr,
+        document,
+    )
+    .is_some();
+    if detached_owner {
+        for &handle in handles {
+            values.push(wrapped_handle_value(scope, runtime_ptr, handle)?);
+        }
+        return Some(());
+    }
+    for &handle in handles {
+        let live = unsafe { &mut *runtime_ptr }
+            .native_bridge_mut()
+            .wrap_handle(scope, runtime_ptr, handle)?;
+        values.push(
+            get_private_object(scope, live, DOM_PARSER_FOREIGN_NODE_SLOT)
+                .unwrap_or(live)
+                .into(),
+        );
+    }
+    Some(())
+}
+
 pub(crate) fn set_wrapped_handle_array(
     scope: &mut v8::PinScope<'_, '_>,
     rv: &mut v8::ReturnValue<'_, v8::Value>,

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use tracing::debug;
 
 use super::*;
+use crate::selector::ParsedSelector;
 
 static HOT_SELECTOR_API_TRACE_COUNT: AtomicU32 = AtomicU32::new(0);
 
@@ -63,6 +64,31 @@ impl DocumentRuntime {
                 .selector_engine
                 .query_selector_all_host(&self.dom_host, selector),
         }
+    }
+
+    /// 解析一次选择器，供随后在多棵树上用 `query_all_parsed`/`query_first_parsed` 重复查询。
+    pub(crate) fn parse_selector(&self, selector: &str) -> Result<ParsedSelector, SelectorError> {
+        self.selector_debug.record_query_selector_all();
+        trace_hot_selector_api("parseSelector", None, selector);
+        self.selector_engine.parse_selector(&self.dom_host, selector)
+    }
+
+    pub(crate) fn query_all_parsed(
+        &self,
+        root: DomHandle,
+        selector: &ParsedSelector,
+    ) -> Vec<DomHandle> {
+        self.selector_engine
+            .query_all_parsed(&self.dom_host, root, selector)
+    }
+
+    pub(crate) fn query_first_parsed(
+        &self,
+        root: DomHandle,
+        selector: &ParsedSelector,
+    ) -> Option<DomHandle> {
+        self.selector_engine
+            .query_first_parsed(&self.dom_host, root, selector)
     }
 
     pub(crate) fn matches(&self, node: DomHandle, selector: &str) -> Result<bool, SelectorError> {

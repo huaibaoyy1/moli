@@ -459,6 +459,14 @@ impl JsContextHost {
         true
     }
 
+    /// 返回仍存活的子框架宿主元素及其当前文档，顺序不定。
+    pub(crate) fn live_child_documents(&self) -> impl Iterator<Item = (DomHandle, DomHandle)> + '_ {
+        self.child_browsing_context_document_handles
+            .iter()
+            .filter(|(host, _)| self.child_browsing_context_is_live(**host))
+            .map(|(host, document)| (*host, *document))
+    }
+
     pub(crate) fn child_browsing_context_is_live(&self, handle: DomHandle) -> bool {
         self.child_browsing_contexts.contains_key(&handle)
             && self.child_browsing_context_host_is_active(handle)

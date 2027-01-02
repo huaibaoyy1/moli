@@ -37,8 +37,9 @@ pub(crate) fn target<'s>(scope: &mut v8::PinScope<'s, '_>, value: v8::Local<'s, 
     let Some((host,document))=huaibao_dom::owner(scope) else { throw_type_error(scope,"native input requires a live Window owner");return None; };
     let handle=if value.is_string() {
         let selector=value.to_string(scope)?.to_rust_string_lossy(scope);
-        match huaibao_dom::collect(unsafe { &*host },document,&selector) {
-            Ok(handles)=>match handles.into_iter().next(){Some(handle)=>handle,None=>{throw_type_error(scope,"native input selector matched no element");return None;}},
+        match huaibao_dom::first(unsafe { &*host },document,&selector) {
+            Ok(Some(handle))=>handle,
+            Ok(None)=>{throw_type_error(scope,"native input selector matched no element");return None;}
             Err(error)=>{node::throw_native_selector_error_for_selector(scope,&selector,&error);return None;}
         }
     } else {
